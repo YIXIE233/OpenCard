@@ -2,6 +2,9 @@ mod layout;
 mod outline;
 mod stops;
 
+pub mod cache;
+pub mod rich;
+
 pub use layout::{
     Alignment, LayoutInput, LayoutResult, PositionedLine, PositionedRun, WritingMode,
     layout_text_block, layout_text_block_in_vault,
