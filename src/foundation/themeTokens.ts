@@ -1,0 +1,273 @@
+/**
+ * 主题 Token 键集合 — 定义 UI 系统中所有可主题化的 CSS 变量。
+ * "中庸"原则：只保留实际被多处使用的语义 token，不过度细分。
+ */
+export type OcThemeId = 'dark' | 'light';
+
+export const OC_THEME_TOKEN_KEYS = [
+  // 壳层固定几何
+
+  // 滚动条
+  '--oc-scrollbar-size',
+  '--oc-scrollbar-thumb',
+  '--oc-scrollbar-thumb-hover',
+
+  // 背景 — 层级
+  '--oc-bg-base',
+  '--oc-bg-surface',
+  '--oc-bg-block',
+  '--oc-bg-raised',
+
+  // 背景 — 交互态
+  '--oc-bg-hover',
+  '--oc-bg-active',
+  '--oc-bg-selected',
+
+  // 状态叠层（background-image 用，叠在底色之上，不替换底色）
+  '--oc-overlay-hover',
+  '--oc-overlay-selected',
+  '--oc-overlay-accent',
+
+  // 背景 — 输入
+  '--oc-bg-input',
+
+  // 背景 — 强调
+  '--oc-bg-accent',
+  '--oc-bg-accent-hover',
+  '--oc-bg-accent-subtle',
+
+  // 背景 — 危险
+  '--oc-bg-danger-subtle',
+
+  // 背景 — 警告
+  '--oc-bg-warning-subtle',
+
+  // 背景 — 成功
+  '--oc-bg-success-subtle',
+
+  // 背景 — 特殊
+  '--oc-bg-glass',
+  '--oc-bg-modal-backdrop',
+  '--oc-opacity-disabled',
+  '--oc-bg-glass-blur',
+  '--oc-bg-glass-filter',
+
+  // 边框
+  '--oc-border-width',
+  '--oc-border-default',
+  '--oc-border-muted',
+  '--oc-border-strong',
+  '--oc-border-accent',
+  '--oc-diff-added-border',
+  '--oc-diff-removed-border',
+  '--oc-diff-changed-border',
+  '--oc-diff-divider',
+
+  // 强调色
+  '--oc-accent',
+  '--oc-accent-neighbor',
+  '--oc-accent-fg',
+  '--oc-accent-glow',
+
+  // 危险色
+  '--oc-danger',
+
+  // 文本
+  '--oc-fg-default',
+  '--oc-fg-muted',
+  '--oc-fg-subtle',
+  '--oc-fg-disabled',
+  '--oc-fg-accent',
+  '--oc-fg-success',
+  '--oc-fg-warning',
+  '--oc-fg-danger',
+
+  // 图标
+  '--oc-icon-default',
+  '--oc-icon-muted',
+  '--oc-icon-accent',
+  '--oc-icon-success',
+  '--oc-icon-active',
+  '--oc-icon-warning',
+  '--oc-icon-danger',
+
+  // 图标尺寸
+  '--oc-icon-size-sm',
+  '--oc-icon-size-md',
+  '--oc-icon-size-lg',
+  '--oc-icon-size-display',
+
+  // 数字角标
+
+  // 内联标记
+  '--oc-inline-key-height',
+  '--oc-inline-key-padding-inline',
+  '--oc-inline-key-highlight',
+  '--oc-inline-key-lowlight',
+  '--oc-inline-key-shadow-offset',
+
+  // 文件类型图标色
+  '--oc-icon-file-opencard',
+  '--oc-icon-file-json',
+  '--oc-icon-file-markdown',
+  '--oc-icon-file-typescript',
+  '--oc-icon-file-javascript',
+  '--oc-icon-file-vue',
+  '--oc-icon-file-html',
+  '--oc-icon-file-css',
+  '--oc-icon-file-image',
+  '--oc-icon-file-config',
+  '--oc-icon-folder',
+
+  // 块类型图标色
+  '--oc-icon-block-text',
+  '--oc-icon-block-markdown',
+  '--oc-icon-block-image',
+  '--oc-icon-block-qrcode',
+  '--oc-icon-block-shape',
+  '--oc-icon-block-simple-container',
+  '--oc-icon-block-flow-container',
+
+  // 字体
+  '--oc-font-sans',
+  '--oc-font-mono',
+  '--oc-font-numeric',
+
+  // 字号
+  '--oc-text-xs',
+  '--oc-text-sm',
+  '--oc-text-base',
+  '--oc-text-lg',
+  '--oc-text-xl',
+  '--oc-font-preview-size',
+
+  // 间距
+  '--oc-space-2xs',
+  '--oc-space-xs',
+  '--oc-space-sm',
+  '--oc-space-md',
+  '--oc-space-lg',
+  '--oc-indent-step',
+
+  // 控件高度
+  '--oc-size-sm',
+  '--oc-size-md',
+  '--oc-size-lg',
+  '--oc-viewport-status-size',
+
+  // 颜色通道控件
+  '--oc-color-picker-plane-height',
+  '--oc-color-channel-track-height',
+  '--oc-color-channel-handle-width',
+  '--oc-color-channel-handle-height',
+  '--oc-color-channel-handle-border-width',
+  '--oc-color-channel-handle-border-color',
+  '--oc-color-channel-handle-shadow',
+
+  // 列表高度上限
+  '--oc-list-max-height-sm',
+
+  // 需要自持滚动的列表（虚拟滚动）的固定高度
+
+  // 页面内容宽度
+  '--oc-content-width-md',
+  '--oc-settings-preview-height-lg',
+  '--oc-settings-preview-height-md',
+  '--oc-settings-preview-shrink-distance',
+  '--oc-settings-preview-glass-opacity-min',
+  '--oc-settings-preview-glass-opacity-max',
+  '--oc-z-settings-preview',
+  '--oc-album-card-min-width',
+  '--oc-album-tile-min-width',
+  '--oc-resource-control-width',
+  '--oc-welcome-cover-tile-width',
+  '--oc-welcome-cover-tile-aspect-ratio',
+  '--oc-welcome-cover-wall-perspective',
+  '--oc-welcome-cover-wall-rotate-x',
+  '--oc-welcome-cover-wall-rotate-y',
+  '--oc-welcome-cover-wall-scale',
+  '--oc-welcome-cover-wall-blur',
+  '--oc-welcome-cover-wall-opacity',
+  '--oc-welcome-hero-text-shadow',
+  '--oc-welcome-background-mask',
+  '--oc-welcome-cover-tile-emphasis-opacity',
+  '--oc-welcome-cover-tile-emphasis-scale',
+  '--oc-welcome-cover-wall-duration',
+  '--oc-z-shell-floating-control',
+  '--oc-z-drag-preview',
+  '--oc-z-popover',
+  '--oc-z-file-drop',
+  '--oc-z-tooltip',
+  '--oc-dialog-width-sm',
+  '--oc-dialog-width-md',
+  '--oc-dialog-width-lg',
+  '--oc-dialog-width-xl',
+  '--oc-dialog-height-sm',
+  '--oc-dialog-height-md',
+  '--oc-dialog-height-lg',
+  '--oc-dialog-height-workspace',
+  '--oc-dialog-max-height',
+  '--oc-dialog-sidebar-width',
+  '--oc-dialog-sidebar-handle-width',
+  '--oc-action-padding',
+  '--oc-z-modal',
+  '--oc-z-overlay-toolbar',
+  '--oc-viewport-dot-pattern',
+  '--oc-viewport-dot-size',
+  '--oc-viewport-dot-position',
+  '--oc-viewport-alignment-snap-distance',
+  '--oc-viewport-alignment-snap-release-distance',
+
+  // 属性编辑器行高
+  '--oc-property-row-height',
+  '--oc-property-row-expanded-height',
+  '--oc-sidebar-tree-min-height',
+
+  // 数据表行高
+  '--oc-table-row-height',
+
+  // 数据网格几何
+  '--oc-data-grid-key-column-width',
+  '--oc-data-grid-column-width',
+  '--oc-data-grid-column-min-width',
+  '--oc-data-grid-column-max-width',
+  '--oc-data-grid-tail-column-width',
+  '--oc-data-grid-column-resize-step',
+  '--oc-data-grid-bg-inherited',
+  '--oc-data-grid-preload-block-distance',
+  '--oc-data-grid-preload-inline-distance',
+  '--oc-data-grid-z-sticky-column',
+  '--oc-data-grid-z-sticky-header',
+  '--oc-data-grid-z-corner',
+
+  // 圆角
+  '--oc-radius-control',
+  '--oc-radius-surface',
+  '--oc-radius-pill',
+
+  // 阴影
+  '--oc-shadow-sm',
+  '--oc-shadow-md',
+  '--oc-shadow-lg',
+
+  // 动效
+  '--oc-duration-quick',
+  '--oc-duration',
+  '--oc-duration-layout',
+  '--oc-duration-theme',
+  '--oc-skeleton-duration',
+  '--oc-viewport-status-duration',
+  '--oc-overflow-text-duration',
+  '--oc-ease',
+
+  // 焦点环
+  '--oc-focus-ring',
+] as const;
+
+export type OcThemeTokenKey = (typeof OC_THEME_TOKEN_KEYS)[number];
+export type OcThemeTokens = Record<OcThemeTokenKey, string>;
+
+export const OC_EDITABLE_THEME_COLOR_KEYS = ['--oc-accent', '--oc-bg-base', '--oc-fg-default'] as const;
+
+export type OcEditableThemeColorKey = (typeof OC_EDITABLE_THEME_COLOR_KEYS)[number];
+export type OcThemeColorOverrides = Partial<Record<OcEditableThemeColorKey, string>>;

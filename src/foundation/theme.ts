@@ -1,0 +1,328 @@
+import { clampBaseFontSize } from './baseFontSize';
+import { DEFAULT_OC_THEME, OC_THEME_REGISTRY } from './themes';
+import {
+  OC_EDITABLE_THEME_COLOR_KEYS,
+  type OcThemeColorOverrides,
+  type OcThemeId,
+  type OcThemeTokens,
+} from './themeTokens';
+
+export type OcTransitionSpeed = '0.5x' | '1x' | '2x' | 'off';
+export type OcThemeTypography = { fontFamily?: string; baseFontSize?: number };
+type Rgb = readonly [number, number, number];
+
+export const CONTINUOUS_COLOR_TOKENS = [
+  '--oc-scrollbar-thumb',
+  '--oc-scrollbar-thumb-hover',
+  '--oc-bg-base',
+  '--oc-bg-surface',
+  '--oc-bg-block',
+  '--oc-bg-raised',
+  '--oc-bg-hover',
+  '--oc-bg-active',
+  '--oc-bg-selected',
+  '--oc-bg-input',
+  '--oc-bg-accent',
+  '--oc-bg-accent-hover',
+  '--oc-bg-accent-subtle',
+  '--oc-bg-danger-subtle',
+  '--oc-bg-warning-subtle',
+  '--oc-bg-success-subtle',
+  '--oc-bg-glass',
+  '--oc-bg-modal-backdrop',
+  '--oc-border-default',
+  '--oc-border-muted',
+  '--oc-border-strong',
+  '--oc-border-accent',
+  '--oc-diff-added-border',
+  '--oc-diff-removed-border',
+  '--oc-diff-changed-border',
+  '--oc-diff-divider',
+  '--oc-accent',
+  '--oc-accent-neighbor',
+  '--oc-accent-glow',
+  '--oc-danger',
+  '--oc-inline-key-highlight',
+  '--oc-inline-key-lowlight',
+  '--oc-color-channel-handle-border-color',
+  '--oc-data-grid-bg-inherited',
+] as const;
+
+export const HALFWAY_SNAP_COLOR_TOKENS = [
+  '--oc-accent-fg',
+  '--oc-fg-default',
+  '--oc-fg-muted',
+  '--oc-fg-subtle',
+  '--oc-fg-disabled',
+  '--oc-fg-accent',
+  '--oc-fg-success',
+  '--oc-fg-warning',
+  '--oc-fg-danger',
+  '--oc-icon-default',
+  '--oc-icon-muted',
+  '--oc-icon-accent',
+  '--oc-icon-success',
+  '--oc-icon-warning',
+  '--oc-icon-danger',
+  '--oc-icon-file-opencard',
+  '--oc-icon-file-json',
+  '--oc-icon-file-markdown',
+  '--oc-icon-file-typescript',
+  '--oc-icon-file-javascript',
+  '--oc-icon-file-vue',
+  '--oc-icon-file-html',
+  '--oc-icon-file-css',
+  '--oc-icon-file-image',
+  '--oc-icon-file-config',
+  '--oc-icon-folder',
+  '--oc-icon-block-text',
+  '--oc-icon-block-markdown',
+  '--oc-icon-block-image',
+  '--oc-icon-block-qrcode',
+  '--oc-icon-block-shape',
+  '--oc-icon-block-simple-container',
+  '--oc-icon-block-flow-container',
+] as const;
+
+export const THEME_DURATIONS_MS = {
+  quick: 100,
+  normal: 150,
+  slow: 220,
+  theme: 1200,
+  skeleton: 1200,
+  overflow: 4000,
+  welcomeWall: 240000,
+} as const;
+
+export const THEME_Z_INDEX = {
+  shell: 10,
+  drag: 20,
+  popover: 100,
+  fileDrop: 200,
+  modal: 1000,
+  tooltip: 2000,
+} as const;
+
+const DARK_READABLE_FOREGROUND: Rgb = [31, 36, 48];
+const LIGHT_READABLE_FOREGROUND: Rgb = [245, 242, 255];
+const RGB_BLACK: Rgb = [0, 0, 0];
+const RGB_WHITE: Rgb = [255, 255, 255];
+const FOREGROUND_THEME_BIAS = 1.2;
+let currentTheme: OcThemeId = DEFAULT_OC_THEME;
+let transitionSpeed: OcTransitionSpeed = '1x';
+
+function parseHex(value: string): Rgb | null {
+  if (!/^#[0-9a-f]{6}$/i.test(value)) return null;
+  return [1, 3, 5].map((index) => Number.parseInt(value.slice(index, index + 2), 16)) as unknown as Rgb;
+}
+
+function toHex(channels: Rgb): string {
+  return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+function withAlpha(color: string, alpha: number): string {
+  return `${color.toUpperCase()}${Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase()}`;
+}
+
+function luminance(channels: Rgb): number {
+  const [red, green, blue] = channels.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return red! * 0.2126 + green! * 0.7152 + blue! * 0.0722;
+}
+
+function contrast(left: Rgb, right: Rgb): number {
+  const brighter = Math.max(luminance(left), luminance(right));
+  const darker = Math.min(luminance(left), luminance(right));
+  return (brighter + 0.05) / (darker + 0.05);
+}
+
+export function getContrastRatio(left: string, right: string): number {
+  const leftRgb = parseHex(left);
+  const rightRgb = parseHex(right);
+  return leftRgb && rightRgb ? contrast(leftRgb, rightRgb) : 1;
+}
+
+function mix(left: Rgb, right: Rgb, amount: number): Rgb {
+  return left.map((channel, index) => channel + (right[index]! - channel) * amount) as unknown as Rgb;
+}
+
+function resolveFontStack(fontFamily: string | undefined, fallback: string): string {
+  if (!fontFamily || fontFamily === 'system') return fallback;
+  const families = fontFamily
+    .split(';')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) =>
+      item
+        .replace(/[\u0000-\u001F\u007F]/g, '')
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"'),
+    );
+  return families.length ? `${families.map((item) => `"${item}"`).join(', ')}, ${fallback}` : fallback;
+}
+
+export function getReadableForegroundTone(value: string, themeId: OcThemeId = currentTheme): 'dark' | 'light' {
+  const color = parseHex(value) ?? RGB_BLACK;
+  const darkContrast = contrast(DARK_READABLE_FOREGROUND, color);
+  const lightContrast = contrast(LIGHT_READABLE_FOREGROUND, color);
+  if (themeId === 'light') return lightContrast * FOREGROUND_THEME_BIAS >= darkContrast ? 'light' : 'dark';
+  return darkContrast * FOREGROUND_THEME_BIAS >= lightContrast ? 'dark' : 'light';
+}
+
+export function getReadableForegroundColor(value: string, themeId: OcThemeId = currentTheme): string {
+  const readable =
+    getReadableForegroundTone(value, themeId) === 'dark' ? DARK_READABLE_FOREGROUND : LIGHT_READABLE_FOREGROUND;
+  return toHex(readable);
+}
+
+export function deriveAccentNeighborColor(value: string, angleDegrees = -50): string {
+  const rgb = parseHex(value);
+  if (!rgb) return value;
+  const [red, green, blue] = rgb.map((channel) => channel / 255);
+  const maximum = Math.max(red!, green!, blue!);
+  const minimum = Math.min(red!, green!, blue!);
+  const delta = maximum - minimum;
+  const lightness = (maximum + minimum) / 2;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+  let hue = 0;
+  if (delta > 0) {
+    if (maximum === red) hue = ((green! - blue!) / delta) % 6;
+    else if (maximum === green) hue = (blue! - red!) / delta + 2;
+    else hue = (red! - green!) / delta + 4;
+    hue *= 60;
+  }
+  hue = (hue + 360 + (angleDegrees % 360)) % 360;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const sector = hue / 60;
+  const secondary = chroma * (1 - Math.abs((sector % 2) - 1));
+  const offset = lightness - chroma / 2;
+  let channels: Rgb;
+  if (sector < 1) channels = [chroma, secondary, 0];
+  else if (sector < 2) channels = [secondary, chroma, 0];
+  else if (sector < 3) channels = [0, chroma, secondary];
+  else if (sector < 4) channels = [0, secondary, chroma];
+  else if (sector < 5) channels = [secondary, 0, chroma];
+  else channels = [chroma, 0, secondary];
+  return toHex(channels.map((channel) => (channel + offset) * 255) as unknown as Rgb);
+}
+
+function readableAccent(accent: Rgb, background: Rgb): string {
+  if (contrast(accent, background) >= 4.5) return toHex(accent);
+  const target =
+    contrast(DARK_READABLE_FOREGROUND, background) >= contrast(LIGHT_READABLE_FOREGROUND, background)
+      ? DARK_READABLE_FOREGROUND
+      : LIGHT_READABLE_FOREGROUND;
+  for (let amount = 0.1; amount <= 1; amount += 0.1) {
+    const candidate = mix(accent, target, amount);
+    if (contrast(candidate, background) >= 4.5) return toHex(candidate);
+  }
+  return toHex(target);
+}
+
+export function resolveOcThemeTokens(
+  themeId: OcThemeId,
+  overrides: OcThemeColorOverrides = {},
+  accentNeighborAngle = -50,
+  typography: OcThemeTypography = {},
+): OcThemeTokens {
+  const tokens: OcThemeTokens = { ...OC_THEME_REGISTRY[themeId] };
+  for (const token of OC_EDITABLE_THEME_COLOR_KEYS) {
+    const value = overrides[token];
+    if (value && parseHex(value)) tokens[token] = value;
+  }
+
+  const baseFontSize = clampBaseFontSize(typography.baseFontSize);
+  tokens['--oc-font-sans'] = resolveFontStack(typography.fontFamily, tokens['--oc-font-sans']);
+  tokens['--oc-text-xs'] = `${baseFontSize - 2}px`;
+  tokens['--oc-text-sm'] = `${baseFontSize - 1}px`;
+  tokens['--oc-text-base'] = `${baseFontSize}px`;
+  tokens['--oc-text-lg'] = `${baseFontSize + 1}px`;
+  tokens['--oc-text-xl'] = `${Math.round((baseFontSize * 4) / 3)}px`;
+  tokens['--oc-font-preview-size'] = `${baseFontSize * 4}px`;
+
+  const baseValue = tokens['--oc-bg-base'];
+  const foregroundValue = tokens['--oc-fg-default'];
+  const base = parseHex(baseValue);
+  const foreground = parseHex(foregroundValue);
+  const usesLightForeground = getReadableForegroundTone(baseValue, themeId) === 'light';
+  if (base && overrides['--oc-bg-base']) {
+    tokens['--oc-bg-surface'] = toHex(mix(base, RGB_WHITE, usesLightForeground ? 0.045 : 0.7));
+    const surface = parseHex(tokens['--oc-bg-surface'])!;
+    tokens['--oc-bg-block'] = toHex(mix(base, surface, 0.5));
+    tokens['--oc-bg-raised'] = toHex(mix(base, RGB_WHITE, usesLightForeground ? 0.09 : 0.35));
+    tokens['--oc-bg-input'] = toHex(mix(base, RGB_WHITE, usesLightForeground ? 0.14 : 0.72));
+  }
+  if (base && foreground && (overrides['--oc-bg-base'] || overrides['--oc-fg-default'])) {
+    tokens['--oc-bg-hover'] = withAlpha(foregroundValue, usesLightForeground ? 0.06 : 0.05);
+    tokens['--oc-border-muted'] = toHex(mix(base, foreground, 0.1));
+    tokens['--oc-border-default'] = toHex(mix(base, foreground, 0.16));
+    tokens['--oc-border-strong'] = toHex(mix(base, foreground, 0.28));
+    tokens['--oc-fg-muted'] = toHex(mix(foreground, base, 0.4));
+    tokens['--oc-fg-subtle'] = toHex(mix(foreground, base, 0.62));
+    tokens['--oc-fg-disabled'] = toHex(mix(foreground, base, 0.7));
+    tokens['--oc-icon-muted'] = tokens['--oc-fg-muted'];
+    tokens['--oc-scrollbar-thumb'] = withAlpha(foregroundValue, 0.3);
+    tokens['--oc-scrollbar-thumb-hover'] = withAlpha(foregroundValue, 0.46);
+  }
+
+  const accentValue = tokens['--oc-accent'];
+  const accent = parseHex(accentValue);
+  tokens['--oc-accent-neighbor'] = deriveAccentNeighborColor(accentValue, accentNeighborAngle);
+  if (accent) {
+    const surface = parseHex(tokens['--oc-bg-surface']) ?? base!;
+    const tone = getReadableForegroundTone(accentValue, themeId);
+    tokens['--oc-bg-active'] = withAlpha(accentValue, usesLightForeground ? 0.22 : 0.18);
+    tokens['--oc-bg-selected'] = withAlpha(accentValue, usesLightForeground ? 0.16 : 0.12);
+    tokens['--oc-bg-accent'] = accentValue;
+    tokens['--oc-bg-accent-hover'] = toHex(mix(accent, tone === 'light' ? RGB_BLACK : RGB_WHITE, 0.08));
+    tokens['--oc-bg-accent-subtle'] = withAlpha(accentValue, usesLightForeground ? 0.12 : 0.1);
+    tokens['--oc-border-accent'] = accentValue;
+    tokens['--oc-accent-fg'] = getReadableForegroundColor(accentValue, themeId);
+    tokens['--oc-accent-glow'] = withAlpha(accentValue, usesLightForeground ? 0.28 : 0.35);
+    tokens['--oc-fg-accent'] = readableAccent(accent, surface);
+    tokens['--oc-icon-accent'] = tokens['--oc-fg-accent'];
+    tokens['--oc-focus-ring'] = `0 0 0 2px ${withAlpha(accentValue, usesLightForeground ? 0.4 : 0.5)}`;
+  }
+  return tokens;
+}
+
+export function setOcTheme(themeId: OcThemeId): void {
+  currentTheme = themeId;
+}
+
+export function getOcTheme(): OcThemeId {
+  return currentTheme;
+}
+
+export function setOcTransitionSpeed(speed: OcTransitionSpeed): void {
+  transitionSpeed = speed;
+}
+
+export function getOcTransitionSpeed(): OcTransitionSpeed {
+  return transitionSpeed;
+}
+
+export function resolveMotionDuration(baseMs: number, speed = transitionSpeed): number {
+  if (speed === 'off') return 0;
+  return baseMs / Number.parseFloat(speed);
+}
+
+export function resolveGlassIntensity(value: number): {
+  intensity: number;
+  blurPx: number;
+  opacityPercent: number;
+  saturationPercent: number;
+} {
+  const intensity = Math.min(100, Math.max(0, Math.round(value)));
+  return {
+    intensity,
+    blurPx: intensity * 0.24,
+    opacityPercent: 100 - intensity * 0.4,
+    saturationPercent: 100 + intensity * 0.4,
+  };
+}
