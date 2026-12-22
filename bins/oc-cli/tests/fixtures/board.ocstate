@@ -1,0 +1,8 @@
+{
+  "format": "ocstate",
+  "version": 1,
+  "root": "table",
+  "objects": {},
+  "entities": { "table": { "type": "table" } },
+  "extension": { "unchanged": "\u0061" }
+}

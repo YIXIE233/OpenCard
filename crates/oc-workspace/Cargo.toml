@@ -8,7 +8,17 @@ license.workspace = true
 oc-domain = { path = "../oc-domain" }
 oc-render = { path = "../oc-render" }
 oc-host = { path = "../oc-host" }
+blake3 = "1"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+rayon = "1"
+read-fonts = "0.41"
+glob = "0.3"
+resvg = { version = "0.47", default-features = false, features = ["raster-images"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+url = "2"
 tokio = { version = "1", features = ["sync", "time"] }
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
