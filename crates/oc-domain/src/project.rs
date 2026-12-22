@@ -5,12 +5,10 @@
 //! packageCoordinate/scopedResourcePath; range math from services/projectFontCoverage.ts;
 //! host matching from editor-runtime/services/editorResource.ts). The requested
 //! projectProfile/projectLocale/CustomBlocks files do not exist in that tree.
-//! Unavailable baselines, not fabricated: no JSON parse/serialize (oc-domain has no
-//! serde dep; manifest out of scope - callers map JSON onto these types); pinyin-pro
+//! JSON parse/serialize lives in project_json (using the crate's dependency-free
+//! JSON value); pinyin-pro
 //! slug transliteration (only the ASCII fixed point of normalizeKeySlug is kept);
-//! NFC segment check in reference paths (no unicode-normalization dep). Flagged delta:
-//! TS parseProjectMetadata drops defaultDpi although the field exists; this port
-//! keeps a validated value rather than silently losing authored data.
+//! NFC segment check in reference paths (no unicode-normalization dep).
 use std::collections::{HashMap, HashSet};
 pub const PROJECT_PROFILE_PATH: &str = ".opencard/project.json"; pub const PROJECT_FONT_REGISTRY_PATH: &str = ".opencard/fonts/fonts.json";
 pub const PROJECT_CUSTOM_BLOCK_REGISTRY_PATH: &str = ".opencard/blocks/blocks.json";

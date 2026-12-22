@@ -1,6 +1,6 @@
 //! Card Markup DSL: LL(2) lexer, parser, canonical serializer. Pure-function port of
 //! `opencard-app/src/features/card-rendering/markup/` (Lexer/Parser/Serializer/Types + spec).
-//! Diagnostics never throw. Offsets are byte offsets (TS uses UTF-16 indices). No TS cache.
+//! Diagnostics never throw. Offsets match JavaScript UTF-16 indices. No TS cache.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DiagCode { UnclosedTag, InvalidArgument, InvalidStructure }
 impl DiagCode {
@@ -84,30 +84,34 @@ fn find_args_end(chars: &[char], open: usize) -> Option<usize> {
 /// LL(2): after TAG, one lookahead char decides a following OPEN.
 pub fn lex_card_markup(source: &str) -> LexResult {
     let chars: Vec<char> = source.chars().collect();
-    let mut byte_off: Vec<usize> = Vec::with_capacity(chars.len() + 1);
+    let mut code_unit_off: Vec<usize> = Vec::with_capacity(chars.len() + 1);
     let (mut acc, mut tokens, mut diagnostics) = (0usize, Vec::new(), Vec::new());
-    for c in &chars { byte_off.push(acc); acc += c.len_utf8(); }
-    byte_off.push(acc);
+    for c in &chars { code_unit_off.push(acc); acc += c.len_utf16(); }
+    code_unit_off.push(acc);
     let (mut text, mut text_start, mut i) = (String::new(), 0usize, 0usize);
     macro_rules! push_text { ($s:expr) => {{ if text.is_empty() { text_start = i; } text.push_str($s); }} }
     macro_rules! flush { () => { if !text.is_empty() { tokens.push(Token::Text { value: std::mem::take(&mut text),
-        offset: byte_off[text_start] }); } } }
+        offset: code_unit_off[text_start] }); } } }
     macro_rules! emit { ($t:expr) => {{ flush!(); tokens.push($t); }} }
     while i < chars.len() {
         let ch = chars[i];
         let next = chars.get(i + 1).copied();
         if ch == '\\' && matches!(next, Some('@' | '{' | '}' | '\\')) { push_text!(&next.unwrap().to_string()); i += 2; }
-        else if ch == '\n' { emit!(Token::Newline { offset: byte_off[i] }); i += 1; }
+        else if ch == '\n' { emit!(Token::Newline { offset: code_unit_off[i] }); i += 1; }
         else if ch == '\r' { i += 1; }
-        else if ch == '}' { emit!(Token::Close { offset: byte_off[i] }); i += 1; }
+        else if ch == '}' { emit!(Token::Close { offset: code_unit_off[i] }); i += 1; }
         else if ch == '{' && next == Some('{') {
             let mut end = None;
             let mut j = i + 2;
             while j + 1 < chars.len() { if chars[j] == '}' && chars[j + 1] == '}' { end = Some(j); break; } j += 1; }
             match end {
-                None => { diagnostics.push(diag(DiagCode::UnclosedTag, byte_off[i], "绑定表达式缺少结尾的 }}".into())); push_text!("{"); i += 1; }
+                None => {
+                    diagnostics.push(diag(DiagCode::UnclosedTag, code_unit_off[i], "绑定表达式缺少结尾的 }}".into()));
+                    push_text!("{");
+                    i += 1;
+                }
                 Some(e) => { let expr: String = chars[i + 2..e].iter().collect(); emit!(Token::Binding { expression: expr.trim().into(),
-                    offset: byte_off[i] }); i = e + 2; } }
+                    offset: code_unit_off[i] }); i = e + 2; } }
         } else if ch == '@' {
             let (ns, mut ne) = (i + 1, i + 1);
             while ne < chars.len() && chars[ne].is_ascii_alphanumeric() { ne += 1; }
@@ -123,16 +127,16 @@ pub fn lex_card_markup(source: &str) -> LexResult {
             let mut args = None;
             if chars.get(i) == Some(&'(') {
                 match find_args_end(&chars, i) {
-                    None => { diagnostics.push(diag(DiagCode::UnclosedTag, byte_off[start], format!("@{name} 的参数缺少 )")));
+                    None => { diagnostics.push(diag(DiagCode::UnclosedTag, code_unit_off[start], format!("@{name} 的参数缺少 )")));
                         let s: String = chars[start..=i].iter().collect(); push_text!(&s); i += 1; continue; }
                     Some(close) => { args = Some(chars[i + 1..close].iter().collect()); i = close + 1; } } }
-            emit!(Token::Tag { name: name.clone(), args, offset: byte_off[start] });
+            emit!(Token::Tag { name: name.clone(), args, offset: code_unit_off[start] });
             let bodyless = ["br", "icon", "img"].contains(&lower.as_str());
-            if !bodyless && chars.get(i) == Some(&'{') { tokens.push(Token::Open { offset: byte_off[i] }); i += 1; }
+            if !bodyless && chars.get(i) == Some(&'{') { tokens.push(Token::Open { offset: code_unit_off[i] }); i += 1; }
             else if bodyless && chars.get(i) == Some(&'{') && chars.get(i + 1) != Some(&'{') {
-                diagnostics.push(diag(DiagCode::InvalidStructure, byte_off[i], format!("@{name} 没有正文，'{{' 按普通字符处理"))); }
+                diagnostics.push(diag(DiagCode::InvalidStructure, code_unit_off[i], format!("@{name} 没有正文，'{{' 按普通字符处理"))); }
         } else { push_text!(&ch.to_string()); i += 1; } }
-    emit!(Token::Eof { offset: source.len() });
+    emit!(Token::Eof { offset: acc });
     LexResult { tokens, diagnostics } }
 fn length_ok(value: &str, absolute_only: bool) -> bool {
     let s = value.trim();

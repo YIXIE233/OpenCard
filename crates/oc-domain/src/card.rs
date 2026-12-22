@@ -168,10 +168,29 @@ pub enum FieldCategory {
     GraphicStyle, Data, Content, Position, CustomFields, Advanced, Uncategorized,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+impl FieldCategory {
+    pub const ALL: [Self; 15] = [Self::General, Self::Size, Self::Container, Self::Transform,
+        Self::Layer, Self::TextStyle, Self::TextLayout, Self::Surface, Self::GraphicStyle,
+        Self::Data, Self::Content, Self::Position, Self::CustomFields, Self::Advanced, Self::Uncategorized];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::General => "general", Self::Size => "size", Self::Container => "container",
+            Self::Transform => "transform", Self::Layer => "layer", Self::TextStyle => "textStyle",
+            Self::TextLayout => "textLayout", Self::Surface => "surface", Self::GraphicStyle => "graphicStyle",
+            Self::Data => "data", Self::Content => "content", Self::Position => "position",
+            Self::CustomFields => "customFields", Self::Advanced => "advanced", Self::Uncategorized => "uncategorized",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> { Self::ALL.into_iter().find(|item| item.as_str() == value) }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PropertyFieldType {
     String, RichText, FilePath, ImageSource, FontFamily, CustomBlockSource, AnchorPosition,
     AlignPosition, VerticalAlignPosition, FlowDirection, Number, Boolean, Color, Object,
+    Array(Box<PropertyFieldType>),
 }
 
 impl PropertyFieldType {
@@ -180,6 +199,34 @@ impl PropertyFieldType {
             Self::CustomBlockSource, Self::AnchorPosition, Self::AlignPosition, Self::VerticalAlignPosition,
             Self::FlowDirection, Self::Number, Self::Boolean, Self::Color]
     }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        if let Some(base) = value.strip_suffix("[]") {
+            return Some(Self::Array(Box::new(Self::from_str(base)?)));
+        }
+        Some(match value {
+            "string" => Self::String, "richText" => Self::RichText, "filePath" => Self::FilePath,
+            "imageSource" => Self::ImageSource, "fontFamily" => Self::FontFamily,
+            "customBlockSource" => Self::CustomBlockSource, "anchorPosition" => Self::AnchorPosition,
+            "alignPosition" => Self::AlignPosition, "verticalAlignPosition" => Self::VerticalAlignPosition,
+            "flowDirection" => Self::FlowDirection, "number" => Self::Number, "boolean" => Self::Boolean,
+            "color" => Self::Color, "object" => Self::Object, _ => return None,
+        })
+    }
+
+    pub fn as_str(&self) -> String {
+        match self {
+            Self::String => "string".into(), Self::RichText => "richText".into(), Self::FilePath => "filePath".into(),
+            Self::ImageSource => "imageSource".into(), Self::FontFamily => "fontFamily".into(),
+            Self::CustomBlockSource => "customBlockSource".into(), Self::AnchorPosition => "anchorPosition".into(),
+            Self::AlignPosition => "alignPosition".into(), Self::VerticalAlignPosition => "verticalAlignPosition".into(),
+            Self::FlowDirection => "flowDirection".into(), Self::Number => "number".into(),
+            Self::Boolean => "boolean".into(), Self::Color => "color".into(), Self::Object => "object".into(),
+            Self::Array(item) => format!("{}[]", item.as_str()),
+        }
+    }
+
+    pub fn is_object_like(&self) -> bool { matches!(self, Self::Object | Self::Array(_)) }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -189,6 +236,7 @@ pub struct AdditionalFieldDefinition {
     pub category: Option<FieldCategory>,
     pub default: Option<CardStoredValue>,
     pub non_overridable: bool,
+    pub editor_options: BTreeMap<String, super::json_value::JsonValue>,
 }
 
 pub fn is_valid_additional_field_key(key: &str) -> bool {
@@ -201,8 +249,8 @@ pub fn is_valid_additional_field_key(key: &str) -> bool {
 }
 
 pub fn is_non_overridable_field(key: &str) -> bool {
-    matches!(key, "name" | "type" | "id" | "additionalFieldDefinition" | "children" | "faces"
-        | "instances" | "data" | "packageId")
+    ["name", "type", "id", "additionalFieldDefinition", "children", "faces", "instances", "data", "packageId"]
+        .iter().any(|reserved| reserved.eq_ignore_ascii_case(key))
 }
 
 pub fn validate_additional_field_key(
