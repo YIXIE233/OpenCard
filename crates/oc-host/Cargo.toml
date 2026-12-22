@@ -1,0 +1,8 @@
+[package]
+name = "oc-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+oc-domain = { path = "../oc-domain" }

@@ -1,0 +1,39 @@
+{
+  "name": "OpenCard",
+  "id": "per.yiguwang.opencard",
+  "version": "0.5.0",
+  "build": 1,
+  "singleInstance": true,
+  "rust": "ext/opencard-native",
+  "fileTypes": [
+    {
+      "name": "OpenCard Card Document",
+      "extensions": ["ocdocument"],
+      "role": "editor"
+    },
+    {
+      "name": "OpenCard Custom Block",
+      "extensions": ["ocblock"],
+      "role": "editor"
+    },
+    {
+      "name": "OpenCard Resource Package",
+      "extensions": ["ocpack"],
+      "role": "editor"
+    },
+    {
+      "name": "OpenCard Project Template",
+      "extensions": ["octemplate"],
+      "role": "editor"
+    }
+  ],
+  "window": {
+    "title": "OpenCard",
+    "titleBar": {
+      "style": "hidden",
+      "height": 40,
+      "controls": "system"
+    },
+    "backdrop": "sidebar"
+  }
+}

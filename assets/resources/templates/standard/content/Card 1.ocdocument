@@ -1,0 +1,23 @@
+{
+  "name": "Card 1",
+  "version": "1.0.0",
+  "width": "540",
+  "height": "850",
+  "id": "card-document-blank-template",
+  "type": "card-document",
+  "faces": {
+    "front": {
+      "type": "card-face",
+      "id": "card-face-blank-template-front",
+      "background": "#FFFFFF",
+      "children": []
+    },
+    "back": {
+      "type": "card-face",
+      "id": "card-face-blank-template-back",
+      "background": "#FFFFFF",
+      "children": []
+    }
+  },
+  "instances": []
+}

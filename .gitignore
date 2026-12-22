@@ -1,0 +1,14 @@
+target/
+.nsh/
+artifacts/
+node_modules/
+dist/
+*.log
+*.pdb
+*.tmp
+*.temp
+*.swp
+*~
+__pycache__/
+dxcompiler.dll
+dxil.dll

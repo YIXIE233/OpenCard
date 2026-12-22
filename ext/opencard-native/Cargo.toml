@@ -1,0 +1,21 @@
+[package]
+name = "opencard-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nsh-core = { git = "https://github.com/longbridge/nsh", rev = "d596c3c5da798b9abec6438bd854fea1f6b0d08e", default-features = false }
+oc-workspace = { path = "../../crates/oc-workspace" }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Dwm",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

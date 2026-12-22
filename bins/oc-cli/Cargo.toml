@@ -1,0 +1,8 @@
+[package]
+name = "oc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+oc-workspace = { path = "../../crates/oc-workspace" }
