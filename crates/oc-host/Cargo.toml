@@ -6,3 +6,25 @@ license.workspace = true
 
 [dependencies]
 oc-domain = { path = "../oc-domain" }
+blake3 = "1"
+calamine = "0.40"
+fontdb = "0.23"
+futures-util = "0.3"
+git2 = "0.21"
+memmap2 = "0.9"
+notify = "6.1"
+quick-xml = "0.42"
+reqwest = { version = "0.13", features = ["stream"] }
+rust_xlsxwriter = "0.107"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread"] }
+trash = "5"
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "4.6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry"] }
