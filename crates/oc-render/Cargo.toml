@@ -6,3 +6,11 @@ license.workspace = true
 
 [dependencies]
 oc-domain = { path = "../oc-domain" }
+blake3 = "1.8"
+fontique = "0.14"
+harfrust = "0.16.2"
+lru = "0.16"
+read-fonts = "0.41"
+skrifa = "0.44"
+tiny-skia = "0.12"
+unicode-segmentation = "1.12"
