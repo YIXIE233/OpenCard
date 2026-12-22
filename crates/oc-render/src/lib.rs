@@ -1,6 +1,10 @@
 use oc_domain::OcError;
 use std::sync::Arc;
 
+pub mod font;
+pub mod silhouette;
+pub mod text;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FontAssetRef {
     pub scope: String,
