@@ -66,6 +66,10 @@ impl Stops {
             .map(|stop| stop.byte)
     }
 
+    pub fn byte_to_grapheme(&self, byte: usize) -> Option<usize> {
+        self.closest_byte(byte).map(|s| s.grapheme)
+    }
+
     pub fn hit_test(&self, x: f32, y: f32) -> Option<Stop> {
         self.entries.iter().copied().min_by(|left, right| {
             distance(left.x, left.y, x, y).total_cmp(&distance(right.x, right.y, x, y))
@@ -106,14 +110,18 @@ impl Stops {
                 if previous.line == rect.line && (previous.y - rect.y).abs() < 1e-4 {
                     if previous.width > 0.0 {
                         let right_edge = rect.x + rect.width;
-                        previous.width = right_edge.max(previous.x + previous.width) - previous.x;
+                        let left_edge = rect.x.min(previous.x);
+                        previous.width = right_edge.max(previous.x + previous.width) - left_edge;
+                        previous.x = left_edge;
                         continue;
                     }
                 }
                 if previous.line == rect.line && (previous.x - rect.x).abs() < 1e-4 {
                     if previous.height > 0.0 {
                         let bottom = rect.y + rect.height;
-                        previous.height = bottom.max(previous.y + previous.height) - previous.y;
+                        let top = rect.y.min(previous.y);
+                        previous.height = bottom.max(previous.y + previous.height) - top;
+                        previous.y = top;
                         continue;
                     }
                 }
