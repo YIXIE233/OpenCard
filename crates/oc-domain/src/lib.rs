@@ -1,5 +1,14 @@
 use std::{error::Error, fmt};
 
+pub mod geometry;
+pub mod markup;
+pub mod card;
+pub mod ocstate;
+pub mod project;
+pub mod source;
+pub mod theme;
+pub mod theme_transition;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OcError {
     pub code: &'static str,
