@@ -1,0 +1,37 @@
+import { expect, open, test } from 'nsh/test';
+
+test('tree virtualizes, switches filtered roots and exposes roving selection', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480 });
+  expect(app.shows('Item 0')).toBe(true);
+  expect(app.shows('Item 198')).toBe(false);
+  await app.press('Filter');
+  expect(app.shows('Item 0')).toBe(false);
+  await app.press('Item 198');
+  expect(app.texts('result')).toEqual(['Item 198']);
+  await app.press('Clear');
+  await app.waitFor('id:tree-row:Item 198');
+  await app.press('Reveal');
+  await app.waitFor('id:tree-row:Item 150');
+  await app.press('Item 151');
+  expect(app.texts('result')).toEqual(['Item 151']);
+  await app.press('Filter');
+  await app.waitFor('id:tree-row:Item 198');
+  await app.press('Clear');
+  await app.waitFor('id:tree-row:Item 151');
+});
+
+test('keyboard navigation moves focus across virtualized pages and wraps to the first row', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'linux', width: 500, height: 480 });
+  for (let i = 0; i < 3; i++) await app.keyboard.press('tab');
+  await app.keyboard.press('down');
+  await app.keyboard.press('Enter');
+  expect(app.texts('result')).toEqual(['Item 1']);
+  await app.keyboard.press('End');
+  await app.waitFor('id:tree-row:Item 199');
+  await app.keyboard.press('Enter');
+  expect(app.texts('result')).toEqual(['Item 199']);
+  await app.keyboard.press('down');
+  await app.waitFor('id:tree-row:Item 0');
+  await app.keyboard.press('Enter');
+  expect(app.texts('result')).toEqual(['Item 0']);
+});
