@@ -1,0 +1,6087 @@
+[
+  {
+    "document": {
+      "source": "",
+      "blocks": []
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "",
+    "reparsed": []
+  },
+  {
+    "document": {
+      "source": " ",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": " "
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": " ",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": " "
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "plain {{name}} text",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "plain "
+            },
+            {
+              "type": "binding",
+              "expression": "name"
+            },
+            {
+              "type": "text",
+              "value": " text"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "plain {{name}} text",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "plain "
+          },
+          {
+            "type": "binding",
+            "expression": "name"
+          },
+          {
+            "type": "text",
+            "value": " text"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{{{damage}}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "binding",
+                  "expression": "damage"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{{{damage}}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "binding",
+                "expression": "damage"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "a\nb",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "a"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "b"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "a\nb",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "a"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{x\ny}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                },
+                {
+                  "type": "br"
+                },
+                {
+                  "type": "text",
+                  "value": "y"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{x@br()y}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              },
+              {
+                "type": "br"
+              },
+              {
+                "type": "text",
+                "value": "y"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "\\@bold \\{x\\} a}b",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@bold {x} a"
+            },
+            {
+              "type": "text",
+              "value": "}"
+            },
+            {
+              "type": "text",
+              "value": "b"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "\\@bold \\{x\\} a\\}b",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@bold {x} a}b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b,i,color=rgb(1,2,3),bg=#fff,size=18mm,stroke=#000 2mm,shadow=rgba(0,0,0,.5) 1mm 2mm 3mm,fill=art/x.png){hi}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true,
+                "italic": true,
+                "color": "rgb(1,2,3)",
+                "backgroundColor": "#fff",
+                "fontSize": "18mm",
+                "stroke": {
+                  "color": "#000",
+                  "width": "2mm"
+                },
+                "shadow": {
+                  "color": "rgba(0,0,0,.5)",
+                  "offsetX": "1mm",
+                  "offsetY": "2mm",
+                  "blur": "3mm"
+                },
+                "fillSource": "art/x.png"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "hi"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(b,i,color=\"rgb(1,2,3)\",bg=#fff,size=18mm,fill=art/x.png,stroke=#000 2mm,shadow=\"rgba(0,0,0,.5) 1mm 2mm 3mm\"){hi}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true,
+              "italic": true,
+              "color": "rgb(1,2,3)",
+              "backgroundColor": "#fff",
+              "fontSize": "18mm",
+              "fillSource": "art/x.png",
+              "stroke": {
+                "color": "#000",
+                "width": "2mm"
+              },
+              "shadow": {
+                "color": "rgba(0,0,0,.5)",
+                "offsetX": "1mm",
+                "offsetY": "2mm",
+                "blur": "3mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "hi"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@b{粗}@i{斜}@u{下}@s{删}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "粗"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "italic": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "斜"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "underline": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "下"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "strikethrough": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "删"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{粗}@italic{斜}@underline{下}@strikethrough{删}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "粗"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "italic": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "斜"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "underline": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "下"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "strikethrough": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "删"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{粗}@italic{斜}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "粗"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "italic": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "斜"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{粗}@italic{斜}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "粗"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "italic": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "斜"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=a,pkg=p,version=1.0,scope=package,size=20mm)@img(src=x.png,w=10mm,h=20mm,fit=cover,align=center)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "a",
+              "pkg": "p",
+              "version": "1.0",
+              "scope": "package",
+              "size": "20mm"
+            },
+            {
+              "type": "img",
+              "src": "x.png",
+              "width": "10mm",
+              "height": "20mm",
+              "fit": "cover",
+              "align": "center"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=a,pkg=p,version=1.0,scope=package,size=20mm)@img(src=x.png,w=10mm,h=20mm,fit=cover,align=center)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "a",
+            "pkg": "p",
+            "version": "1.0",
+            "scope": "package",
+            "size": "20mm"
+          },
+          {
+            "type": "img",
+            "src": "x.png",
+            "width": "10mm",
+            "height": "20mm",
+            "fit": "cover",
+            "align": "center"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(mana/fire)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": ""
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon 参数必须具名：mana/fire"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon 缺少 key"
+      }
+    ],
+    "valid": false,
+    "canonical": "@icon(key=\"\")",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@img(x.png,w=10mm)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "img",
+              "src": "",
+              "width": "10mm"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 参数必须具名：x.png"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 缺少 src"
+      }
+    ],
+    "valid": false,
+    "canonical": "@img(src=\"\",w=10mm)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "img",
+            "src": "",
+            "width": "10mm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@img(src=x.png,w=10)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "img",
+              "src": "x.png"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img w 需要带单位的长度：10"
+      }
+    ],
+    "valid": false,
+    "canonical": "@img(src=x.png)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "img",
+            "src": "x.png"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@align(center){a\nb}\nc",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "a"
+            }
+          ],
+          "align": "center"
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "b"
+            }
+          ],
+          "align": "center"
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "c"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@align(center){a}\n@align(center){b}\nc",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "a"
+          }
+        ],
+        "align": "center"
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "b"
+          }
+        ],
+        "align": "center"
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@list(ordered){@item{one}@item{two\nthree}}",
+      "blocks": [
+        {
+          "type": "list",
+          "ordered": true,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "one"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "two"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "three"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@list(ordered){@item{one}@item{two\nthree}}",
+    "reparsed": [
+      {
+        "type": "list",
+        "ordered": true,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "one"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "two"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "three"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@list{@item{x}}",
+      "blocks": [
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "x"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@list{@item{x}}",
+    "reparsed": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{open",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "open"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "unclosed-tag",
+        "offset": 0,
+        "message": "@bold 缺少结尾的 }"
+      }
+    ],
+    "valid": false,
+    "canonical": "@bold{open}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "open"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@align(diagonal){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@align 不支持的方向：diagonal"
+      }
+    ],
+    "valid": false,
+    "canonical": "x",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "x"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{@list{@item{x}}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 12,
+        "message": "@item 只能出现在 @list 内"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 6,
+        "message": "@list 是块级标签，不能嵌在行内标签里"
+      }
+    ],
+    "valid": false,
+    "canonical": "@bold{x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@nope{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@nope"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @nope"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@nopex",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@nopex"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@p{Hello}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@p"
+            },
+            {
+              "type": "text",
+              "value": "Hello"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @p"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@pHello",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@pHello"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@ul{@li{x}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@ul"
+            },
+            {
+              "type": "text",
+              "value": "@li"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 4,
+        "message": "未知标签 @li"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @ul"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@ul\\@lix",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@ul@lix"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@ol{@li{x}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@ol"
+            },
+            {
+              "type": "text",
+              "value": "@li"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 4,
+        "message": "未知标签 @li"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @ol"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@ol\\@lix",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@ol@lix"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@color(red){c}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@color(red)"
+            },
+            {
+              "type": "text",
+              "value": "c"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @color"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@color(red)c",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@color(red)c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@size(12mm){s}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@size(12mm)"
+            },
+            {
+              "type": "text",
+              "value": "s"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @size"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@size(12mm)s",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@size(12mm)s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@font(serif){f}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@font(serif)"
+            },
+            {
+              "type": "text",
+              "value": "f"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @font"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@font(serif)f",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@font(serif)f"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@mark(color=#ff0){m}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@mark(color=#ff0)"
+            },
+            {
+              "type": "text",
+              "value": "m"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @mark"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@mark(color=#ff0)m",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@mark(color=#ff0)m"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@strong{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@strong"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @strong"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@strongx",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@strongx"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@em{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@em"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @em"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@emx",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@emx"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@strike{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@strike"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @strike"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@strikex",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@strikex"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@del{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@del"
+            },
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @del"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@delx",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@delx"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Line 1@br Line 2",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Line 1"
+            },
+            {
+              "type": "br"
+            },
+            {
+              "type": "text",
+              "value": " Line 2"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Line 1@br() Line 2",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Line 1"
+          },
+          {
+            "type": "br"
+          },
+          {
+            "type": "text",
+            "value": " Line 2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Line 1@br()Line 2",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Line 1"
+            },
+            {
+              "type": "br"
+            },
+            {
+              "type": "text",
+              "value": "Line 2"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Line 1@br()Line 2",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Line 1"
+          },
+          {
+            "type": "br"
+          },
+          {
+            "type": "text",
+            "value": "Line 2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "文字@br第二行",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "文字@br第二行"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "文字\\@br第二行",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "文字@br第二行"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "admin@br.com",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "admin@br.com"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "admin\\@br.com",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "admin@br.com"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "user@example.com",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "user@example.com"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "user\\@example.com",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "user@example.com"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "contact@color.com",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "contact@color.com"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "contact\\@color.com",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "contact@color.com"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Hello @alice and @bob",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Hello @alice and @bob"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Hello \\@alice and \\@bob",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Hello @alice and @bob"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=\"shield\",scope=\"host\",size=\"24mm\")",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "shield",
+              "scope": "host",
+              "size": "24mm"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=shield,scope=host,size=24mm)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "shield",
+            "scope": "host",
+            "size": "24mm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{bold @italic{and italic}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "bold "
+                },
+                {
+                  "type": "span",
+                  "style": {
+                    "italic": true
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "value": "and italic"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{bold @italic{and italic}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "bold "
+              },
+              {
+                "type": "span",
+                "style": {
+                  "italic": true
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "and italic"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b,i,color=rgb(1,2,3),size=12mm,stroke=#000 2mm,shadow=#111 1mm 2mm 3mm,fill=art/a.png){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true,
+                "italic": true,
+                "color": "rgb(1,2,3)",
+                "fontSize": "12mm",
+                "stroke": {
+                  "color": "#000",
+                  "width": "2mm"
+                },
+                "shadow": {
+                  "color": "#111",
+                  "offsetX": "1mm",
+                  "offsetY": "2mm",
+                  "blur": "3mm"
+                },
+                "fillSource": "art/a.png"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(b,i,color=\"rgb(1,2,3)\",size=12mm,fill=art/a.png,stroke=#000 2mm,shadow=#111 1mm 2mm 3mm){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true,
+              "italic": true,
+              "color": "rgb(1,2,3)",
+              "fontSize": "12mm",
+              "fillSource": "art/a.png",
+              "stroke": {
+                "color": "#000",
+                "width": "2mm"
+              },
+              "shadow": {
+                "color": "#111",
+                "offsetX": "1mm",
+                "offsetY": "2mm",
+                "blur": "3mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@align(end){right}\n\nlast",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "right"
+            }
+          ],
+          "align": "end"
+        },
+        {
+          "type": "paragraph",
+          "children": []
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "last"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@align(end){right}\n\nlast",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "right"
+          }
+        ],
+        "align": "end"
+      },
+      {
+        "type": "paragraph",
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "last"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@list{@item{a}@item{b\n@align(center){c}}}\n@list(ordered){@item{x}}",
+      "blocks": [
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "b"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "c"
+                  }
+                ],
+                "align": "center"
+              }
+            ]
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "x"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@list{@item{a}@item{b\n@align(center){c}}}\n@list(ordered){@item{x}}",
+    "reparsed": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "a"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "b"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "c"
+                }
+              ],
+              "align": "center"
+            }
+          ]
+        ]
+      },
+      {
+        "type": "list",
+        "ordered": true,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "esc \\@ \\{ \\} \\\\ @icon(key=a/b,size=2em)@img(src=p.png)@br() tail",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "esc @ { } \\ "
+            },
+            {
+              "type": "icon",
+              "key": "a/b",
+              "size": "2em"
+            },
+            {
+              "type": "img",
+              "src": "p.png"
+            },
+            {
+              "type": "br"
+            },
+            {
+              "type": "text",
+              "value": " tail"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "esc \\@ \\{ \\} \\\\ @icon(key=a/b,size=2em)@img(src=p.png)@br() tail",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "esc @ { } \\ "
+          },
+          {
+            "type": "icon",
+            "key": "a/b",
+            "size": "2em"
+          },
+          {
+            "type": "img",
+            "src": "p.png"
+          },
+          {
+            "type": "br"
+          },
+          {
+            "type": "text",
+            "value": " tail"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b){b}@style(font=\"Noto Sans, serif\"){f}@style(size=12mm){s}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "b"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "fontFamily": "Noto Sans, serif"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "f"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "12mm"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "s"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{b}@style(font=\"Noto Sans, serif\"){f}@style(size=12mm){s}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "b"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "fontFamily": "Noto Sans, serif"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "f"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "12mm"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@b{粗}@style(  color = red ){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "粗"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "color": "red"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{粗}@style(color=red){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "粗"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "color": "red"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b,i,u,s){all four}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true,
+                "italic": true,
+                "underline": true,
+                "strikethrough": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "all four"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(b,i,u,s){all four}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true,
+              "italic": true,
+              "underline": true,
+              "strikethrough": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "all four"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{@style(color=red){{{user.name}} @icon(key=verified)}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "span",
+                  "style": {
+                    "color": "red"
+                  },
+                  "children": [
+                    {
+                      "type": "binding",
+                      "expression": "user.name"
+                    },
+                    {
+                      "type": "text",
+                      "value": " "
+                    },
+                    {
+                      "type": "icon",
+                      "key": "verified"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{@style(color=red){{{user.name}} @icon(key=verified)}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "span",
+                "style": {
+                  "color": "red"
+                },
+                "children": [
+                  {
+                    "type": "binding",
+                    "expression": "user.name"
+                  },
+                  {
+                    "type": "text",
+                    "value": " "
+                  },
+                  {
+                    "type": "icon",
+                    "key": "verified"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(color=red){outer @style(color=green){middle @style(color=blue){inner} middle2} outer2}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "color": "red"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "outer "
+                },
+                {
+                  "type": "span",
+                  "style": {
+                    "color": "green"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "value": "middle "
+                    },
+                    {
+                      "type": "span",
+                      "style": {
+                        "color": "blue"
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "value": "inner"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "value": " middle2"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "value": " outer2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color=red){outer @style(color=green){middle @style(color=blue){inner} middle2} outer2}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "red"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "outer "
+              },
+              {
+                "type": "span",
+                "style": {
+                  "color": "green"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "middle "
+                  },
+                  {
+                    "type": "span",
+                    "style": {
+                      "color": "blue"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "inner"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "value": " middle2"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "value": " outer2"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@bold{a}@bold{b}  @bold{  c  }",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "a"
+                }
+              ]
+            },
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "b"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "value": "  "
+            },
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "  c  "
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@bold{a}@bold{b}  @bold{  c  }",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "a"
+              }
+            ]
+          },
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "b"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "value": "  "
+          },
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "  c  "
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "\n\nleading  \n\ntrailing\n\n",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": []
+        },
+        {
+          "type": "paragraph",
+          "children": []
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "leading  "
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": []
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "trailing"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "children": []
+        },
+        {
+          "type": "paragraph",
+          "children": []
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "\n\nleading  \n\ntrailing\n\n",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "leading  "
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "trailing"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "children": []
+      },
+      {
+        "type": "paragraph",
+        "children": []
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "👩‍💻中文@list{x@item{@list{@item{a}}}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "👩‍💻中文"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 13,
+        "message": "@list 内只能包含 @item"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 14,
+        "message": "列表项内不支持嵌套列表，已展平为段落"
+      }
+    ],
+    "valid": false,
+    "canonical": "👩‍💻中文\n@list{@item{a}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "👩‍💻中文"
+          }
+        ]
+      },
+      {
+        "type": "list",
+        "ordered": false,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "a"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@list(unordered){@item(x)@bold{abc}}",
+      "blocks": [
+        {
+          "type": "list",
+          "ordered": false,
+          "items": []
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@list 只接受一个 ordered 标记"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 17,
+        "message": "@item 缺少正文"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 25,
+        "message": "@list 内只能包含 @item"
+      }
+    ],
+    "valid": false,
+    "canonical": "@list{}",
+    "reparsed": [
+      {
+        "type": "list",
+        "ordered": false,
+        "items": []
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@img(src='a,(b)\"c',fit=fill,align=end,h=120%)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "img",
+              "src": "a,(b)\"c",
+              "fit": "fill",
+              "align": "end",
+              "height": "120%"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@img(src=\"a,(b)\\\"c\",h=120%,fit=fill,align=end)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "img",
+            "src": "a,(b)\"c",
+            "height": "120%",
+            "fit": "fill",
+            "align": "end"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(bad,key=x,scope=abc,size=3,h=4)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon 参数必须具名：bad"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon 不支持的 scope：abc"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon size 需要带单位的长度：3"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@icon 未知参数：h"
+      }
+    ],
+    "valid": false,
+    "canonical": "@icon(key=x)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "x"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@img(bad,h=2,fit=bad,align=bad,src=,n=2)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "img",
+              "src": ""
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 参数必须具名：bad"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img h 需要带单位的长度：2"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 不支持的 fit：bad"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 不支持的 align：bad"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 未知参数：n"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@img 缺少 src"
+      }
+    ],
+    "valid": false,
+    "canonical": "@img(src=\"\")",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "img",
+            "src": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@br(a){z}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "br"
+            },
+            {
+              "type": "text",
+              "value": "{z"
+            },
+            {
+              "type": "text",
+              "value": "}"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 6,
+        "message": "@br 没有正文，'{' 按普通字符处理"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@br 不接受参数"
+      }
+    ],
+    "valid": false,
+    "canonical": "@br()\\{z\\}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "br"
+          },
+          {
+            "type": "text",
+            "value": "{z}"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@br(){{x}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "br"
+            },
+            {
+              "type": "binding",
+              "expression": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@br(){{x}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "br"
+          },
+          {
+            "type": "binding",
+            "expression": "x"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "💡@b(1){@list{}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "💡"
+            },
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 8,
+        "message": "@list 是块级标签，不能嵌在行内标签里"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 2,
+        "message": "@b 不接受参数"
+      }
+    ],
+    "valid": false,
+    "canonical": "💡@bold{}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "💡"
+          },
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "🧪{{open",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "🧪{{open"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "unclosed-tag",
+        "offset": 2,
+        "message": "绑定表达式缺少结尾的 }}"
+      }
+    ],
+    "valid": false,
+    "canonical": "🧪\\{\\{open",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "🧪{{open"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "💥@style(color=(x)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "💥@style(color=(x)"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "unclosed-tag",
+        "offset": 2,
+        "message": "@style 的参数缺少 )"
+      }
+    ],
+    "valid": false,
+    "canonical": "💥\\@style(color=(x)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "💥@style(color=(x)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@align(abc,x)",
+      "blocks": []
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@align 需要且只需要一个方向参数"
+      },
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "@align 缺少正文"
+      }
+    ],
+    "valid": false,
+    "canonical": "",
+    "reparsed": []
+  },
+  {
+    "document": {
+      "source": "@item{x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "@item 只能出现在 @list 内"
+      }
+    ],
+    "valid": false,
+    "canonical": "x",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "x"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@list(ordered)",
+      "blocks": []
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "@list 缺少正文"
+      }
+    ],
+    "valid": false,
+    "canonical": "",
+    "reparsed": []
+  },
+  {
+    "document": {
+      "source": "@align(justify){}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "align": "justify",
+          "children": []
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@align(justify){}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "align": "justify",
+        "children": []
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@align(start){@align(end){x}y}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "x"
+            }
+          ],
+          "align": "end"
+        },
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "y"
+            }
+          ],
+          "align": "start"
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@align(end){x}\n@align(start){y}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "x"
+          }
+        ],
+        "align": "end"
+      },
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "y"
+          }
+        ],
+        "align": "start"
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@List(ORDERED){\r\n @ITEM{a} @item{b}}",
+      "blocks": [
+        {
+          "type": "list",
+          "ordered": true,
+          "items": [
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "type": "paragraph",
+                "children": [
+                  {
+                    "type": "text",
+                    "value": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@list(ordered){@item{a}@item{b}}",
+    "reparsed": [
+      {
+        "type": "list",
+        "ordered": true,
+        "items": [
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "a"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "type": "paragraph",
+              "children": [
+                {
+                  "type": "text",
+                  "value": "b"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@B()",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@B"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "@b 缺少正文"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@B",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@B"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "@style 缺少参数"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@unknown(abc){y}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "@unknown(abc)"
+            },
+            {
+              "type": "text",
+              "value": "y"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-structure",
+        "offset": 0,
+        "message": "未知标签 @unknown"
+      }
+    ],
+    "valid": false,
+    "canonical": "\\@unknown(abc)y",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "@unknown(abc)y"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b,i,u,s,color=#004477,bg=#fedcba,size=18pt,font=\"A, B\",spacing=-.5mm,fill=\"x,(y).png\",stroke=\"rgba(0, 1, 2, .5) 1pt\",shadow=\"#123 -1mm .4in 0pt\"){A{{user}}@icon(key=gem)}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true,
+                "italic": true,
+                "underline": true,
+                "strikethrough": true,
+                "color": "#004477",
+                "backgroundColor": "#fedcba",
+                "fontSize": "18pt",
+                "fontFamily": "A, B",
+                "letterSpacing": "-.5mm",
+                "fillSource": "x,(y).png",
+                "stroke": {
+                  "color": "rgba(0, 1, 2, .5)",
+                  "width": "1pt"
+                },
+                "shadow": {
+                  "color": "#123",
+                  "offsetX": "-1mm",
+                  "offsetY": ".4in",
+                  "blur": "0pt"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "A"
+                },
+                {
+                  "type": "binding",
+                  "expression": "user"
+                },
+                {
+                  "type": "icon",
+                  "key": "gem"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(b,i,u,s,color=#004477,bg=#fedcba,size=18pt,font=\"A, B\",spacing=-.5mm,fill=\"x,(y).png\",stroke=\"rgba(0, 1, 2, .5) 1pt\",shadow=#123 -1mm .4in 0pt){A{{user}}@icon(key=gem)}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true,
+              "italic": true,
+              "underline": true,
+              "strikethrough": true,
+              "color": "#004477",
+              "backgroundColor": "#fedcba",
+              "fontSize": "18pt",
+              "fontFamily": "A, B",
+              "letterSpacing": "-.5mm",
+              "fillSource": "x,(y).png",
+              "stroke": {
+                "color": "rgba(0, 1, 2, .5)",
+                "width": "1pt"
+              },
+              "shadow": {
+                "color": "#123",
+                "offsetX": "-1mm",
+                "offsetY": ".4in",
+                "blur": "0pt"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "A"
+              },
+              {
+                "type": "binding",
+                "expression": "user"
+              },
+              {
+                "type": "icon",
+                "key": "gem"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(font=\"a\\\"b\\\\c\",color=rgb(1, 2, 3)){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontFamily": "a\"b\\c",
+                "color": "rgb(1, 2, 3)"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color=\"rgb(1, 2, 3)\",font=\"a\\\"b\\\\c\"){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "rgb(1, 2, 3)",
+              "fontFamily": "a\"b\\c"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(color={{theme.ink}}){live}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "color": "{{theme.ink}}"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "live"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color={{theme.ink}}){live}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "{{theme.ink}}"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "live"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b=true){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "标记 b 不带值"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=12){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "size 需要带单位的长度：12"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=12mm){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "12mm"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=12mm){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "12mm"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=0mm){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "0mm"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=0mm){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "0mm"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=#000 2){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "stroke 长度需要绝对单位（mm/cm/in/pt）：2"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=#000){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "stroke 需要 颜色 + 长度"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(shadow=#000 1mm 2mm){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "shadow 需要 颜色 + x + y + 模糊"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=#000 0.5pt){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "stroke": {
+                  "color": "#000",
+                  "width": "0.5pt"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(stroke=#000 0.5pt){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "stroke": {
+                "color": "#000",
+                "width": "0.5pt"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(spacing=-0.1cm){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "letterSpacing": "-0.1cm"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(spacing=-0.1cm){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "letterSpacing": "-0.1cm"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(spacing=2em){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "spacing 需要绝对单位（mm/cm/in/pt）：2em"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=.5REM){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": ".5REM"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=.5REM){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": ".5REM"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(b, ,z,invalid=yes,color=,bg=,font=,fill=){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "bold": true
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "未知样式标记：(空)"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "未知样式标记：z"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "未知样式键：invalid"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "color 为空"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "bg 为空"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "font 为空"
+      },
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "fill 为空"
+      }
+    ],
+    "valid": false,
+    "canonical": "@bold{x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "bold": true
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(shadow=#000 1em 2cm 3mm){x}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {},
+              "children": [
+                {
+                  "type": "text",
+                  "value": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [
+      {
+        "code": "invalid-argument",
+        "offset": 0,
+        "message": "shadow 偏移与模糊需要绝对单位（mm/cm/in/pt）"
+      }
+    ],
+    "valid": false,
+    "canonical": "@style(){x}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {},
+            "children": [
+              {
+                "type": "text",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{player.inventory[0].name}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "player.inventory[0].name"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{player.inventory[0].name}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "player.inventory[0].name"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{a > 0 ? \"positive\" : \"negative\"}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "a > 0 ? \"positive\" : \"negative\""
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{a > 0 ? \"positive\" : \"negative\"}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "a > 0 ? \"positive\" : \"negative\""
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{calculateBonus(stats.str, stats.dex)}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "calculateBonus(stats.str, stats.dex)"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{calculateBonus(stats.str, stats.dex)}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "calculateBonus(stats.str, stats.dex)"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{x + y * 2 / (z - 1)}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "x + y * 2 / (z - 1)"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{x + y * 2 / (z - 1)}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "x + y * 2 / (z - 1)"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{用户.基础属性.生命值}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "用户.基础属性.生命值"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{用户.基础属性.生命值}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "用户.基础属性.生命值"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{data[\"nested-key\"].val}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "data[\"nested-key\"].val"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{data[\"nested-key\"].val}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "data[\"nested-key\"].val"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "Value: {{flag ? 1 : 0}} units",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "text",
+              "value": "Value: "
+            },
+            {
+              "type": "binding",
+              "expression": "flag ? 1 : 0"
+            },
+            {
+              "type": "text",
+              "value": " units"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "Value: {{flag ? 1 : 0}} units",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "text",
+            "value": "Value: "
+          },
+          {
+            "type": "binding",
+            "expression": "flag ? 1 : 0"
+          },
+          {
+            "type": "text",
+            "value": " units"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=star)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "star"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=star)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "star"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=star,scope=host)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "star",
+              "scope": "host"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=star,scope=host)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "star",
+            "scope": "host"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=gem,pkg=rpg-items)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "gem",
+              "pkg": "rpg-items"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=gem,pkg=rpg-items)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "gem",
+            "pkg": "rpg-items"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=potion,pkg=rpg-items,version=2.1.0)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "potion",
+              "pkg": "rpg-items",
+              "version": "2.1.0"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=potion,pkg=rpg-items,version=2.1.0)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "potion",
+            "pkg": "rpg-items",
+            "version": "2.1.0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=blade,pkg=@scoped/pack,version=1.0.0)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "blade",
+              "pkg": "@scoped/pack",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=blade,pkg=@scoped/pack,version=1.0.0)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "blade",
+            "pkg": "@scoped/pack",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=shield,pkg=@scoped/pack)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "shield",
+              "pkg": "@scoped/pack"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=shield,pkg=@scoped/pack)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "shield",
+            "pkg": "@scoped/pack"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=clock,size=24mm)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "clock",
+              "size": "24mm"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=clock,size=24mm)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "clock",
+            "size": "24mm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@icon(key=gem,pkg=rpg-pack,version=2.0.0,size=32mm)",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "icon",
+              "key": "gem",
+              "pkg": "rpg-pack",
+              "version": "2.0.0",
+              "size": "32mm"
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@icon(key=gem,pkg=rpg-pack,version=2.0.0,size=32mm)",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "icon",
+            "key": "gem",
+            "pkg": "rpg-pack",
+            "version": "2.0.0",
+            "size": "32mm"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(color=#123456){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "color": "#123456"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color=#123456){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "#123456"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(color=rgb(10, 20, 30)){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "color": "rgb(10, 20, 30)"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color=\"rgb(10, 20, 30)\"){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "rgb(10, 20, 30)"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(color=rgba(255, 0, 0, 0.5)){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "color": "rgba(255, 0, 0, 0.5)"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(color=\"rgba(255, 0, 0, 0.5)\"){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "color": "rgba(255, 0, 0, 0.5)"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=14mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "14mm"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=14mm){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "14mm"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=1.5rem){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "1.5rem"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=1.5rem){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "1.5rem"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(size=120%){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontSize": "120%"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(size=120%){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontSize": "120%"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(font=Roboto){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontFamily": "Roboto"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(font=Roboto){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontFamily": "Roboto"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(font=\"Times New Roman\"){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontFamily": "Times New Roman"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(font=Times New Roman){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontFamily": "Times New Roman"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(font=\"PingFang SC\"){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fontFamily": "PingFang SC"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(font=PingFang SC){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fontFamily": "PingFang SC"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=#ff0000 2mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "stroke": {
+                  "color": "#ff0000",
+                  "width": "2mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(stroke=#ff0000 2mm){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "stroke": {
+                "color": "#ff0000",
+                "width": "2mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=rgba(0,0,0,0.5) 1.5mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "stroke": {
+                  "color": "rgba(0,0,0,0.5)",
+                  "width": "1.5mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(stroke=\"rgba(0,0,0,0.5) 1.5mm\"){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "stroke": {
+                "color": "rgba(0,0,0,0.5)",
+                "width": "1.5mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(stroke=currentColor 3mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "stroke": {
+                  "color": "currentColor",
+                  "width": "3mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(stroke=currentColor 3mm){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "stroke": {
+                "color": "currentColor",
+                "width": "3mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(shadow=#000000 2mm 3mm 4mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "shadow": {
+                  "color": "#000000",
+                  "offsetX": "2mm",
+                  "offsetY": "3mm",
+                  "blur": "4mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(shadow=#000000 2mm 3mm 4mm){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "shadow": {
+                "color": "#000000",
+                "offsetX": "2mm",
+                "offsetY": "3mm",
+                "blur": "4mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(shadow=rgba(10,20,30,0.8) -2mm -4mm 0mm){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "shadow": {
+                  "color": "rgba(10,20,30,0.8)",
+                  "offsetX": "-2mm",
+                  "offsetY": "-4mm",
+                  "blur": "0mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(shadow=\"rgba(10,20,30,0.8) -2mm -4mm 0mm\"){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "shadow": {
+                "color": "rgba(10,20,30,0.8)",
+                "offsetX": "-2mm",
+                "offsetY": "-4mm",
+                "blur": "0mm"
+              }
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(fill=image/texture.webp){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fillSource": "image/texture.webp"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(fill=image/texture.webp){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fillSource": "image/texture.webp"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(fill=image/pattern.png){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "fillSource": "image/pattern.png"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(fill=image/pattern.png){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "fillSource": "image/pattern.png"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(bg=#ffeedd){fidelity}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "backgroundColor": "#ffeedd"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "value": "fidelity"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(bg=#ffeedd){fidelity}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "backgroundColor": "#ffeedd"
+            },
+            "children": [
+              {
+                "type": "text",
+                "value": "fidelity"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "document": {
+      "source": "@style(shadow=#111 1mm 1mm 2mm){@style(stroke=#000 2mm){@style(bg=yellow){@strikethrough{@underline{@italic{@bold{@style(font=Arial){@style(size=18mm){@style(color=red){Deep}}}}}}}}}}",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "children": [
+            {
+              "type": "span",
+              "style": {
+                "shadow": {
+                  "color": "#111",
+                  "offsetX": "1mm",
+                  "offsetY": "1mm",
+                  "blur": "2mm"
+                }
+              },
+              "children": [
+                {
+                  "type": "span",
+                  "style": {
+                    "stroke": {
+                      "color": "#000",
+                      "width": "2mm"
+                    }
+                  },
+                  "children": [
+                    {
+                      "type": "span",
+                      "style": {
+                        "backgroundColor": "yellow"
+                      },
+                      "children": [
+                        {
+                          "type": "span",
+                          "style": {
+                            "strikethrough": true
+                          },
+                          "children": [
+                            {
+                              "type": "span",
+                              "style": {
+                                "underline": true
+                              },
+                              "children": [
+                                {
+                                  "type": "span",
+                                  "style": {
+                                    "italic": true
+                                  },
+                                  "children": [
+                                    {
+                                      "type": "span",
+                                      "style": {
+                                        "bold": true
+                                      },
+                                      "children": [
+                                        {
+                                          "type": "span",
+                                          "style": {
+                                            "fontFamily": "Arial"
+                                          },
+                                          "children": [
+                                            {
+                                              "type": "span",
+                                              "style": {
+                                                "fontSize": "18mm"
+                                              },
+                                              "children": [
+                                                {
+                                                  "type": "span",
+                                                  "style": {
+                                                    "color": "red"
+                                                  },
+                                                  "children": [
+                                                    {
+                                                      "type": "text",
+                                                      "value": "Deep"
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "diagnostics": [],
+    "valid": true,
+    "canonical": "@style(shadow=#111 1mm 1mm 2mm){@style(stroke=#000 2mm){@style(bg=yellow){@strikethrough{@underline{@italic{@bold{@style(font=Arial){@style(size=18mm){@style(color=red){Deep}}}}}}}}}}",
+    "reparsed": [
+      {
+        "type": "paragraph",
+        "children": [
+          {
+            "type": "span",
+            "style": {
+              "shadow": {
+                "color": "#111",
+                "offsetX": "1mm",
+                "offsetY": "1mm",
+                "blur": "2mm"
+              }
+            },
+            "children": [
+              {
+                "type": "span",
+                "style": {
+                  "stroke": {
+                    "color": "#000",
+                    "width": "2mm"
+                  }
+                },
+                "children": [
+                  {
+                    "type": "span",
+                    "style": {
+                      "backgroundColor": "yellow"
+                    },
+                    "children": [
+                      {
+                        "type": "span",
+                        "style": {
+                          "strikethrough": true
+                        },
+                        "children": [
+                          {
+                            "type": "span",
+                            "style": {
+                              "underline": true
+                            },
+                            "children": [
+                              {
+                                "type": "span",
+                                "style": {
+                                  "italic": true
+                                },
+                                "children": [
+                                  {
+                                    "type": "span",
+                                    "style": {
+                                      "bold": true
+                                    },
+                                    "children": [
+                                      {
+                                        "type": "span",
+                                        "style": {
+                                          "fontFamily": "Arial"
+                                        },
+                                        "children": [
+                                          {
+                                            "type": "span",
+                                            "style": {
+                                              "fontSize": "18mm"
+                                            },
+                                            "children": [
+                                              {
+                                                "type": "span",
+                                                "style": {
+                                                  "color": "red"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "type": "text",
+                                                    "value": "Deep"
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
