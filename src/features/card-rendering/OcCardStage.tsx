@@ -8,6 +8,7 @@ import { SelectionOverlay } from './selectionOverlay';
 import type { OverlayGuide, OverlayPoint } from './selectionOverlay';
 import { fitCamera, pxPerMm, screenToWorld, stepCamera, wheelPixels, wheelZoomAt, zoomAtPoint } from './cameraMath';
 import { useStageHost } from './stageHost';
+import { viewportLifetime } from './viewportLifetime';
 import type { Camera } from './cameraMath';
 import { snapMove } from './snapGuides';
 import type { SnapGuide, SnapRect } from './snapGuides';
@@ -37,12 +38,14 @@ const HANDLE_NAMES = ['lt', 't', 'rt', 'r', 'rb', 'b', 'lb', 'l'];
 
 export function OcCardStage(props: OcCardStageProps) {
   const handle = OpenCardNative.createCardViewport(), theme = useOcTheme();
+  const lifetime = viewportLifetime(handle);
   const viewSize = signal({ w: 960, h: 640 }), cardMm = signal(props.cardSizeMm ?? { width: 63, height: 88 });
   const camCur = signal<Camera>({ panX: 0, panY: 0, zoom: 1 }), camTarget = signal<Camera>(camCur());
   const layers = stageLayers(camCur, cardMm);
   const geometry = signal<NodeGeometry | null>(null), selectedLocal = signal<string[]>([]);
   const preview = signal<Preview | null>(null), flipping = signal(false), failed = signal('');
-  const host = useStageHost(), miniature = host?.role === 'preview', comparison = host?.role === 'comparison';
+  const host = useStageHost(), exporting = host?.role === 'export';
+  const miniature = host?.role === 'preview' || exporting, comparison = host?.role === 'comparison';
   const isBoardMode = () => !!readValue(props.boardPath, '');
   const readonly = () => miniature || comparison || host?.role === 'table' || props.readOnlyDocument || host?.readonly?.();
   const interactive = () => !miniature && (props.interactiveViewport ?? (comparison || readValue(props.interactive, true)));
@@ -58,22 +61,22 @@ export function OcCardStage(props: OcCardStageProps) {
     clearTimeout(debounceTimer);
   }
   cleanup(() => {
+    disposed = true; ready = false; drag = null;
     host?.register?.(null);
-    disposed = true;
     seq++;
     stopSmoothing();
     layers.show(null);
-    handle.close();
-    handle.dispose();
+    lifetime.close();
   });
   async function fetchTiles(mode: 'split' | 'composite' | 'flip', duration = 0, cam = camCur()) {
     if (!ready || disposed || (flipping() && mode !== 'flip')) return;
     const current = ++seq, size = viewSize(), dpr = pixelRatio() || 1;
     const args = [size.w, size.h, dpr, cam.zoom, cam.panX, cam.panY, generation] as const;
     try {
-      const raw = mode === 'split' ? await handle.splitTiles(...args) : await handle.tiles(...args);
+      const raw = await lifetime.render(() => mode === 'split' ? handle.splitTiles(...args) : handle.tiles(...args));
+      if (disposed || current !== seq || raw === undefined) return;
       const result = pj(raw) as RasterBatch;
-      if (disposed || current !== seq || result.generation !== generation) return;
+      if (result.generation !== generation) return;
       const batch = { ...result, zoom: cam.zoom, dpr, split: mode === 'split', face: isBoardMode() ? 'board' : shownFace };
       failed.set('');
       if (mode === 'flip') await layers.flip(batch, duration);
@@ -99,7 +102,7 @@ export function OcCardStage(props: OcCardStageProps) {
   }
   function fitToView() {
     const size = viewSize(), card = cardMm();
-    const cam = fitCamera(card.width, card.height, size.w, size.h, miniature ? 6 : host ? 32 : 16, insets());
+    const cam = fitCamera(card.width, card.height, size.w, size.h, exporting ? 0 : miniature ? 6 : host ? 32 : 16, insets());
     camTarget.set(cam);
     camCur.set(cam);
     props.onCameraChange?.(cam);
@@ -155,7 +158,7 @@ export function OcCardStage(props: OcCardStageProps) {
         if (loaded === 1 || old.width !== summary.widthMm || old.height !== summary.heightMm) fitToView();
         applySelection(selection(), false);
         void fetchTiles('composite');
-        if (!board) handle.prewarmFace(face === 'front' ? 'back' : 'front');
+        if (!board && !exporting) handle.prewarmFace(face === 'front' ? 'back' : 'front');
       } catch (e) { failed.set(String(e)); }
     });
   });

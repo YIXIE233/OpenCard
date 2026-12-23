@@ -1,5 +1,22 @@
 import { expect, test } from 'nsh/test';
 import { snapMove } from './snapGuides';
+import { viewportLifetime } from './viewportLifetime';
+
+test('viewport closes once and defers disposal until queued split and composite requests have both settled', async () => {
+  const log: string[] = [];
+  const life = viewportLifetime({ close: () => log.push('close'), dispose: () => log.push('dispose') });
+  let finish!: () => void;
+  const queued = life.render(() => new Promise<void>(resolve => { finish = resolve; }));
+  const failed = life.render(() => Promise.reject(new Error('cancelled'))).catch(() => log.push('rejected'));
+  life.close();
+  life.close();
+  await failed;
+  await life.render(async () => log.push('late'));
+  expect(log).toEqual(['close', 'rejected']);
+  finish();
+  await queued;
+  expect(log).toEqual(['close', 'rejected', 'dispose']);
+});
 import { DIP_PER_MM, fitCamera, wheelPixels } from './cameraMath';
 import { resizeGeometry } from './resizeGeometry';
 import { anchorInWorld, handleScreenPositions } from './stageGeometry';
