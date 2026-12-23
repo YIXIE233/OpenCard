@@ -204,7 +204,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
   if (props.fullPage) {
     const category = () => CATEGORIES.find(c => c.key === page()) ?? CATEGORIES[0]!;
-    const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface') }}>
+    const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface'),
+      borderLeftWidth: 1, borderLeftColor: theme.staticColor('border-muted') }}>
       <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 5, gap: 6 }}>
         <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
         <OcText>{labelOf(category())}</OcText>

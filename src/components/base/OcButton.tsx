@@ -30,7 +30,6 @@ export interface OcButtonProps extends OcViewProps {
 export function OcButton(props: OcButtonProps) {
   const theme = useOcTheme();
   const hovered = signal(false);
-  const focused = signal(false);
   const solid = () => props.variant === 'solid';
   const soft = () => props.variant === 'soft';
   const iconOnly = () => !!props.iconOnly || (!!props.icon && props.children == null && !props.label);
@@ -55,7 +54,7 @@ export function OcButton(props: OcButtonProps) {
       accessibilityState={{ ...props.accessibilityState, disabled: !!props.disabled }}
       disabled={props.disabled} focusable={!props.disabled && props.focusable !== false} onPress={props.onPress}
       onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
-      onFocus={() => focused.set(true)} onBlur={() => focused.set(false)}
+      focusVisibleStyle={{ boxShadow: theme.token('focus-ring') }}
       activeStyle={{ backgroundColor: theme.color(solid() ? 'bg-accent-hover' : 'bg-active') }}
       style={[{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 0,
@@ -63,7 +62,7 @@ export function OcButton(props: OcButtonProps) {
         height: controlHeight(theme, props.size), gap: theme.number(props.size === 'sm' ? 'space-xs' : 'space-sm'),
         paddingHorizontal: iconOnly() ? 0 : theme.number(props.size === 'sm' ? 'space-sm' : 'space-md'),
         borderRadius: theme.number(props.radius === 'full' ? 'radius-pill' : 'radius-control'),
-        borderWidth: hairline(), borderColor: border(), boxShadow: focused() ? theme.token('focus-ring') : undefined,
+        borderWidth: hairline(), borderColor: border(),
         backgroundColor: bg(), opacity: props.disabled ? theme.number('opacity-disabled') : 1,
       }, props.style]}
     >
