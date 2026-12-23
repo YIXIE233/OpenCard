@@ -154,6 +154,7 @@ test('startup notes are acknowledged on close and export owns the profile sideba
   await app.press('id:open-recent:C:/Cards');
   await app.press('id:rail-export');
   await app.waitFor('id:profile-manager');
+  expect(app.texts('id:export-page')).toEqual(['Profiles']);
   expect(app.shows('id:rail-settings')).toBe(true);
   expect(app.shows('id:shell-sidebar')).toBe(false);
 });

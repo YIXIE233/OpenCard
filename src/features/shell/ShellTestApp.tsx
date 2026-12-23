@@ -33,7 +33,7 @@ function TestShell() {
       chooseFolder: () => 'C:/Cards',
       openExternal: uris => ({ tabs: uris.map(uri => exampleTab(uri.split('/').pop()!)) }),
       workspace: {
-        exportPage: () => <View testID="profile-manager" />,
+        exportPage: () => <View testID="profile-manager" style={{ flex: 1 }}><OcText>Profiles</OcText></View>,
         files: () => tree, branch: () => 'main',
         gitStatus: () => new Map([['Three', 'M']]),
         session: id => ({ rev: '1', dirty: id === 'Two' && dirty(), line: 3, column: 7 }),
