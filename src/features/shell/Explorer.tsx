@@ -79,6 +79,7 @@ export function Explorer(props: FrameProps) {
   const theme = useOcTheme();
   const filter = signal<string | null>(null);
   const openedFilter = signal<string | null>(null);
+  const project = computed(() => store.project());
   const activePath = computed(() => {
     const path = shell.current()?.path;
     return path ? resolveWorkspacePath(store.project(), path) : '';
@@ -214,11 +215,11 @@ export function Explorer(props: FrameProps) {
     <View ref={ref => { bodyRef = ref; }} style={{ flex: 1, minHeight: 0,
       overflow: 'hidden', gap: theme.number('space-2xs'), paddingVertical: theme.number('space-xs') }}>
       {section('opened-editors', t('sidebar.openedEditors'), () => <EditorTabs shell={shell} filter={openedFilter() ?? ''} />)}
-      {!!store.project() && section('project-management', t('sidebar.projectManagement'), () =>
+      {!!project() && section('project-management', t('sidebar.projectManagement'), () =>
         <OcTree testID="project-management-tree" fill data={management()} selectedKeys={managementSelected()}
           selectionMode="single" activationMode="none"
           onSelectionChange={({ selectedKeys: [key] }) => { if (key && management().items.has(key)) void shell.openFile(key); }} />)}
-      {!!store.project() && section('project-files', store.project().split('/').pop() || t('sidebar.files'), () =>
+      {!!project() && section('project-files', project().split('/').pop() || t('sidebar.files'), () =>
       <OcTree testID="project-tree" data={files()} fill virtualized filter={filter() ?? ''}
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}

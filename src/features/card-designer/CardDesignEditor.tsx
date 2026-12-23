@@ -36,7 +36,8 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const state = computed(() => props.ports.read());
   const frozen = () => !!state().comparison || !!state().readonly || !!props.readOnlyDocument;
   const tableOpen = signal(false);
-  const table = () => tableOpen() && !state().comparison;
+  // Selecting another face/card changes the projection, not the mounted grid or its edit session.
+  const table = computed(() => tableOpen() && !state().comparison);
   const issues = signal(false);
   const menu = useOcContextMenu();
   const viewportSize = signal({ width: 960, height: 600 });

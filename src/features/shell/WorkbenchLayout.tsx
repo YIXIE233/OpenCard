@@ -1,4 +1,4 @@
-import { signal, View } from 'nsh';
+import { computed, signal, View } from 'nsh';
 import type { JSX } from 'nsh';
 import { OcButton, OcResizeHandle, OcText } from '../../components';
 import { getLocale, t } from '../../foundation';
@@ -43,9 +43,11 @@ export function WorkbenchLayout(props: FrameProps & { sidebar: JSX.Element; chil
   const shell = props.shell;
   const width = signal<number | undefined>(undefined);
   const sidebarWidth = () => width() ?? shell.layout().sidebarWidth;
+  // Workspace writes (e.g. expanding a list for search) must not remount the sidebar.
+  const visible = computed(() => shell.sidebarVisible());
   return <View style={{ flex: 1, flexDirection: 'row', minHeight: 0 }}>
     <SpaceRail shell={shell} />
-    {props.sidebar != null && shell.sidebarVisible() && <View testID="shell-sidebar" ref={shell.anchor('shell.sidebar')}
+    {visible() && props.sidebar != null && <View testID="shell-sidebar" ref={shell.anchor('shell.sidebar')}
       style={{ flexDirection: 'row', width: sidebarWidth(), minHeight: 0, overflow: 'hidden' }}>
       <View style={{ flex: 1, minWidth: 0, padding: 8, paddingRight: 0, gap: 4 }}>
         {props.sidebar}
