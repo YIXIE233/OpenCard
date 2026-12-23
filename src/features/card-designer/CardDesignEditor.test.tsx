@@ -53,6 +53,11 @@ test('table mode overlays the card on a full-height grid and previews the select
   expect(app.layout('cde-stage-table-preview')?.height).toBe(workspace.height);
   expect(app.layout('cde-stage-table-preview')?.y).toBe(workspace.y);
   expect(app.layout('cde-grid-import')!.x).toBeLessThan(app.layout('cde-grid-export')!.x);
+  const load = app.layout('cde-grid-import')!, save = app.layout('cde-grid-export')!;
+  expect(save.x - load.x - load.width).toBe(4);
+  expect(app.layout('cde-table')!.x - save.x - save.width).toBe(4);
+  expect(app.shows('grid-scrollbar-x')).toBe(false);
+  expect(app.shows('grid-scrollbar-y')).toBe(false);
   expect(app.layout('grid-corner')?.height).toBe(32);
   for (const key of ['face:front', 'block:title', '5:titletext', 'face:back']) {
     expect(app.layout('id:grid-row:' + key)?.height).toBe(32);
@@ -67,7 +72,12 @@ test('table mode overlays the card on a full-height grid and previews the select
   expect(app.texts('cde-table-preview-info')).toEqual(['Master']);
   expect(app.texts('stage-current')).toEqual(['back:1:checker']);
   await app.press('grid-cancel');
+  expect(app.shows('id:grid-selected:__blueprint__:other:name')).toBe(true);
+  await app.press('id:grid-column:b');
+  expect(app.texts('cde-table-preview-info')).toEqual(['Master']);
   await app.press('id:grid-cell:b:title:text');
+  expect(app.shows('id:grid-selected:__blueprint__:other:name')).toBe(false);
+  expect(app.shows('id:grid-selected:b:title:text')).toBe(true);
   expect(app.texts('cde-table-preview-info')).toEqual(['Moon']);
   expect(app.texts('stage-current')).toEqual(['front:1:checker']);
   await app.press('grid-cancel');

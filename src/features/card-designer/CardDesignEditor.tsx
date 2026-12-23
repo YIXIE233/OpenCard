@@ -41,12 +41,13 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const issues = signal(false);
   const menu = useOcContextMenu();
   const viewportSize = signal({ width: 960, height: 600 });
-  const origin = signal({ x: 0, y: 0 });
+  const origin = signal<{ x: number; y: number } | null>(null);
+  const measured = computed(() => origin() !== null);
   let workspace: ViewRef | null = null;
   const measureOrigin = async () => {
     const node = workspace;
     const box = await node?.measure();
-    if (box && node === workspace && (origin().x !== box.pagePosition.x || origin().y !== box.pagePosition.y)) {
+    if (box && node === workspace && (origin()?.x !== box.pagePosition.x || origin()?.y !== box.pagePosition.y)) {
       origin.set(box.pagePosition);
     }
   };
@@ -207,7 +208,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   }));
   let controls: StageControls | null = null;
   const current = signal<Camera | null>(null);
-  const tableInsets = computed(() => tablePreviewInsets(viewportSize().width, viewportSize().height, origin()));
+  const tableInsets = computed(() => tablePreviewInsets(viewportSize().width, viewportSize().height, origin() ?? { x: 0, y: 0 }));
   const tableTitle = computed(() => table()
     ? props.ports.grid.columns().find(c => c.cardId === state().cardId)?.label ?? t('cardDesigner.dataTable.blueprint') : '');
   const canExportWorkbook = computed(() => table() && props.ports.grid.rows().some(row => row.kind === 'field-row'));
@@ -269,11 +270,11 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
           fieldMenuMode={props.dataTableFieldMenuMode} />
         <View testID="cde-stage-table-preview" onLayout={measureOrigin}
           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'box-none' }}>
-          <useStageHost.Provider value={tableHost}>
+          {measured() && <useStageHost.Provider value={tableHost}>
             <Stage {...viewport()} readonly revision={state().rev} side="current" selected={[]} onSelect={() => undefined}
               onZoom={() => undefined} />
-          </useStageHost.Provider>
-          {camera().zoom <= maxInfoZoom() &&
+          </useStageHost.Provider>}
+          {measured() && camera().zoom <= maxInfoZoom() &&
             <CdeTablePreviewInfo cardName={tableTitle()} widthMm={state().widthMm} camera={camera()} />}
         </View>
       </> : <>

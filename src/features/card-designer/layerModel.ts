@@ -41,15 +41,15 @@ export function instanceTree(instances: readonly InstanceSummary[], frozen: bool
 
 const button = (key: string, title: string, icon: string): OcNodeAction => ({ key, title, icon, alwaysVisible: true });
 const tree = (key: string) => t('cardDesigner.treeActions.' + key);
-const layerVisuals: Record<LayerSummary['type'], OcNodeVisual> = {
-  'text-block': { type: 'icon', icon: 'mdiFormatText', iconTone: 'block-text' },
+export const layerVisuals: Record<LayerSummary['type'], Extract<OcNodeVisual, { type: 'icon' }>> = {
+  'text-block': { type: 'icon', icon: 'mdiTextBoxOutline', iconTone: 'block-text' },
   'shape-block': { type: 'icon', icon: 'mdiShapeOutline', iconTone: 'block-shape' },
   'image-block': { type: 'icon', icon: 'mdiImageOutline', iconTone: 'block-image' },
   'qrcode-block': { type: 'icon', icon: 'mdiQrcode', iconTone: 'block-qrcode' },
-  'simple-container-block': { type: 'icon', icon: 'mdiLayersOutline', iconTone: 'block-simple-container' },
+  'simple-container-block': { type: 'icon', icon: 'mdiViewGridOutline', iconTone: 'block-simple-container' },
   'flow-container-block': { type: 'icon', icon: 'mdiViewSequentialOutline', iconTone: 'block-flow-container' },
-  'slot-block': { type: 'icon', icon: 'mdiViewGridOutline', iconTone: 'block-simple-container' },
-  'custom-block': { type: 'icon', icon: 'mdiPackageVariantClosed', iconTone: 'block-markdown' },
+  'slot-block': { type: 'icon', icon: 'mdiSelection', iconTone: 'block-flow-container' },
+  'custom-block': { type: 'icon', icon: 'mdiToyBrickOutline', iconTone: 'block-simple-container' },
 };
 export function layerTree(layers: readonly LayerSummary[], frozen: boolean): OcNodeCollection {
   const rootKeys: string[] = [];

@@ -6,8 +6,8 @@ import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcScaleBar } from './OcScaleBar';
 import { SelectionOverlay } from './selectionOverlay';
 import type { OverlayGuide, OverlayPoint } from './selectionOverlay';
-import { fitCamera, pxPerMm, screenToWorld, stepCamera, wheelPixels, wheelZoomAt, zoomAtPoint } from './cameraMath';
-import { useStageHost } from './stageHost';
+import { fitCamera, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, wheelPixels, wheelZoomAt, zoomAtPoint } from './cameraMath';
+import { useStageHost, type OcCardStageProps } from './stageHost';
 import { viewportLifetime } from './viewportLifetime';
 import type { Camera } from './cameraMath';
 import { snapMove } from './snapGuides';
@@ -24,7 +24,6 @@ import type { NodeGeometry } from './stageGeometry';
 // Native card stage: precise camera + 0.25 smoothing + 80ms debounce HD re-raster, 512px physical tiles,
 // Under/Active/Over split drag, handles + rotate arm/dial + snap guides, scale bar, 3D flip. Pixels stay in Rust.
 
-import type { OcCardStageProps } from './stageHost';
 export type { OcCardStageValue, OcCardStageProps } from './stageHost';
 function readValue<T>(value: T | (() => T) | undefined, fallback: T): T {
   if (typeof value === 'function') return (value as () => T)();
@@ -127,6 +126,7 @@ export function OcCardStage(props: OcCardStageProps) {
   });
   effect(() => { const cam = camCur(); untracked(() => host?.camera?.(cam)); });
   effect(() => {
+    if (table) return;
     insets();
     if (ready && laidOut && !disposed) untracked(resetView);
   });
@@ -368,6 +368,7 @@ export function OcCardStage(props: OcCardStageProps) {
   const onWheel = (e: WheelEvent) => {
     if (!ready || !interactive() || flipping() || drag) return;
     const delta = wheelPixels(e.delta.y, e.deltaMode, viewSize().h);
+    if (Math.abs(delta) < 0.01) return;
     const x = e.position.x + (table ? camCur().panX : 0), y = e.position.y + (table ? camCur().panY : 0);
     camTarget.set(wheelZoomAt(camTarget(), x, y, delta));
     scheduleDebouncedTiles();
@@ -378,10 +379,15 @@ export function OcCardStage(props: OcCardStageProps) {
       onLayout={(e) => {
         const { width: w, height: h } = e.bounds.size;
         if (!w || !h || disposed) return;
+        const previous = viewSize();
         viewSize.set({ w, h });
         if (!ready) { laidOut = true; return; }
-        if (!laidOut || miniature || comparison || table) { laidOut = true; resetView(); }
-        else scheduleDebouncedTiles();
+        if (!laidOut || miniature || comparison) { laidOut = true; return resetView(); }
+        if (table) {
+          camCur.set(resizeTableCamera(camCur(), previous, viewSize()));
+          camTarget.set(resizeTableCamera(camTarget(), previous, viewSize()));
+        }
+        scheduleDebouncedTiles();
       }}
       style={[FULL_STYLE, { backgroundColor: host ? 'transparent' : theme.color('bg-base'), overflow: 'hidden',
         pointerEvents: miniature ? 'none' : table ? 'box-none' : 'auto' }, props.style]}>

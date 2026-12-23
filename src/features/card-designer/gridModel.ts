@@ -1,3 +1,5 @@
+import type { CardBlockType } from '../card-properties/types';
+
 export const BLUEPRINT_CARD_ID = '__blueprint__';
 export type CardFace = 'front' | 'back';
 
@@ -15,13 +17,14 @@ export interface GridField {
   readonly fieldKey: string;
   readonly label: string;
   readonly control: 'string' | 'number' | 'boolean' | 'color' | 'richText' | 'enum' | 'binding' | 'resource';
+  readonly icon?: string;
   readonly options?: readonly { label: string; value: string }[];
   readonly custom?: boolean;
   readonly multiline?: boolean;
 }
 export type GridRow = GridField
   | { readonly kind: 'face-header'; readonly label: string; readonly face: CardFace }
-  | { readonly kind: 'block-header'; readonly label: string; readonly blockId: string };
+  | { readonly kind: 'block-header'; readonly label: string; readonly blockId: string; readonly blockType?: CardBlockType };
 
 export interface CellAddress {
   readonly cardId: string;
@@ -85,6 +88,13 @@ function fieldId(row: Pick<GridField, 'blockId' | 'fieldKey'>) {
 export const FIELD_WIDTH = 232;
 export const REVEAL_MS = 1600;
 export interface GridRowSizes { normal: number; expanded: number }
+
+// CSS overflow:auto reserves a gutter only when needed. Either axis can make the other overflow.
+export function gridViewport(width: number, height: number, tableWidth: number, tableHeight: number, gutter: number) {
+  const right = tableHeight > height - (tableWidth > width ? gutter : 0) ? gutter : 0;
+  const bottom = tableWidth > width - right ? gutter : 0;
+  return { width: Math.max(0, width - right), height: Math.max(0, height - bottom), right, bottom };
+}
 
 export function rowHeight(row: GridRow, expanded?: CellAddress, sizes?: GridRowSizes): number {
   if (row.kind === 'field-row' && expanded && row.blockId === expanded.blockId && row.fieldKey === expanded.fieldKey) {

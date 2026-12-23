@@ -1,6 +1,6 @@
 import { expect, test } from 'nsh/test';
 import {
-  clampZoom, fitCamera, pxPerMm, screenToWorld, stepCamera, tablePreviewInsets, tileGrid, tileScreenRect, wheelZoomAt,
+  clampZoom, fitCamera, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, tablePreviewInsets, tileGrid, tileScreenRect, wheelZoomAt,
 } from './cameraMath';
 import type { Camera } from './cameraMath';
 
@@ -71,6 +71,15 @@ test('table preview uses the editor client rect in page space and reserves the r
   const tall = fitCamera(40, 120, 1600, 700, 32, tablePreviewInsets(1600, 700, { x: 80, y: 50 }));
   near(tall.panY + 50, 350 + 32);
   near(tall.panX + 80 + 20 * pxPerMm(tall.zoom), 800 + (800 - 244) / 2);
+});
+
+test('resizing a table preview preserves its zoom and the world point at the client centre', () => {
+  const initial = { w: 1070.33, h: 733.67 }, resized = { w: 855.67, h: 801.33 };
+  const cam = { zoom: 2.25, panX: -81.75, panY: 195 };
+  const changed = resizeTableCamera(cam, initial, resized);
+  expect(changed.zoom).toBe(cam.zoom);
+  expect(screenToWorld(changed, 428, 400.5)).toEqual(screenToWorld(cam, 535, 367));
+  expect(resizeTableCamera(changed, resized, initial)).toEqual(cam);
 });
 
 test('tileGrid mirrors the Rust 512px grid incl. halo clipping and off-card pan', () => {
