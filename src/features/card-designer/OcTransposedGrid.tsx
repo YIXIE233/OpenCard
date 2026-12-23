@@ -1,5 +1,9 @@
 import { batch, cleanup, computed, createAnimatedValue, effect, List, pixelRatio, Scroll, signal, View } from 'nsh';
-import type { ListRef, ScrollRef } from 'nsh';
+import type { ListRef, ScrollRef, Point } from 'nsh';
+import { OcFieldInput } from '../../components/base/OcFieldInput';
+import { OcContextMenu, useOcContextMenu } from '../../components/standard/OcContextMenu';
+import { columnMenu, rowMenu } from './gridMenus';
+import type { GridColumn, GridColumnOperation } from './gridModel';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { t } from '../../foundation/i18n';
@@ -14,6 +18,7 @@ import { GridCell, GridEditBar } from './GridControls';
 import type { CellActions } from './GridControls';
 
 export interface OcTransposedGridProps {
+  fieldMenuMode?: 'category' | 'expanded';
   ports: GridPorts;
   readonly?: boolean;
   registerApi?: (api: GridApi | null) => void;
@@ -27,6 +32,7 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
   const width = signal(640);
   const height = signal(240);
   const customWidths = signal<Record<string, number>>({});
+  const menu = useOcContextMenu(), rename = signal<GridColumn | null>(null);
   const lease = signal<GridLease | null>(null);
   const draft = signal('');
   let modified = false;
@@ -63,14 +69,29 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
     batch(() => {
       draft.set(initial);
       lease.set({ cell, control: field.control, label: label + ' · ' + field.label,
-        initial, multiline: !!field.multiline, characterOffset });
+        initial, multiline: !!field.multiline, characterOffset, options: field.options });
     });
   };
   const actions: CellActions = {
+    menu(event, cell, edit, resettable) {
+      menu.trigger(event, () => [
+        { key: 'edit', title: t('propertyEditor.richText.editSelected') },
+        { key: 'reset', title: t('cardDesigner.dataTable.resetOverride'), disabled: !resettable },
+        ...(props.ports.clearCell ? [{ key: 'clear', title: t('cardDesigner.customBlock.clearAll') }] : []),
+      ], key => {
+        if (props.readonly) return;
+        if (key === 'edit') edit();
+        else if (key === 'reset') actions.reset(cell);
+        else if (key === 'clear') { finish(); props.ports.clearCell?.(cell); }
+      });
+    },
     edit(cell, field, label, data) {
       if (props.readonly || data.readonly) return;
       if (sameCell(lease()?.cell ?? null, cell)) return;
-      if (field.control === 'richText' || field.control === 'boolean') {
+      if (field.control === 'resource' && props.ports.pickResource) {
+        finish();
+        props.ports.pickResource(cell);
+      } else if (field.control === 'richText' || field.control === 'boolean') {
         finish();
         dispatch(field.control === 'richText' ? { type: 'richText', cell }
           : { type: 'write', cell, value: data.value === 'true' ? 'false' : 'true' });
@@ -124,18 +145,40 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
   });
 
   const run = (intent: GridIntent) => { finish(); dispatch(intent); };
+  const configure = (row: GridRow, anchor: Point) => {
+    if (!props.ports.configureRow || props.readonly) return;
+    finish();
+    menu.triggerAt(anchor, () => rowMenu(row, props.ports.rowChoices?.(row) ?? [], props.fieldMenuMode),
+      key => { if (!props.readonly) props.ports.configureRow?.(row, key.replace(/^choice:/, '')); });
+  };
+  const headerMenu = (column: GridColumn, anchor: Point) => {
+    if (props.readonly || !props.ports.columnAction) return;
+    finish();
+    menu.triggerAt(anchor, () => columnMenu(column), key => {
+      if (props.readonly) return;
+      if (key === 'rename') rename.set(column);
+      else props.ports.columnAction?.(column, key as GridColumnOperation);
+    });
+  };
   const frozen = (row?: GridRow) => {
     const field = row?.kind === 'field-row';
     const bg = row?.kind === 'face-header' ? 'bg-active' : field ? 'bg-surface' : 'bg-raised';
     // Cover even translucent user themes with an opaque backing. Last-painted, consumes presses.
     return <View testID={row ? 'grid-frozen:' + rowKey(row) : 'grid-corner'} onPress={() => finish()}
+      onContextMenu={e => { if (row) configure(row, e.pagePosition); }}
       style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: FIELD_WIDTH, zIndex: 2,
         transform: [{ translateX: x }], backgroundColor: theme.staticColor('bg-base').slice(0, 7) }}>
-      <View style={{ flex: 1, justifyContent: 'center', paddingLeft: field ? 24 : 10, paddingRight: 6,
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: field ? 24 : 10, paddingRight: 6,
         borderWidth: hairline(), borderColor: theme.color('border-default'), backgroundColor: theme.color(bg) }}>
-        <OcText truncate bold={!field} size="sm" tone={field ? 'muted' : 'default'}>
+        <OcText truncate bold={!field} size="sm" tone={field ? 'muted' : 'default'} style={{ flex: 1 }}>
           {row?.label ?? t('cardDesigner.dataTable.fieldColumn')}
         </OcText>
+        {row && !field && props.ports.configureRow && !props.readonly &&
+          <View testID={'grid-configure:' + rowKey(row)} focusable role="button" onPress={e => configure(row, e.pagePosition)}
+            accessibilityLabel={t('cardDesigner.dataTable.' + (row.kind === 'face-header' ? 'addBlock' : 'editBlockFields'))}
+            style={{ width: 26, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+            <OcText bold>+</OcText>
+          </View>}
       </View>
     </View>;
   };
@@ -173,10 +216,19 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
         <View style={{ height: HEADER_HEIGHT, width: contentWidth(), backgroundColor: theme.color('bg-raised') }}>
           <Each of={visible()} key={slot => slot.column.cardId}>{slot =>
             <View testID={'grid-column:' + slot().column.cardId} role="button" focusable
+              onContextMenu={e => headerMenu(slot().column, e.pagePosition)}
               onPress={() => run({ type: 'select', cardId: slot().column.cardId })}
               style={{ position: 'absolute', left: slot().left, width: slot().width, height: HEADER_HEIGHT,
                 paddingHorizontal: 8, justifyContent: 'center', borderWidth: hairline(), borderColor: theme.color('border-default') }}>
-              <OcText truncate bold size="sm">{slot().column.label}</OcText>
+              {rename()?.cardId === slot().column.cardId
+                ? <OcFieldInput size="sm" testID="grid-rename" ref={ref => { ref?.focus(); ref?.selectAll(); }}
+                    value={slot().column.label} onKeyDown={e => { if (e.key === 'Escape') rename.set(null); }}
+                    onBlur={() => rename.set(null)} onSubmit={e => {
+                      if (e.text.trim() && !props.readonly) props.ports.columnAction?.(slot().column, 'rename', e.text.trim());
+                      rename.set(null);
+                    }} />
+                : <OcText truncate bold size="sm" tone={slot().column.excludeFromExport ? 'muted' : 'default'}>
+                    {slot().column.label}</OcText>}
               <OcResizeHandle testID={'grid-column-resize:' + slot().column.cardId}
                 label={t('cardDesigner.dataTable.resizeColumn', { title: slot().column.label })}
                 orientation="vertical" appearance="invisible" minimum={120} maximum={640}
@@ -199,5 +251,6 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
         </List>
       </View>
     </Scroll>
+    <OcContextMenu menu={menu} />
   </View>;
 }

@@ -1,5 +1,6 @@
 import { computed, View } from 'nsh';
-import type { InputRef } from 'nsh';
+import type { ContextMenuEvent, InputRef } from 'nsh';
+import { OcSelect } from '../../components/standard/OcSelect';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { OcFieldInput } from '../../components/base/OcFieldInput';
@@ -10,6 +11,7 @@ import { sameCell } from './gridModel';
 import type { CellAddress, CellProjection, ColumnSlot, GridField, GridLease, GridPorts } from './gridModel';
 
 export interface CellActions {
+  menu?(e: ContextMenuEvent, cell: CellAddress, edit: () => void, resettable: boolean): void;
   edit(cell: CellAddress, field: GridField, label: string, value: CellProjection): void;
   reset(cell: CellAddress): void;
 }
@@ -61,6 +63,7 @@ export function GridCell(props: GridCellProps) {
       accessibilityLabel={props.slot.column.label + ' · ' + props.field.label + ' · ' + data().origin}
       accessibilityState={{ disabled: disabled(), checked: props.field.control === 'boolean' ? data().value === 'true' : undefined }}
       disabled={disabled()} focusable={!disabled()} onPress={activate}
+      onContextMenu={e => { if (!disabled()) props.actions.menu?.(e, address(), activate, resettable()); }}
       style={{ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, gap: 5 }}>
       {props.field.control === 'color' && /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value())
         ? <View style={{ height: 14, width: 14, backgroundColor: value(), borderRadius: 3 }} /> : null}
@@ -98,7 +101,10 @@ export function GridEditBar(props: GridEditBarProps) {
   };
   return <View testID="grid-editor" style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 4 }}>
     <OcText size="sm" truncate tone="accent" style={{ maxWidth: 156 }}>{lease.label}</OcText>
-    {lease.control === 'color'
+    {lease.options?.length
+      ? <OcSelect size="sm" style={{ flex: 1 }} options={lease.options} modelValue={props.draft}
+          onCommit={v => { props.onDraft(v); accept(); }} />
+      : lease.control === 'color'
       ? <OcColorPicker testID="grid-color" style={{ flex: 1 }} variant="field" value={lease.initial}
           onPreview={props.onDraft} onCancel={cancel} onCommit={v => { props.onDraft(v); accept(); }} />
       : <OcFieldInput testID="grid-input" ref={focus} size="sm" value={props.draft} multiline={lease.multiline}
