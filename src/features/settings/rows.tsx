@@ -1,5 +1,5 @@
 /** Shared setting rows and page plumbing for the settings dialog. */
-import { context, View } from 'nsh';
+import { context, linkedSignal, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { getLocale } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
@@ -8,6 +8,7 @@ import { OcFieldInput } from '../../components/base/OcFieldInput';
 import { OcSwitch } from '../../components/base/OcSwitch';
 import { OcText } from '../../components/base/OcText';
 import { OcCard } from '../../components/standard/OcCard';
+import type { OcCardProps } from '../../components/standard/OcCard';
 import { OcColorPicker } from '../../components/standard/OcColorPicker';
 import { OcSelect } from '../../components/standard/OcSelect';
 import type { OcSelectOption } from '../../components/standard/OcSelect';
@@ -31,11 +32,13 @@ export function langText(value: SettingsState, zh: string, en: string): string {
   return lang === 'en-US' ? en : zh;
 }
 
-export function SectionCard(props: {
-  title: string; icon?: string; testID?: string; children?: JSX.Element;
-}) {
-  return <OcCard variant="plain" title={props.title} icon={props.icon} testID={props.testID}>{props.children}</OcCard>;
+export function SectionCard(props: OcCardProps) {
+  return <OcCard {...props} variant="plain">
+    <View style={{ gap: 8 }}>{props.children}</View>
+  </OcCard>;
 }
+
+const FIELD_WIDTH = 220;
 
 interface RowProps {
   title: string;
@@ -65,17 +68,17 @@ export function SettingRow(props: RowProps) {
       testID={props.testID}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.number('space-md'),
-        paddingVertical: theme.number('space-sm'), minHeight: 50,
+        minHeight: 50, justifyContent: 'space-between',
         borderRadius: theme.number('radius-control'),
         backgroundColor: 'transparent',
       }}
     >
       {focused() && <FocusPulse />}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <OcText>{props.title}</OcText>
+      <View style={{ flex: 1, minWidth: 0, maxWidth: '46%' }}>
+        <OcText size="sm">{props.title}</OcText>
         {props.description ? (
           <View style={{ marginTop: theme.number('space-2xs') }}>
-            <OcText size="sm" tone="muted">{props.description}</OcText>
+            <OcText size="xs" tone="muted">{props.description}</OcText>
           </View>
         ) : null}
       </View>
@@ -102,20 +105,16 @@ export function SliderRow(props: RowProps & {
   ticks?: readonly number[]; valueText?: string; disabled?: boolean;
   onChange: (value: number) => void;
 }) {
-  const theme = useOcTheme();
   return (
-    <View style={{ paddingVertical: theme.number('space-sm') }}>
-      <SettingRow {...props}>
-        <OcText numeric>{props.valueText ?? String(props.value)}</OcText>
-      </SettingRow>
-      <View style={{ marginTop: theme.number('space-xs') }}>
+    <SettingRow {...props}>
+      <View style={{ width: FIELD_WIDTH }}>
         <OcSlider
           value={props.value} min={props.min} max={props.max} step={props.step ?? 1}
-          ticks={props.ticks} valueText={props.valueText} disabled={props.disabled}
+          ticks={props.ticks} valueText={props.valueText ?? String(props.value)} disabled={props.disabled}
           accessibilityLabel={props.title} onChange={props.onChange}
         />
       </View>
-    </View>
+    </SettingRow>
   );
 }
 
@@ -123,10 +122,9 @@ export function SelectRow(props: RowProps & {
   options: readonly OcSelectOption[]; modelValue: string; disabled?: boolean;
   onChange: (value: string) => void;
 }) {
-  const theme = useOcTheme();
   return (
     <SettingRow {...props}>
-      <View style={{ width: theme.number('resource-control-width') }}>
+      <View style={{ width: FIELD_WIDTH }}>
         <OcSelect
           options={props.options} modelValue={props.modelValue} fullWidth
           disabled={props.disabled} accessibilityLabel={props.title}
@@ -140,16 +138,22 @@ export function SelectRow(props: RowProps & {
 export function TextRow(props: RowProps & {
   value: string; placeholder?: string; mono?: boolean; disabled?: boolean;
   onChange: (value: string) => void;
-  onSubmit?: () => void;
+  onSubmit?: () => void; commitOnBlur?: boolean;
 }) {
-  const theme = useOcTheme();
+  const draft = linkedSignal(() => props.value);
+  const commit = () => {
+    if (!props.commitOnBlur || draft() === props.value) return;
+    props.onChange(draft());
+    draft.set(props.value);
+  };
   return (
     <SettingRow {...props}>
-      <View style={{ width: theme.number('resource-control-width') }}>
+      <View style={{ width: FIELD_WIDTH }}>
         <OcFieldInput
-          value={props.value} placeholder={props.placeholder} mono={props.mono}
-          disabled={props.disabled} fullWidth accessibilityLabel={props.title} onSubmit={props.onSubmit}
-          onChange={props.onChange}
+          value={props.commitOnBlur ? draft() : props.value} placeholder={props.placeholder} mono={props.mono}
+          disabled={props.disabled} fullWidth accessibilityLabel={props.title}
+          onBlur={commit} onSubmit={() => { commit(); props.onSubmit?.(); }}
+          onChange={s => props.commitOnBlur ? draft.set(s) : props.onChange(s)}
         />
       </View>
     </SettingRow>
@@ -159,10 +163,9 @@ export function TextRow(props: RowProps & {
 export function ColorRow(props: RowProps & {
   value: string; label?: string; disabled?: boolean; onChange: (value: string) => void;
 }) {
-  const theme = useOcTheme();
   return (
     <SettingRow {...props}>
-      <View style={{ width: theme.number('resource-control-width') }}>
+      <View style={{ width: FIELD_WIDTH }}>
         <OcColorPicker
           variant="field" allowAlpha={false} value={props.value} label={props.label ?? props.title}
           disabled={props.disabled} accessibilityLabel={props.label ?? props.title}

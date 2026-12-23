@@ -1,30 +1,10 @@
-import { View } from 'nsh';
 import { t } from '../../foundation/i18n';
-import { useOcTheme } from '../../theme/ThemeProvider';
-import { OcButton } from '../../components/base/OcButton';
-import { OcText } from '../../components/base/OcText';
-import { langText, PageStack, SectionCard, SelectRow, SliderRow, SwitchRow } from './rows';
+import { PageStack, SectionCard, SelectRow, SliderRow, SwitchRow } from './rows';
 import type { SettingsPageProps } from './rows';
 
 export function WorkspacePage(props: SettingsPageProps) {
-  const theme = useOcTheme();
-  const projectOpen = props.ports?.projectOpen === true;
-  const kind = (zh: string, en: string) => langText(props.value, zh, en);
   return (
     <PageStack>
-      <SectionCard title={t('settings.cards.projectStructure')} icon="mdiFileTreeOutline" testID="settings-workspace-project">
-        <View style={{ flexDirection: 'column', gap: theme.number('space-sm') }}>
-          <OcText tone="muted">
-            {projectOpen ? kind('当前项目会适配到本版本的数据结构。', 'The current project will be adapted to this version.')
-              : kind('打开项目后可执行适配。', 'Open a project to adapt it.')}
-          </OcText>
-          <View>
-            <OcButton size="sm" variant="outline" icon="mdiRefresh" label={t('settings.actions.adaptProject')}
-              disabled={!projectOpen} onPress={() => props.ports?.onAdaptProject?.()} />
-          </View>
-        </View>
-      </SectionCard>
-
       <SectionCard title={t('settings.cards.saveAndHistory')} icon="mdiHistory" testID="settings-workspace-save">
         <SwitchRow
           title={t('settings.fields.autoSave')} description={t('settings.descriptions.autoSave')}
@@ -33,7 +13,7 @@ export function WorkspacePage(props: SettingsPageProps) {
         />
         <SliderRow
           title={t('settings.fields.autoSaveInterval')} rowKey="autoSaveIntervalSeconds" focusKey={props.focusKey}
-          value={props.value.autoSaveIntervalSeconds} min={5} max={300} step={5} disabled={!props.value.autoSave}
+          value={props.value.autoSaveIntervalSeconds} min={5} max={300} step={1} ticks={[5, 15, 30, 60, 120, 300]}
           valueText={String(props.value.autoSaveIntervalSeconds) + t('settings.values.seconds')}
           onChange={n => props.patch({ autoSaveIntervalSeconds: n })}
         />
@@ -41,22 +21,16 @@ export function WorkspacePage(props: SettingsPageProps) {
           title={t('settings.fields.historyEntryLimit')}
           description={t('settings.descriptions.historyEntryLimit')}
           rowKey="historyEntryLimit" focusKey={props.focusKey} value={props.value.historyEntryLimit}
-          min={10} max={1000} step={10}
+          min={10} max={1000} step={10} ticks={[10, 50, 100, 250, 500, 1000]}
           valueText={String(props.value.historyEntryLimit) + t('settings.values.historyEntries')}
           onChange={n => props.patch({ historyEntryLimit: n })}
         />
       </SectionCard>
 
-      <SectionCard title={t('settings.cards.fileTree')} icon="mdiFolderOpen" testID="settings-workspace-filetree">
-        <SwitchRow
-          title={t('settings.fields.hideDotFiles')} description={t('settings.descriptions.hideDotFiles')}
-          rowKey="hideDotFiles" focusKey={props.focusKey} checked={props.value.hideDotFiles}
-          onChange={b => props.patch({ hideDotFiles: b })}
-        />
-        <SwitchRow
-          title={kind('欢迎页背景', 'Welcome background')} rowKey="showWelcomeBackground" focusKey={props.focusKey}
-          checked={props.value.showWelcomeBackground} onChange={b => props.patch({ showWelcomeBackground: b })}
-        />
+      <SectionCard title={t('settings.cards.fileTree')} icon="mdiFileTreeOutline" testID="settings-workspace-filetree"
+        actions={[{ key: 'project-workspace.reset', title: t('settings.actions.resetProjectWorkspace'),
+          icon: 'mdiRestart', disabled: !props.ports?.projectOpen }]}
+        onAction={() => props.ports?.onResetProjectWorkspace?.()}>
         <SelectRow
           title={t('settings.fields.structureTreeSelectionBehavior')}
           description={t('settings.descriptions.structureTreeSelectionBehavior')}
@@ -77,22 +51,10 @@ export function WorkspacePage(props: SettingsPageProps) {
           rowKey="structureTreeScrollToSelection" focusKey={props.focusKey} checked={props.value.structureTreeScrollToSelection}
           onChange={b => props.patch({ structureTreeScrollToSelection: b })}
         />
-        <View style={{ paddingTop: theme.number('space-sm') }}>
-          <OcButton size="sm" variant="ghost" icon="mdiRestart" label={t('settings.actions.resetProjectWorkspace')}
-            disabled={!projectOpen} onPress={() => props.ports?.onResetProjectWorkspace?.()} />
-        </View>
-      </SectionCard>
-
-      <SectionCard title={t('settings.cards.dataTable')} icon="mdiTableLarge" testID="settings-workspace-datatable">
-        <SelectRow
-          title={t('settings.fields.dataTableFieldMenuMode')}
-          description={t('settings.descriptions.dataTableFieldMenuMode')}
-          rowKey="dataTableFieldMenuMode" focusKey={props.focusKey} modelValue={props.value.dataTableFieldMenuMode}
-          options={[
-            { value: 'category', label: t('settings.values.fieldMenuCategory') },
-            { value: 'expanded', label: t('settings.values.fieldMenuExpanded') },
-          ]}
-          onChange={s => props.patch({ dataTableFieldMenuMode: s as typeof props.value.dataTableFieldMenuMode })}
+        <SwitchRow
+          title={t('settings.fields.hideDotFiles')} description={t('settings.descriptions.hideDotFiles')}
+          rowKey="hideDotFiles" focusKey={props.focusKey} checked={props.value.hideDotFiles}
+          onChange={b => props.patch({ hideDotFiles: b })}
         />
       </SectionCard>
 
@@ -130,6 +92,18 @@ export function WorkspacePage(props: SettingsPageProps) {
         />
       </SectionCard>
 
+      <SectionCard title={t('settings.cards.dataTable')} icon="mdiTableLarge" testID="settings-workspace-datatable">
+        <SelectRow
+          title={t('settings.fields.dataTableFieldMenuMode')}
+          description={t('settings.descriptions.dataTableFieldMenuMode')}
+          rowKey="dataTableFieldMenuMode" focusKey={props.focusKey} modelValue={props.value.dataTableFieldMenuMode}
+          options={[
+            { value: 'category', label: t('settings.values.fieldMenuCategory') },
+            { value: 'expanded', label: t('settings.values.fieldMenuExpanded') },
+          ]}
+          onChange={s => props.patch({ dataTableFieldMenuMode: s as typeof props.value.dataTableFieldMenuMode })}
+        />
+      </SectionCard>
     </PageStack>
   );
 }

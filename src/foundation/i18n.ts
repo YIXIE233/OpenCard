@@ -55,7 +55,8 @@ function pluralChoice(message: string, params?: TranslationParams): string {
 }
 
 function interpolate(message: string, params?: TranslationParams): string {
-  return message.replace(/\{([\w.-]+)\}/g, (placeholder, name: string) => {
+  return message.replace(/\{(?:'([^']*)'|([\w.-]+))\}/g, (placeholder, literal: string | undefined, name: string) => {
+    if (literal !== undefined) return literal;
     const value = params?.[name];
     return value === undefined ? placeholder : String(value);
   });
