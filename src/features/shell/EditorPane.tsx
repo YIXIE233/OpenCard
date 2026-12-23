@@ -53,7 +53,12 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
     let node: ViewRef | null = null;
     const active = () => group()?.active === id;
     const dirty = () => shell.ports.session?.(id)?.dirty;
-    const select = () => shell.activateTab(id, pane);
+    const select = () => {
+      shell.activateTab(id, pane);
+      // GTK pointer activation can leave focus on the old project-tree row.
+      // The workspace update replaces this list's rows; use the new ref.
+      if (sidebar) queueMicrotask(() => refs.get(id)?.focus());
+    };
     const close = () => void shell.closeTab(id, pane);
     const options = () => [
       { key: 'close', title: t('sidebar.closeEditor'), icon: 'mdiClose' },
@@ -103,7 +108,7 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
         onKeyDown={event => {
           if (event.key === 'F10') menu.triggerAt(node, options, action);
           else if (['Home', 'End', 'ArrowUp', 'ArrowDown'].includes(event.key)) move(id, event.key);
-          else select();
+          else if (event.key === 'Enter' || event.key === ' ') select();
         }}
         leading={<OcIcon name={icon} tone={iconTone} size="md" />}
         title={<View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>

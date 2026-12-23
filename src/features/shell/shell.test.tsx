@@ -113,6 +113,7 @@ test('Space keeps a preview, but leaving the tree releases its activation keys',
   const row = (name: string) => 'id:tree-row:C:/Cards/cards/' + name + '.ocdocument >> role:treeitem';
   await app.press(row('Three'));
   await app.press('id:activate:0:Two');
+  expect(app.texts('id:active:0')).toEqual(['Two']);
   await app.keyboard.press('Enter');
   expect(app.texts('id:active:0')).toEqual(['Two']);
   await app.press(row('Four'));
