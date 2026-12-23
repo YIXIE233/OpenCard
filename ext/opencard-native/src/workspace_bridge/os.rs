@@ -5,7 +5,10 @@ use oc_host::{
     app_storage::measure_directories_bytes,
     external_open::{ExternalOpenState, take_external_open_requests},
     file_type_icons::{register_custom_block_icon, register_resource_package_icon},
-    os_shell::{list_system_font_families, list_system_fonts, open_path, reveal_path, trash_path},
+    os_shell::{
+        list_system_font_families, list_system_fonts, open_external_url, open_path, reveal_path,
+        trash_path,
+    },
 };
 use oc_workspace::ReliableEvent;
 use serde_json::json;
@@ -23,7 +26,8 @@ impl OcWorkspaceSession {
             let candidate = PathBuf::from(path);
             if self.external.enqueue_paths([candidate.clone()]) {
                 queued = true;
-                self.pending_reliable.push_back(ReliableEvent::OpenRequest(candidate));
+                self.pending_reliable
+                    .push_back(ReliableEvent::OpenRequest(candidate));
             }
         }
         self.flush_pending_reliable();
@@ -41,15 +45,20 @@ impl OcWorkspaceSession {
             return false;
         }
         for path in paths {
-            self.pending_reliable.push_back(ReliableEvent::OpenRequest(PathBuf::from(path)));
+            self.pending_reliable
+                .push_back(ReliableEvent::OpenRequest(PathBuf::from(path)));
         }
         self.flush_pending_reliable();
         true
     }
 
     /// Parse a JSON string array and queue it as external-open paths.
-    pub(super) fn enqueue_external_open_sync(&mut self, paths_json: &str) -> Result<String, String> {
-        let paths: Vec<String> = serde_json::from_str(paths_json).map_err(|e| format!("invalid paths JSON: {e}"))?;
+    pub(super) fn enqueue_external_open_sync(
+        &mut self,
+        paths_json: &str,
+    ) -> Result<String, String> {
+        let paths: Vec<String> =
+            serde_json::from_str(paths_json).map_err(|e| format!("invalid paths JSON: {e}"))?;
         let queued = self.queue_external_open(paths);
         Ok(json!({ "queued": queued }).to_string())
     }
@@ -86,11 +95,15 @@ pub(super) fn register_file_type_icons_sync(icon_dir: &str) -> Result<String, St
 
 /// Measure directories; byte counts encode as strings (u64 precision).
 pub(super) async fn measure_directories_json(directories_json: &str) -> Result<String, String> {
-    let directories: Vec<String> =
-        serde_json::from_str(directories_json).map_err(|e| format!("invalid directories JSON: {e}"))?;
+    let directories: Vec<String> = serde_json::from_str(directories_json)
+        .map_err(|e| format!("invalid directories JSON: {e}"))?;
     let sizes = measure_directories_bytes(directories).await?;
     let encoded: Vec<String> = sizes.iter().map(u64::to_string).collect();
     Ok(json!(encoded).to_string())
+}
+
+pub(super) fn open_url(url: String) -> Result<(), String> {
+    open_external_url(url)
 }
 
 /// List system font faces as a JSON string.

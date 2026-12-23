@@ -55,6 +55,46 @@ impl OcWorkspaceSession {
         crate::desktop::bootstrap(temporary, &mut self.temp)
     }
 
+    /// Read one original OpenCard LazyStore key without flattening its JSON envelope.
+    pub fn app_storage_load(&self, path: String, key: String) -> Result<String, String> {
+        crate::desktop::load_storage(&path, &key)
+    }
+
+    /// Merge one original OpenCard LazyStore key while preserving unknown JSON fields.
+    pub fn app_storage_save(&self, path: String, key: String, value: String) -> Result<(), String> {
+        crate::desktop::save_storage(&path, &key, &value)
+    }
+
+    /// Scan user locale JSON files, including stable parse and size diagnostics.
+    pub fn scan_user_locales(&self, path: String) -> Result<String, String> {
+        crate::desktop::scan_user_locales(&path)
+    }
+
+    /// Repair and atomically replace a supported TrueType font after a native render check.
+    pub fn repair_font(&self, path: String) -> Result<String, String> {
+        crate::media_bridge::repair_font(&path)
+    }
+
+    /// Save a verified repair separately, without changing the source.
+    pub fn repair_font_copy(&self, source:String, destination:String) -> Result<String,String> {
+        if std::path::Path::new(&destination).try_exists().map_err(|e|e.to_string())? {
+            return Err("Choose a new filename for the repaired copy".into());
+        }
+        crate::media_bridge::repair_font_to(&source,&destination)
+    }
+
+    /// Request printing via the installed system PDF handler.
+    pub fn print_pdf(&self, path:String) -> Result<(),String> {
+        oc_host::os_shell::print_pdf(std::path::Path::new(&path))
+    }
+
+    /// Copy an opened PDF to a confirmed user-selected destination.
+    pub fn save_pdf_as(&self, source:String, destination:String) -> Result<(),String> {
+        let data=std::fs::read(&source).map_err(|e|e.to_string())?;
+        if !data.starts_with(b"%PDF-") { return Err("Expected PDF data".into()); }
+        crate::desktop::write(std::path::Path::new(&destination),&data)
+    }
+
     /// Create a project from an embedded or imported template in a staging directory.
     pub async fn create_project(this: Instance<Self>, request: String, home: String) -> Result<String, String> {
         this.with_mut(|s| s.flush_pending_reliable());
@@ -84,17 +124,24 @@ impl OcWorkspaceSession {
 
     /// Return directory, file, or the empty string when absent.
     pub fn file_kind(&self, path: String) -> String {
-        let p = std::path::Path::new(&path);
-        if p.is_dir() { "directory" } else if p.is_file() { "file" } else { "" }.into()
+        crate::desktop::file_kind(std::path::Path::new(&path)).into()
     }
 
     /// Read a size-limited UTF-8 editor file.
     pub fn read_file(&self, path: String) -> Result<String, String> {
+        if let Some(key) = crate::desktop::profile_store(&path, &self.temp) {
+            let value = crate::desktop::load_storage(&path, key)?;
+            let store: serde_json::Value = serde_json::from_str(&value).map_err(|e| e.to_string())?;
+            return Ok(store["value"].to_string());
+        }
         crate::desktop::read_text(&path)
     }
 
     /// Perform an explicit explorer operation, using atomic replacement for writes.
     pub fn file_action(&self, action: String, path: String, argument: String) -> Result<(), String> {
+        if action == "write" && let Some(key) = crate::desktop::profile_store(&path, &self.temp) {
+            return crate::desktop::save_storage(&path, key, &argument);
+        }
         crate::desktop::file_action(&action, &path, &argument)
     }
 
@@ -348,8 +395,32 @@ impl OcWorkspaceSession {
         os::open_path_sync(path)
     }
 
+    /// Open an HTTP, HTTPS, or mailto URL directly with the platform shell.
+    pub fn open_external_url(&self, url: String) -> Result<(), String> {
+        os::open_url(url)
+    }
+
+    /// Convert an explicitly typed local file URI once, not a raw path.
+    pub fn file_uri_to_local_path(&self, uri: String) -> Result<String, String> {
+        oc_host::external_open::file_uri_to_local_path(&uri).map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// Stable comparison key; never use this key as an I/O path.
+    pub fn file_identity(&self, path: String) -> String {
+        oc_host::external_open::file_identity(std::path::Path::new(&path))
+    }
+
+    /// Clear only known disposable cache categories with no project open.
+    pub fn clear_app_cache(&self) -> Result<(), String> {
+        crate::desktop::clear_cache(&self.temp, self.project.is_some())
+    }
+
     /// Move a path to the OS trash.
     pub fn trash_path(&self, path: String) -> Result<(), String> {
+        if let Some(root) = crate::desktop::profile(&self.temp)
+            && root.join("cache") == std::path::Path::new(&path) {
+            return self.clear_app_cache();
+        }
         os::trash_path_sync(path)
     }
 

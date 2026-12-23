@@ -206,6 +206,11 @@ impl PdfDocument {
         Ok(self.extract(index, false)?.text)
     }
 
+    /// One extraction pass in reading order, with explicit line boundaries.
+    pub fn page_glyphs(&self, index: usize) -> Result<Vec<GlyphText>, PdfError> {
+        Ok(self.extract(index, true)?.glyphs)
+    }
+
     /// True when the page yields at least one real Unicode character.
     pub fn has_text_layer(&self, index: usize) -> Result<bool, PdfError> {
         let text = self.extract(index, false)?.text;
@@ -285,9 +290,9 @@ struct ExtractedPage {
     text: String,
 }
 
-struct GlyphText {
-    text: String,
-    rect: Option<TextRect>,
+pub struct GlyphText {
+    pub text: String,
+    pub rect: Option<TextRect>,
 }
 
 /// Device that keeps only glyphs: their Unicode text and, on request, their page-space box.
@@ -421,6 +426,43 @@ mod tests {
             "BT /F1 24 Tf 72 720 Td (Hello OpenCard) Tj ET",
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn multi_page_search_and_ordered_glyphs_keep_page_coordinates() {
+        let page = |stream| {
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+            /Resources << /Font << /F1 5 0 R >> >> /Contents {stream} 0 R >>"
+            )
+            .into_bytes()
+        };
+        let doc = PdfDocument::open(build_pdf(&[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
+            page(6),
+            page(7),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+                .to_vec(),
+            stream("", "BT /F1 24 Tf 72 720 Td (Hello) Tj ET"),
+            stream(
+                "",
+                "BT /F1 24 Tf 72 640 Td (Hello) Tj 0 -32 Td (OpenCard) Tj ET",
+            ),
+        ]))
+        .unwrap();
+        let hits = doc.search("Hello");
+        assert_eq!(
+            hits.iter().map(|hit| hit.page_index).collect::<Vec<_>>(),
+            [0, 1]
+        );
+        assert!(hits[0].rect.y0 > hits[1].rect.y0);
+        let glyphs = doc.page_glyphs(1).unwrap();
+        assert_eq!(
+            glyphs.iter().map(|g| g.text.as_str()).collect::<String>(),
+            doc.page_text(1).unwrap()
+        );
+        assert!(glyphs.iter().any(|g| g.rect.is_some()));
     }
 
     #[test]

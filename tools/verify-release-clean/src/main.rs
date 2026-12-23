@@ -30,8 +30,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let root = PathBuf::from(&args[1]);
             let count = audit_app(&root)?;
             println!(
-                "verify-release-clean: audited {count} generated app graph(s); zero webview2-com/webkit6"
+                "verify-release-clean: audited {count} generated app graph(s); no prohibited WebView crates"
             );
+        }
+        Some("audit-macos-app") if args.len() == 2 => {
+            let root = PathBuf::from(&args[1]);
+            audit_macos_app(&root)?;
+            println!(
+                "verify-release-clean: macOS bundle and static dependency checks passed (runtime not assessed)"
+            );
+        }
+        Some("audit-deb") if args.len() == 2 => {
+            let path = PathBuf::from(&args[1]);
+            audit_deb(&path)?;
+            println!("verify-release-clean: audited Debian desktop metadata and ELF linkage");
         }
         Some("stage-dxc") if args.len() == 2 || args.len() == 3 => {
             let (source, exe) = if args.len() == 3 {
@@ -44,7 +56,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             eprintln!(
-                "Usage: verify-release-clean sanitize-deb FILE | audit-app APP_ROOT | stage-dxc [SDK_DIR] DEST_DIR_OR_EXE"
+                "Usage: verify-release-clean sanitize-deb FILE | audit-deb FILE | audit-app APP_ROOT \
+                | audit-macos-app APP | stage-dxc [SDK_DIR] DEST_DIR_OR_EXE"
             );
             std::process::exit(2);
         }
@@ -52,7 +65,144 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+fn verify_desktop_entry(text: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let fields = text
+        .lines()
+        .skip_while(|line| line.trim() != "[Desktop Entry]")
+        .skip(1)
+        .map(str::trim)
+        .take_while(|line| !line.starts_with('['));
+    if fields
+        .clone()
+        .filter_map(|line| line.strip_prefix("StartupWMClass="))
+        .collect::<Vec<_>>()
+        != ["OpenCard"]
+    {
+        return Err("desktop entry must declare StartupWMClass=OpenCard".into());
+    }
+    let mime_lines: Vec<_> = fields
+        .filter_map(|line| line.strip_prefix("MimeType="))
+        .collect();
+    let [mime_line] = mime_lines.as_slice() else {
+        return Err("expected one MimeType field".into());
+    };
+    for mime in [
+        "application/vnd.opencard.card+json",
+        "application/vnd.opencard.custom-block+json",
+        "application/vnd.opencard.resource-package+zip",
+        "application/vnd.opencard.project-template+zip",
+    ] {
+        if !mime_line.split(';').any(|item| item == mime) {
+            return Err(format!("desktop entry is missing {mime}").into());
+        }
+    }
+    Ok(())
+}
+
+fn verify_no_webkit_readelf(output: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if !output.contains("NEEDED") {
+        return Err("missing ELF dynamic dependency evidence".into());
+    }
+    if output.to_ascii_lowercase().contains("webkit") {
+        return Err("ELF dynamic section links WebKit".into());
+    }
+    Ok(())
+}
+
+fn audit_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let members = parse_ar(&fs::read(path)?)?;
+    let control = members
+        .iter()
+        .find(|m| m.name == "control.tar.gz")
+        .ok_or("missing control.tar.gz")?;
+    let mut archive = Archive::new(GzDecoder::new(control.data.as_slice()));
+    let mut found = false;
+    for item in archive.entries()? {
+        let mut item = item?;
+        if matches!(item.path()?.to_str(), Some("control" | "./control")) {
+            let mut text = String::new();
+            item.read_to_string(&mut text)?;
+            if found
+                || !text.lines().any(|line| line.starts_with("Package: "))
+                || text.to_ascii_lowercase().contains("webkit")
+            {
+                return Err("invalid or WebKit-dependent Debian control".into());
+            }
+            found = true;
+        }
+    }
+    if !found {
+        return Err("control.tar.gz has no control file".into());
+    }
+    let data = members
+        .iter()
+        .find(|member| member.name.starts_with("data.tar"))
+        .ok_or("Debian archive has no data tar member")?;
+    let temp = tempfile::tempdir()?;
+    let archive = temp.path().join("data.tar");
+    fs::write(&archive, &data.data)?;
+    let listing = Command::new("tar").arg("-tf").arg(&archive).output()?;
+    if !listing.status.success() {
+        return Err(String::from_utf8_lossy(&listing.stderr).into_owned().into());
+    }
+    let entries = String::from_utf8(listing.stdout)?;
+    let desktop = entries
+        .lines()
+        .find(|entry| {
+            entry
+                .trim_start_matches("./")
+                .starts_with("usr/share/applications/")
+                && entry.ends_with(".desktop")
+        })
+        .ok_or("Debian payload has no .desktop entry")?;
+    let desktop_output = Command::new("tar")
+        .args(["-xOf"])
+        .arg(&archive)
+        .arg("--")
+        .arg(desktop)
+        .output()?;
+    if !desktop_output.status.success() {
+        return Err("cannot read desktop entry from data archive".into());
+    }
+    verify_desktop_entry(&String::from_utf8(desktop_output.stdout)?)?;
+
+    let executable = entries
+        .lines()
+        .find(|entry| {
+            let file = Path::new(entry)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            entry.trim_start_matches("./").starts_with("usr/bin/")
+                && file.eq_ignore_ascii_case("opencard")
+        })
+        .ok_or("Debian payload has no OpenCard executable")?;
+    let binary = Command::new("tar")
+        .args(["-xOf"])
+        .arg(&archive)
+        .arg("--")
+        .arg(executable)
+        .output()?;
+    if !binary.status.success() || !binary.stdout.starts_with(b"\x7fELF") {
+        return Err("cannot read OpenCard ELF from data archive".into());
+    }
+    let binary_path = temp.path().join("OpenCard");
+    fs::write(&binary_path, binary.stdout)?;
+    let readelf = Command::new("readelf")
+        .env("LC_ALL", "C")
+        .arg("-d")
+        .arg(&binary_path)
+        .output()?;
+    if !readelf.status.success() {
+        return Err("readelf failed to inspect OpenCard ELF".into());
+    }
+    verify_no_webkit_readelf(&String::from_utf8_lossy(&readelf.stdout))
+}
+
+mod macos;
+use macos::audit_macos_app;
+
+fn audit_capabilities(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let manifest: Value = serde_json::from_slice(&fs::read(root.join("nsh.json"))?)?;
     if manifest
         .get("capabilities")
@@ -60,6 +210,26 @@ fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
     {
         return Err("nsh.json declares the forbidden webview capability".into());
     }
+    Ok(())
+}
+
+fn verify_tree(tree: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if tree.trim().is_empty() {
+        return Err("empty Cargo graph".into());
+    }
+    for name in tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        if matches!(name, "webview2-com" | "webkit6" | "objc2-web-kit" | "wry") {
+            return Err(format!("forbidden WebView crate: {name}").into());
+        }
+    }
+    Ok(())
+}
+
+fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    audit_capabilities(root)?;
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut audited = 0;
     for entry in fs::read_dir(root.join(".nsh/rust"))? {
@@ -78,7 +248,14 @@ fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
         let output = Command::new(&cargo)
             .args(["tree", "--manifest-path"])
             .arg(&manifest)
-            .args(["-e", "normal", "--no-default-features", "--prefix", "none"])
+            .args([
+                "-e",
+                "normal",
+                "--locked",
+                "--no-default-features",
+                "--prefix",
+                "none",
+            ])
             .output()?;
         if !output.status.success() {
             return Err(format!(
@@ -90,16 +267,7 @@ fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
         }
         let tree = String::from_utf8(output.stdout)?;
         audited += 1;
-        for forbidden in ["webview2-com", "webkit6"] {
-            if tree
-                .lines()
-                .any(|line| line.split_whitespace().next() == Some(forbidden))
-            {
-                return Err(
-                    format!("{} links forbidden crate {forbidden}", manifest.display()).into(),
-                );
-            }
-        }
+        verify_tree(&tree)?;
     }
     if audited == 0 {
         return Err("no generated .nsh/rust/*-app Cargo.toml files to audit".into());
@@ -305,7 +473,18 @@ fn rewrite_control_tar(gzip: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 fn sanitize_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let members = parse_ar(&fs::read(path)?)?;
+    use std::io::Write;
+    let packed = sanitized_archive(&fs::read(path)?)?;
+    let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+    temp.write_all(&packed)?;
+    temp.as_file().sync_all()?;
+    audit_deb(temp.path())?;
+    temp.persist(path)?;
+    Ok(())
+}
+
+fn sanitized_archive(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let members = parse_ar(bytes)?;
     let mut found_control = false;
     let mut rewritten = Vec::with_capacity(members.len());
     for mut member in members {
@@ -318,11 +497,7 @@ fn sanitize_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if !found_control {
         return Err("Debian archive has no control.tar.gz".into());
     }
-    let packed = pack_ar(&rewritten)?;
-    let temporary = path.with_extension("deb.tmp");
-    fs::write(&temporary, packed)?;
-    fs::rename(temporary, path)?;
-    Ok(())
+    Ok(pack_ar(&rewritten)?)
 }
 
 fn invalid_data(error: impl std::fmt::Display) -> io::Error {
@@ -369,9 +544,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let deb = temp.path().join("test.deb");
         fs::write(&deb, pack_ar(&members).unwrap()).unwrap();
-        sanitize_deb(&deb).unwrap();
-
-        let archive = parse_ar(&fs::read(&deb).unwrap()).unwrap();
+        assert!(sanitize_deb(&deb).is_err()); // invalid payload must not replace the source
+        assert_eq!(fs::read(&deb).unwrap(), pack_ar(&members).unwrap());
+        let archive = parse_ar(&sanitized_archive(&fs::read(&deb).unwrap()).unwrap()).unwrap();
         assert_eq!(archive[0].data, b"2.0\n");
         assert_eq!(archive[2].data, b"payload stays intact");
         let rewritten_control = rewrite_control_tar(&archive[1].data).unwrap();
@@ -416,5 +591,34 @@ mod tests {
             clean,
             b"Depends: libgtk-4-1, libgtk-webkit, libc6:any (>= 2)\n"
         );
+    }
+
+    #[test]
+    fn desktop_entry_requires_class_and_four_registered_mime_types() {
+        let desktop = concat!(
+            "[Desktop Entry]\nStartupWMClass=OpenCard\n",
+            "MimeType=application/vnd.opencard.card+json;application/vnd.opencard.custom-block+json;",
+            "application/vnd.opencard.resource-package+zip;application/vnd.opencard.project-template+zip;\n"
+        );
+        assert!(verify_desktop_entry(desktop).is_ok());
+        assert!(
+            verify_desktop_entry(
+                &desktop.replace("StartupWMClass=OpenCard", "StartupWMClass=wrong")
+            )
+            .is_err()
+        );
+        assert!(
+            verify_desktop_entry(&desktop.replace("application/vnd.opencard.card+json;", ""))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn readelf_audit_rejects_webkit_but_not_other_dynamic_dependencies() {
+        assert!(verify_no_webkit_readelf("(NEEDED) Shared library: [libgtk-4.so]").is_ok());
+        assert!(
+            verify_no_webkit_readelf("(NEEDED) Shared library: [libwebkitgtk-6.0.so.4]").is_err()
+        );
+        assert!(verify_no_webkit_readelf("").is_err());
     }
 }

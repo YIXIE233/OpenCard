@@ -68,7 +68,11 @@ enum Row {
 use EditorToken::{Attr, Built, Comment, Deletion, Keyword, Number, String as TokenString, Title};
 
 fn token_colour(scopes: &ScopeStack, dark: bool) -> Color {
-    let token = scopes.scopes.iter().rev().find_map(|scope| EditorToken::from_scope(&scope.to_string()));
+    let token = scopes
+        .scopes
+        .iter()
+        .rev()
+        .find_map(|scope| EditorToken::from_scope(&scope.to_string()));
     let pair: [u32; 2] = match token {
         Some(Comment) => [0x008000, 0x6a9955],
         Some(Keyword) => [0x0000ff, 0x569cd6],
@@ -90,7 +94,12 @@ fn parse_hex(value: &str) -> Option<Color> {
         return None;
     }
     let rgb = u32::from_str_radix(hex, 16).ok()?;
-    Some(Color::from_rgba8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255))
+    Some(Color::from_rgba8(
+        (rgb >> 16) as u8,
+        (rgb >> 8) as u8,
+        rgb as u8,
+        255,
+    ))
 }
 
 fn normalize_ext(language: &str) -> String {
@@ -98,9 +107,9 @@ fn normalize_ext(language: &str) -> String {
     match raw.as_str() {
         "typescript" => "ts".into(),
         "javascript" => "js".into(),
-        "tsx" | "jsx" | "rust" | "rs" | "python" | "py" | "json" | "jsonc" | "markdown" | "md" | "toml" | "yaml"
-        | "yml" | "css" | "html" | "xml" | "c" | "cpp" | "java" | "go" | "sh" | "sql" | "lua" | "php" | "ruby" | "rb"
-        | "swift" | "kotlin" => {
+        "tsx" | "jsx" | "rust" | "rs" | "python" | "py" | "json" | "jsonc" | "markdown" | "md"
+        | "toml" | "yaml" | "yml" | "css" | "html" | "xml" | "c" | "cpp" | "java" | "go" | "sh"
+        | "sql" | "lua" | "php" | "ruby" | "rb" | "swift" | "kotlin" => {
             if raw == "python" {
                 "py".into()
             } else if raw == "rust" {
@@ -137,18 +146,30 @@ fn fill(pixmap: &mut Pixmap, x: i32, y: i32, w: i32, h: i32, colour: Color) {
 }
 
 fn build_rows(req: &Request, line_count: usize) -> (Vec<Row>, Vec<usize>) {
-    let hidden: HashSet<usize> =
-        req.folds.iter().flat_map(|fold| fold.start_line.saturating_add(1)..=fold.end_line.min(line_count)).collect();
+    let hidden: HashSet<usize> = req
+        .folds
+        .iter()
+        .flat_map(|fold| fold.start_line.saturating_add(1)..=fold.end_line.min(line_count))
+        .collect();
     let added: HashSet<usize> = req
         .hunks
         .iter()
-        .flat_map(|hunk| hunk.new_start..hunk.new_start.saturating_add(hunk.new_lines).min(line_count))
+        .flat_map(|hunk| {
+            hunk.new_start
+                ..hunk
+                    .new_start
+                    .saturating_add(hunk.new_lines)
+                    .min(line_count)
+        })
         .collect();
     let mut deleted_before: BTreeMap<usize, usize> = BTreeMap::new();
     for hunk in &req.hunks {
         let extra = hunk.old_lines.saturating_sub(hunk.new_lines);
         if extra > 0 {
-            let after = hunk.new_start.saturating_add(hunk.new_lines).min(line_count);
+            let after = hunk
+                .new_start
+                .saturating_add(hunk.new_lines)
+                .min(line_count);
             *deleted_before.entry(after).or_default() += extra;
         }
     }
@@ -170,18 +191,28 @@ pub(crate) fn draw(req: &Request) -> Result<Frame, String> {
     if req.text.len() > MAX_TEXT_BYTES {
         return Err(format!("minimap text exceeds {MAX_TEXT_BYTES} bytes"));
     }
-    let old_rows = req.hunks.iter().fold(0usize, |sum, h| sum.saturating_add(h.old_lines));
+    let old_rows = req
+        .hunks
+        .iter()
+        .fold(0usize, |sum, h| sum.saturating_add(h.old_lines));
     if old_rows > MAX_TEXT_BYTES {
         return Err("diff exceeds minimap row budget".into());
     }
     let line_count = req.text.split('\n').count();
     let (rows, deleted_rows) = build_rows(req, line_count);
-    let visible_rows = rows.iter().filter(|row| matches!(row, Row::Line(..))).count();
+    let visible_rows = rows
+        .iter()
+        .filter(|row| matches!(row, Row::Line(..)))
+        .count();
     let total_rows = rows.len().max(1);
     let height = (total_rows * 2).clamp(1, MAX_HEIGHT);
-    let mut pixmap =
-        Pixmap::new(MINIMAP_WIDTH, height as u32).ok_or_else(|| "minimap pixmap allocation failed".to_string())?;
-    let fallback = if req.dark { [45, 45, 45] } else { [248, 249, 253] };
+    let mut pixmap = Pixmap::new(MINIMAP_WIDTH, height as u32)
+        .ok_or_else(|| "minimap pixmap allocation failed".to_string())?;
+    let fallback = if req.dark {
+        [45, 45, 45]
+    } else {
+        [248, 249, 253]
+    };
     let [r, g, b] = fallback;
     pixmap.fill(parse_hex(&req.background).unwrap_or_else(|| Color::from_rgba8(r, g, b, 255)));
     let line_row: std::collections::HashMap<usize, usize> = rows
@@ -195,15 +226,33 @@ pub(crate) fn draw(req: &Request) -> Result<Frame, String> {
     let added_colour = Color::from_rgba8(35, 189, 118, 42);
     for row_pos in &deleted_rows {
         let (y, h) = row_geometry(*row_pos, total_rows, height);
-        fill(&mut pixmap, 0, y, MINIMAP_WIDTH as i32, h, Color::from_rgba8(244, 94, 119, 42));
-        fill(&mut pixmap, 3, y, 14, h, Color::from_rgba8(222, 70, 89, 255));
+        fill(
+            &mut pixmap,
+            0,
+            y,
+            MINIMAP_WIDTH as i32,
+            h,
+            Color::from_rgba8(244, 94, 119, 42),
+        );
+        fill(
+            &mut pixmap,
+            3,
+            y,
+            14,
+            h,
+            Color::from_rgba8(222, 70, 89, 255),
+        );
     }
     let ext = normalize_ext(&req.language);
-    let syntax = SYNTAX.find_syntax_by_extension(&ext).unwrap_or_else(|| SYNTAX.find_syntax_plain_text());
+    let syntax = SYNTAX
+        .find_syntax_by_extension(&ext)
+        .unwrap_or_else(|| SYNTAX.find_syntax_plain_text());
     let mut parser = ParseState::new(syntax);
     let mut scopes = ScopeStack::new();
     for (line_index, text) in LinesWithEndings::from(req.text.as_str()).enumerate() {
-        let ops = parser.parse_line(text, &SYNTAX).map_err(|e| e.to_string())?;
+        let ops = parser
+            .parse_line(text, &SYNTAX)
+            .map_err(|e| e.to_string())?;
         let row_pos = line_row.get(&line_index).copied();
         let mut x: i32 = 3;
         if let Some(row_pos) = row_pos
@@ -268,7 +317,11 @@ impl OcCodeMinimapHandle {
         let key = request_key(&request);
         let (epoch, gate, hit) = this.with_mut(|s| {
             s.epoch += 1;
-            let hit = s.native.as_ref().filter(|_| key == s.key).map(crate::NativeFrame::id);
+            let hit = s
+                .native
+                .as_ref()
+                .filter(|_| key == s.key)
+                .map(crate::NativeFrame::id);
             (s.epoch, s.gate.clone(), hit)
         });
         if let Some(id) = hit {
@@ -302,8 +355,9 @@ impl OcCodeMinimapHandle {
 
     /// Width, height, row counts, revision and reparse count as JSON.
     pub fn stats(&self) -> String {
-        let (width, height, rows, visible) =
-            self.frame.as_ref().map_or((0, 0, 0, 0), |f| (f.width, f.height, f.rows as u64, f.visible_rows as u64));
+        let (width, height, rows, visible) = self.frame.as_ref().map_or((0, 0, 0, 0), |f| {
+            (f.width, f.height, f.rows as u64, f.visible_rows as u64)
+        });
         json!({
             "width": width, "height": height, "rows": rows,
             "visibleRows": visible, "rev": self.rev.to_string(),
@@ -347,7 +401,12 @@ mod tests {
     #[test]
     fn missing_surface_follows_editor_scheme() {
         for (dark, expected) in [(false, [248, 249, 253, 255]), (true, [45, 45, 45, 255])] {
-            let frame = draw(&Request { text: "{}".into(), dark, ..Default::default() }).unwrap();
+            let frame = draw(&Request {
+                text: "{}".into(),
+                dark,
+                ..Default::default()
+            })
+            .unwrap();
             assert_eq!(&frame.pixels[frame.pixels.len() - 4..], &expected);
         }
     }
@@ -359,10 +418,15 @@ mod tests {
             ("json", r#"{"type":"Card","n":17,"ready":true}"#),
             ("md", "# Title\n\n**Bold** [link](target)\n`code`"),
         ] {
-            let req = format!(r#"{{"text":{},"language":"{}","dark":true}}"#, json!(text), lang);
+            let req = format!(
+                r#"{{"text":{},"language":"{}","dark":true}}"#,
+                json!(text),
+                lang
+            );
             let frame = draw_json(&req).unwrap();
             assert_eq!(frame.width, 92);
-            let colours: HashSet<&[u8]> = frame.pixels.chunks_exact(4).filter(|c| c[3] > 0).collect();
+            let colours: HashSet<&[u8]> =
+                frame.pixels.chunks_exact(4).filter(|c| c[3] > 0).collect();
             assert!(colours.len() >= 2, "{lang}: {colours:?}");
         }
     }
@@ -389,7 +453,10 @@ mod tests {
         let frame = draw_json(&req.to_string()).unwrap();
         assert_eq!(frame.rows, 5);
         assert_eq!(frame.visible_rows, 3);
-        let red = frame.pixels.chunks_exact(4).any(|c| c[0] > 200 && c[1] < 140 && c[3] > 0);
+        let red = frame
+            .pixels
+            .chunks_exact(4)
+            .any(|c| c[0] > 200 && c[1] < 140 && c[3] > 0);
         assert!(red, "deleted placeholder stripe missing");
     }
 
@@ -405,9 +472,17 @@ mod tests {
     async fn handle_caches_identical_requests() {
         let handle = Instance::new(OcCodeMinimapHandle::new());
         let req = r#"{"text":"const a = 1;","language":"typescript","dark":true}"#;
-        let first = OcCodeMinimapHandle::render(handle.clone(), req.into()).await.unwrap();
-        assert_eq!(first, OcCodeMinimapHandle::render(handle.clone(), req.into()).await.unwrap());
-        let stats: serde_json::Value = serde_json::from_str(&handle.with(OcCodeMinimapHandle::stats)).unwrap();
+        let first = OcCodeMinimapHandle::render(handle.clone(), req.into())
+            .await
+            .unwrap();
+        assert_eq!(
+            first,
+            OcCodeMinimapHandle::render(handle.clone(), req.into())
+                .await
+                .unwrap()
+        );
+        let stats: serde_json::Value =
+            serde_json::from_str(&handle.with(OcCodeMinimapHandle::stats)).unwrap();
         assert_eq!(stats["renders"], 1);
         assert_eq!(stats["width"], 92);
         handle.with_mut(OcCodeMinimapHandle::clear);

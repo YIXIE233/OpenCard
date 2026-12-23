@@ -85,6 +85,79 @@ pub fn render_specimen(
     })
 }
 
+/// Single-size, transparent specimen for the file viewer. Unlike the registry
+/// sheet this follows the available width and keeps explicit paragraph breaks.
+pub fn render_sample(
+    vault: &mut FontVault,
+    key: &crate::font::FontKey,
+    sample: &str,
+    size: f32,
+    width: u32,
+    dark: bool,
+) -> Result<RgbaImage, String> {
+    if sample.len() > 65536 || !(4.0..=512.0).contains(&size) || !(1..=8192).contains(&width) {
+        return Err("Invalid font preview dimensions or sample length".into());
+    }
+    let bytes = vault.get(key).ok_or("Font is no longer resident")?;
+    let face = FontRef::from_index(&bytes, key.face_index).map_err(|e| e.to_string())?;
+    let shape_font = ShapeFont::new(bytes.to_vec(), key.face_index).ok_or("Invalid font data")?;
+    let mut shaper = ShaperFont::new(&shape_font);
+    shaper.set_scale((size * 64.).round() as i32);
+    let mut lines = Vec::new();
+    for paragraph in sample.split('\n') {
+        let mut buffer = Buffer::new();
+        buffer.set_direction(Direction::LeftToRight);
+        buffer.push_str(paragraph);
+        shape(&shaper, &mut buffer, ShapeOptions::new()).map_err(|e| format!("shape: {e:?}"))?;
+        let mut start = 0;
+        let mut width_so_far = 0.;
+        for (glyph, position) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
+            let advance = position.x_advance as f32 / 64.;
+            let cluster = glyph.cluster as usize;
+            if width_so_far + advance > width as f32
+                && cluster > start
+                && paragraph.is_char_boundary(cluster)
+            {
+                lines.push(&paragraph[start..cluster]);
+                start = cluster;
+                width_so_far = 0.;
+            }
+            width_so_far += advance;
+        }
+        lines.push(&paragraph[start..]);
+    }
+    let line_height = (size * 1.25).ceil();
+    let height = (line_height * lines.len() as f32) as u32;
+    if height > 16384 || width as u64 * height as u64 > 16_777_216 {
+        return Err("Font preview exceeds the pixel budget".into());
+    }
+    let mut pixmap = Pixmap::new(width, height).ok_or("Font preview allocation failed")?;
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(255, 255, 255, 255);
+    for (i, line) in lines.into_iter().enumerate() {
+        draw_text(
+            &face,
+            &shape_font,
+            &mut pixmap,
+            line,
+            size,
+            0.,
+            size + i as f32 * line_height,
+            &paint,
+        )?;
+    }
+    let ink = if dark { [204, 204, 204] } else { [31, 36, 48] };
+    // Tiny-skia gives premultiplied coverage, native RGBA takes straight color.
+    for pixel in pixmap.data_mut().chunks_exact_mut(4) {
+        pixel[..3].copy_from_slice(&ink);
+    }
+    Ok(RgbaImage {
+        width,
+        height,
+        pixels: Arc::from(pixmap.take()),
+    })
+}
+
 fn draw_text(
     face: &FontRef<'_>,
     shape_font: &ShapeFont,
@@ -169,6 +242,14 @@ mod tests {
         let regular_key =
             vault.insert(ScopeId("left".into()), regular, 0, VariationAxes::default());
         let bold_key = vault.insert(ScopeId("right".into()), bold, 0, VariationAxes::default());
+        let sample = "OpenCard 字体预览\n虚怀若谷，持之以恒。\n一汪水载一叶舟，一叶舟载一生梦";
+        let a = render_sample(&mut vault, &regular_key, sample, 48., 512, true).unwrap();
+        let b = render_sample(&mut vault, &bold_key, sample, 48., 512, true).unwrap();
+        assert!(a.height >= 4 * 60);
+        assert_ne!(a.pixels, b.pixels);
+        assert!(a.pixels.chunks_exact(4).any(|p| p[3] == 0));
+        assert!(a.pixels.chunks_exact(4).any(|p| p[3] == 255));
+        assert!(render_sample(&mut vault, &bold_key, sample, 48., 0, true).is_err());
         let left =
             render_specimen(&mut vault, &regular_key, "Microsoft YaHei 測試 OpenCard").unwrap();
         let right =
