@@ -38,6 +38,16 @@ export function tablePreviewInsets(width: number, height: number, page: { x: num
   return { left, top, right: width - left - targetWidth, bottom: height - top - h / 2 };
 }
 
+// CardViewport stores pan relative to the centre of the integer client rect.
+// The native camera stores the absolute card origin. Resizing is not another fit.
+export function resizeTableCamera(cam: Camera, from: { w: number; h: number }, to: { w: number; h: number }): Camera {
+  return {
+    zoom: cam.zoom,
+    panX: cam.panX + (Math.round(to.w) - Math.round(from.w)) / 2,
+    panY: cam.panY + (Math.round(to.h) - Math.round(from.h)) / 2,
+  };
+}
+
 export function wheelPixels(delta: number, mode: string, height: number): number {
   const unit = mode === 'lines' ? 16 : mode === 'pages' ? height : 1;
   return Math.max(-WHEEL_DELTA_LIMIT, Math.min(WHEEL_DELTA_LIMIT, delta * unit));

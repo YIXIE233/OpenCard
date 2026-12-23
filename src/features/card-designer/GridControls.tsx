@@ -11,7 +11,7 @@ import { sameCell } from './gridModel';
 import type { CellAddress, CellProjection, ColumnSlot, GridField, GridLease, GridPorts } from './gridModel';
 
 export interface CellActions {
-  select?(cell: CellAddress): void;
+  select(cell: CellAddress): void;
   menu?(e: ContextMenuEvent, cell: CellAddress, edit: () => void, resettable: boolean): void;
   edit(cell: CellAddress, field: GridField, label: string, value: CellProjection): void;
   reset(cell: CellAddress): void;
@@ -23,6 +23,7 @@ interface GridCellProps {
   ports: GridPorts;
   readonly?: boolean;
   actions: CellActions;
+  selected: CellAddress | null;
   highlighted: CellAddress | null;
   active: GridLease | null;
   draft: string;
@@ -41,6 +42,7 @@ export function GridCell(props: GridCellProps) {
   const disabled = () => !!props.readonly || !!data().readonly;
   const resettable = () => !disabled() && (data().resettable ?? ['overridden', 'cleared'].includes(data().origin));
   const highlighted = () => sameCell(props.highlighted, address());
+  const selected = () => sameCell(props.selected, address());
   const active = () => sameCell(props.active?.cell ?? null, address());
   const tone = () => disabled() ? 'disabled' : data().origin === 'inherited' ? 'muted'
     : data().origin === 'cleared' ? 'warning' : data().origin === 'overridden' ? 'accent' : 'default';
@@ -50,36 +52,36 @@ export function GridCell(props: GridCellProps) {
     if (props.field.control === 'richText') return '¶  ' + value();
     return value() || (data().origin === 'cleared' ? '∅' : '—');
   };
+  const select = () => props.actions.select(address());
   const activate = () => {
-    props.actions.select?.(address());
-    if (!disabled()) props.actions.edit(address(), props.field, props.slot.column.label, data());
+    select();
+    props.actions.edit(address(), props.field, props.slot.column.label, data());
   };
-  return <View testID={'grid-' + data().origin + ':' + id()} style={{
+  return <View testID={'grid-' + data().origin + ':' + id()} onFocusIn={select} style={{
     position: 'absolute', left: props.slot.left, width: props.slot.width, top: 0, bottom: 0,
     flexDirection: 'row', alignItems: 'center', overflow: 'hidden',
-    backgroundColor: theme.color(highlighted() || active() ? 'bg-selected' : 'bg-base'),
-    borderWidth: highlighted() || active() ? 2 : 0, borderRightWidth: highlighted() || active() ? 2 : hairline(),
-    borderBottomWidth: highlighted() || active() ? 2 : hairline(),
-    borderColor: theme.color(highlighted() || active() ? 'border-accent' : 'border-muted'),
+    backgroundColor: theme.color(highlighted() || selected() ? 'bg-selected'
+      : data().origin === 'inherited' ? 'data-grid-bg-inherited' : 'bg-base'),
+    borderRightWidth: hairline(), borderBottomWidth: hairline(), borderColor: theme.color('border-muted'),
   }}>
     <View testID={'grid-cell:' + id()} role={props.field.control === 'boolean' ? 'checkbox' : 'button'}
       accessibilityLabel={props.slot.column.label + ' · ' + props.field.label + ' · ' + data().origin}
-      accessibilityState={{ disabled: disabled() && !props.actions.select,
+      accessibilityState={{ selected: selected(),
         checked: props.field.control === 'boolean' ? data().value === 'true' : undefined }}
-      disabled={disabled() && !props.actions.select} focusable={!disabled() || !!props.actions.select} onPress={activate}
-      onContextMenu={e => { if (!disabled()) props.actions.menu?.(e, address(), activate, resettable()); }}
+      focusable onPressDown={select} onPress={activate}
+      onContextMenu={e => { select(); if (!disabled()) props.actions.menu?.(e, address(), activate, resettable()); }}
       style={{ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.number('space-xs'), gap: 5 }}>
       {props.field.control === 'color' && /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value())
         ? <View style={{ height: 14, width: 14, backgroundColor: value(), borderRadius: 3 }} /> : null}
       <OcText size="sm" numeric={props.field.control === 'number'} tone={tone()} truncate={!active() || !props.field.multiline}
         style={{ flex: 1 }}>{label()}</OcText>
     </View>
-    {resettable() ? <OcButton testID={'grid-reset:' + id()} label="↺" size="sm"
+    {resettable() ? <OcButton testID={'grid-reset:' + id()} icon="mdiUndoVariant" size="sm"
       accessibilityLabel={t(data().origin === 'blueprint' ? 'cardDesigner.dataTable.resetBlueprintValue'
         : 'cardDesigner.dataTable.resetOverride')} onPress={() => props.actions.reset(address())} /> : null}
-    {highlighted() ? <View testID={'grid-reveal:' + id()}
-      style={{ pointerEvents: 'none', position: 'absolute', left: 0, top: 0, bottom: 0, width: 3,
-        backgroundColor: theme.color('accent') }} /> : null}
+    {highlighted() || selected() ? <View testID={(highlighted() ? 'grid-reveal:' : 'grid-selected:') + id()}
+      style={{ pointerEvents: 'none', position: 'absolute', left: 0, top: 0, right: -hairline(), bottom: -hairline(),
+        borderWidth: 2, borderColor: theme.color('fg-accent') }} /> : null}
   </View>;
 }
 
