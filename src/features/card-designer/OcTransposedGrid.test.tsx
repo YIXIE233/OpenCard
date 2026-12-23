@@ -1,5 +1,26 @@
 import { expect, open, test } from 'nsh/test';
-import { columnMetrics, nearestOffset, visibleColumns } from './gridModel';
+import { BLUEPRINT_CARD_ID, columnMetrics, nearestOffset, visibleColumns } from './gridModel';
+import { columnMenu, rowMenu, schemaRows } from './gridMenus';
+
+test('default grid widths, master restrictions and grouped/expanded choices retain command identities', () => {
+  const master = { cardId: BLUEPRINT_CARD_ID, label: 'Master' };
+  const slot = columnMetrics([master], 1.5).slots[0];
+  expect(slot.left).toBe(232);
+  expect(slot.width).toBe(260);
+  expect(columnMenu(master).filter(c => !c.disabled).map(c => c.key)).toEqual(['duplicate']);
+  const row = { kind: 'block-header', label: 'Body', blockId: 'b' } as const;
+  const choices = [{ key: 'fontSize', label: 'Size', category: 'Font' }, { key: 'fontFamily', label: 'Family', category: 'Font' }];
+  expect(rowMenu(row, choices).map(m => m.key)).toEqual(['category:Font', 'create', 'remove']);
+  expect(rowMenu(row, choices, 'expanded').map(m => m.key)).toEqual(['choice:fontSize', 'choice:fontFamily', 'create', 'remove']);
+});
+
+test('a configured content row resolves from the block schema without injecting arbitrary fields', () => {
+  const layers = [{ id: 'b', label: 'Body', type: 'text-block' }] as const;
+  const rows = schemaRows([{ kind: 'field-row', label: 'Body', fieldKey: 'content', blockId: 'b', control: 'string' }], layers);
+  expect(rows.length).toBe(1);
+  expect(rows[0].kind === 'field-row' && rows[0].control).toBe('richText');
+  expect(schemaRows([], layers)).toEqual([]);
+});
 
 const start = () => open('./GridTestApp.tsx', { platform: 'windows', width: 870, height: 490 });
 

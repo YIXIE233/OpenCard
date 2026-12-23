@@ -5,13 +5,18 @@ export interface GridColumn {
   readonly cardId: string;
   readonly label: string;
   readonly width?: number;
+  readonly excludeFromExport?: boolean;
 }
+export interface GridChoice { key: string; label: string; category?: string; active?: boolean }
+export type GridColumnOperation = 'rename' | 'duplicate' | 'delete' | 'exclude';
 export interface GridField {
   readonly kind: 'field-row';
   readonly blockId: string;
   readonly fieldKey: string;
   readonly label: string;
-  readonly control: 'string' | 'number' | 'boolean' | 'color' | 'richText';
+  readonly control: 'string' | 'number' | 'boolean' | 'color' | 'richText' | 'enum' | 'binding' | 'resource';
+  readonly options?: readonly { label: string; value: string }[];
+  readonly custom?: boolean;
   readonly multiline?: boolean;
 }
 export type GridRow = GridField
@@ -37,6 +42,11 @@ export type GridIntent =
   | { type: 'addInstance' | 'exportWorkbook' | 'importWorkbook' };
 
 export interface GridPorts {
+  rowChoices?(row: GridRow): readonly GridChoice[];
+  configureRow?(row: GridRow, key: string): void;
+  columnAction?(column: GridColumn, action: GridColumnOperation, name?: string): void;
+  clearCell?(cell: CellAddress): void;
+  pickResource?(cell: CellAddress): void;
   // Ordered metadata only. readCell is called lazily by mounted, visible cells.
   columns(): readonly GridColumn[];
   rows(): readonly GridRow[];
@@ -49,6 +59,7 @@ export interface GridApi {
   finishEdit(): void;
 }
 export interface GridLease {
+  readonly options?: GridField['options'];
   readonly cell: CellAddress;
   readonly control: GridField['control'];
   readonly label: string;

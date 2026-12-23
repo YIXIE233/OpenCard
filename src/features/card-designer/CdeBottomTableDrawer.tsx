@@ -9,7 +9,7 @@ export function CdeBottomTableDrawer(props: OcTransposedGridProps & { available:
   const max = () => Math.max(150, props.available - 114);
   const height = () => Math.min(requested() ?? (props.fullPage ? props.available / 2 : 312), max());
   return <View testID="cde-drawer" style={{ height: height() }}>
-    <OcTransposedGrid ports={props.ports} readonly={props.readonly} registerApi={props.registerApi} />
+    <OcTransposedGrid ports={props.ports} readonly={props.readonly} registerApi={props.registerApi} fieldMenuMode={props.fieldMenuMode} />
     <OcResizeHandle label={t('cardDesigner.dataTable.title')} orientation="horizontal"
       minimum={150} maximum={max()} value={height()} onUpdateValue={v => requested.set(v)} />
   </View>;

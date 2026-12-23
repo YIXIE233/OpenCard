@@ -28,6 +28,8 @@ import type {
   CardDesignEditorProps, DesignerApi, DesignerIntent, DesignerIssue, DialogOpener, ViewportOptions, ViewportSlotProps,
 } from './designerPorts';
 import type { CardFace, GridApi, GridPorts } from './gridModel';
+import { BLUEPRINT_CARD_ID } from './gridModel';
+import { schemaRows } from './gridMenus';
 
 export function CardDesignEditor(props: CardDesignEditorProps) {
   const theme = useOcTheme();
@@ -99,8 +101,27 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     onStatus: flash, onZoom: zoom,
   }));
   const grid: GridPorts = {
-    rows: () => props.ports.grid.rows(),
-    columns: () => props.ports.grid.columns(),
+    rows: () => schemaRows(props.ports.grid.rows(), state().layers),
+    columns: () => {
+      const excluded = new Set(state().instances.filter(i => i.excludeFromExport).map(i => i.id));
+      return props.ports.grid.columns().map(column => ({
+        ...column, excludeFromExport: column.excludeFromExport ?? excluded.has(column.cardId),
+      }));
+    },
+    rowChoices: row => props.ports.grid.rowChoices?.(row) ?? [],
+    configureRow: props.ports.grid.configureRow ? (row, key) => props.ports.grid.configureRow?.(row, key) : undefined,
+    clearCell: props.ports.grid.clearCell ? cell => props.ports.grid.clearCell?.(cell) : undefined,
+    pickResource: props.ports.grid.pickResource ? cell => props.ports.grid.pickResource?.(cell) : undefined,
+    columnAction(column, action, name) {
+      const id = column.cardId;
+      if (frozen()) return;
+      if (props.ports.grid.columnAction) return props.ports.grid.columnAction(column, action, name);
+      if (id === BLUEPRINT_CARD_ID) {
+        if (action === 'duplicate') send({ type: 'addInstance' });
+      } else if (action === 'rename' && name) send({ type: 'rename', target: 'instance', id, name });
+      else if (action === 'exclude') send({ type: 'excludeFromExport', id, exclude: !column.excludeFromExport });
+      else if (action === 'duplicate' || action === 'delete') send({ type: 'instance', id, action });
+    },
     readCell: cell => props.ports.grid.readCell(cell),
     dispatch(intent) {
       if (intent.type === 'importWorkbook') open('workbook');
@@ -220,7 +241,8 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     <View testID="cde-workspace" style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}
       onLayout={e => viewportSize.set({ width: e.bounds.size.width, height: e.bounds.size.height })}>
       {table() ? <>
-        <CdeBottomTableDrawer fullPage available={viewportSize().height} ports={grid} registerApi={registerGrid} readonly={frozen()} />
+        <CdeBottomTableDrawer fullPage available={viewportSize().height} ports={grid} registerApi={registerGrid} readonly={frozen()}
+          fieldMenuMode={props.dataTableFieldMenuMode} />
         <View testID="cde-stage-table-preview" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <useStageHost.Provider value={{ role: 'table' }}>
             <Stage {...viewport()} readonly revision={state().rev} side="current" selected={[]} onSelect={() => undefined}
