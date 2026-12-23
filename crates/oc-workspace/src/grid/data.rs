@@ -154,6 +154,55 @@ impl<'a> CardIndex<'a> {
             || extra.and_then(|n| value(self.src, n)) == Some(Value::Bool(true))
     }
 
+    pub fn cell_metadata(&self, block: &str, field: &str) -> Result<CellMetadata, OcError> {
+        let node = self
+            .blocks
+            .get(block)
+            .ok_or_else(|| err("unknown block"))?
+            .node;
+        let extra = child(self.src, node, "additionalFieldDefinition")
+            .and_then(|fields| child(self.src, fields, field))
+            .and_then(|id| value(self.src, id))
+            .unwrap_or_default();
+        let schema = oc_domain::card_schema::type_property_schema(
+            text(self.src, node, "type").unwrap_or_default(),
+        );
+        let field_type = extra["fieldType"]
+            .as_str()
+            .and_then(oc_domain::card::PropertyFieldType::from_str)
+            .or_else(|| schema.get(field).map(|f| f.field_type.clone()))
+            .unwrap_or(oc_domain::card::PropertyFieldType::String)
+            .as_str();
+        let options = extra["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let definition = CardFieldDefinition {
+            field_type: field_type.clone(),
+            options,
+        };
+        let enum_options = validation_values(&definition);
+        let control_type = match field_type.as_str() {
+            "boolean" => "boolean",
+            _ if !enum_options.is_empty() => "select",
+            "string" if extra["multiline"] == true => "multiline",
+            name => name,
+        }
+        .to_owned();
+        let nullable = extra["nullable"]
+            .as_bool()
+            .unwrap_or_else(|| extra.get("defaultValue").is_some_and(Value::is_null));
+        Ok(CellMetadata {
+            control_type,
+            field_type,
+            enum_options,
+            nullable,
+        })
+    }
+
     pub fn project(
         &self,
         card: &str,
@@ -262,7 +311,10 @@ impl<'a> CardIndex<'a> {
                             face_id: face.into(),
                             block_id: b.clone(),
                             field_key: k.clone(),
-                            multiline: matches!(k.as_str(), "content" | "notes"),
+                            multiline: matches!(k.as_str(), "content" | "notes")
+                                || self
+                                    .cell_metadata(b, k)
+                                    .is_ok_and(|meta| meta.control_type == "multiline"),
                         },
                         height: FIELD_ROW_HEIGHT,
                     });
@@ -333,12 +385,9 @@ impl<'a> CardIndex<'a> {
                         title: field_key.clone(),
                         ..Default::default()
                     };
-                    field.definition.field_type = match field_key.as_str() {
-                        "visible" | "clip" | "packaged" => "boolean",
-                        "content" => "richText",
-                        _ => "string",
-                    }
-                    .into();
+                    let metadata = self.cell_metadata(block_id, field_key)?;
+                    field.definition.field_type = metadata.field_type;
+                    field.definition.options = metadata.enum_options;
                     for col in &input.columns {
                         let c = self.project(
                             &col.key,
@@ -382,7 +431,7 @@ fn value_or_default(
     *origin = ReadOrigin::Default;
     let extra = child(s, block.node, "additionalFieldDefinition")
         .and_then(|n| child(s, n, key))
-        .and_then(|n| child(s, n, "default"))
+        .and_then(|n| child(s, n, "defaultValue").or_else(|| child(s, n, "default")))
         .and_then(|n| value(s, n));
     extra.unwrap_or_else(|| match block.defaults.get(key) {
         Some(Stored::String(v)) => Value::String(v.clone()),

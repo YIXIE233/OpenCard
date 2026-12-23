@@ -1,6 +1,7 @@
 import { signal, View } from 'nsh';
 import { OcButton, OcCheckbox, OcFieldInput, OcText } from '../../components/base/index';
 import { OcTree } from '../../components/standard/OcTree';
+import { OcDialog } from '../../components/standard/OcDialog';
 import { t } from '../../foundation/i18n';
 import type { GitController } from './gitController';
 import { label } from './gitModel';
@@ -43,15 +44,6 @@ export function GitChanges(props: { git: GitController }) {
   const hasSelection = () => props.git.tree().data.items.has(key());
   return <View style={{ flex: 1, gap: 8 }}>
     {props.git.operation() !== 'clean' || props.git.blocked() ? <OperationBanner git={props.git} /> : null}
-    <View style={{ flexDirection: 'row', gap: 4 }}>
-      <OcButton testID="git-stage-all" size="sm" label={label('全部暂存', 'Stage all')}
-        disabled={props.git.busy() || props.git.blocked() ||
-          !(props.git.tree().groups.unstaged.length + props.git.tree().groups.untracked.length)}
-        onPress={() => props.git.mutate('git_stage_all', undefined)} />
-      <OcButton testID="git-unstage-all" size="sm" label={label('全部取消暂存', 'Unstage all')}
-        disabled={props.git.busy() || !props.git.tree().groups.staged.length}
-        onPress={() => props.git.mutate('git_unstage_all', undefined)} />
-    </View>
     <View style={{ flex: 1, minHeight: 0 }}>
       <OcTree data={props.git.tree().data} fill virtualized placeholder={t('versionControl.changesEmpty')}
         expandedKeys={props.git.tree().folders.filter(folder => !hidden().includes(folder))}
@@ -68,14 +60,33 @@ export function GitChanges(props: { git: GitController }) {
       {selectedFile() ? <OcButton size="sm" label={t('versionControl.timeline')}
         onPress={() => props.git.history(selected()!.path)} /> : null}
     </View> : null}
+  </View>;
+}
+
+export function CommitDialog(props: { git: GitController; open: boolean; close(): void }) {
+  const submit = async () => {
+    await props.git.commit();
+    if (props.git.notice() && !props.git.error()) props.close();
+  };
+  return <OcDialog open={props.open} title={t('editorUi.checkpoint')} onRequestClose={props.close} dismissible={!props.git.busy()}>
+    {props.git.error() && <OcText tone="danger">{props.git.error()}</OcText>}
+    <View style={{ flexDirection: 'row', gap: 4 }}>
+      <OcButton testID="git-stage-all" size="sm" label={label('全部暂存', 'Stage all')}
+        disabled={props.git.busy() || props.git.blocked() ||
+          !(props.git.tree().groups.unstaged.length + props.git.tree().groups.untracked.length)}
+        onPress={() => props.git.mutate('git_stage_all', undefined)} />
+      <OcButton testID="git-unstage-all" size="sm" label={label('全部取消暂存', 'Unstage all')}
+        disabled={props.git.busy() || !props.git.tree().groups.staged.length}
+        onPress={() => props.git.mutate('git_unstage_all', undefined)} />
+    </View>
     <OcFieldInput as="textarea" testID="git-message" style={{ height: 72 }} value={props.git.message()}
       disabled={props.git.busy() || props.git.rebasing()} onChange={props.git.message.set}
       placeholder={t('versionControl.commitDialog.summaryPlaceholder')} />
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <OcCheckbox label={label('修订上次提交', 'Amend')} checked={props.git.amend()} testID="git-amend"
         disabled={props.git.busy() || !props.git.repository()?.head || props.git.operation() !== 'clean'} onChange={props.git.amend.set} />
-      <OcButton testID="git-commit" variant="solid" disabled={!props.git.canCommit()} onPress={props.git.commit}
+      <OcButton testID="git-commit" variant="solid" disabled={!props.git.canCommit()} onPress={submit}
         label={t('versionControl.commitDialog.commit') + '  ' + props.git.tree().groups.staged.length} />
     </View>
-  </View>;
+  </OcDialog>;
 }

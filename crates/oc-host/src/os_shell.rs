@@ -55,6 +55,15 @@ pub struct SystemFontFace {
     pub italic: bool,
 }
 
+/// Inspect private bytes without registering a project face with the OS.
+pub fn private_face_metadata(bytes: &[u8]) -> Result<(String,String,u16,bool),String> {
+    let mut database=fontdb::Database::new();
+    database.load_font_data(bytes.to_vec());
+    let face=database.faces().next().ok_or("Invalid font metadata")?;
+    let family=display_family(face).ok_or("Missing family name")?;
+    Ok((family.to_owned(),face.post_script_name.clone(),face.weight.0, !matches!(face.style,fontdb::Style::Normal)))
+}
+
 pub async fn list_system_fonts() -> Result<Vec<SystemFontFace>, String> {
     tokio::task::spawn_blocking(|| {
         let mut database = fontdb::Database::new();

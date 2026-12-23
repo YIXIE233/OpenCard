@@ -1,27 +1,30 @@
+import { PdfErrorStrip } from './PdfErrorStrip';
 /**
  * Native NSH PDF preview editor (hayro raster via PdfViewerPorts).
  *
  * Thin view shell per FINAL_ARCHITECTURE section 2.2: pixels stay in the
  * native host, search/highlight run over reported glyph-run boxes, and all
  * intents (page, zoom, pan, search) are plain signals/callbacks here.
- * Zoom range 25..400 percent; Ctrl+F searches the current page only.
+ * Zoom range 25..400 percent; the native document search spans every page.
  */
-import { cleanup, computed, effect, keymap, signal, untracked, View } from 'nsh';
+import { cleanup, Clipboard, computed, effect, keymap, Scroll, signal, untracked, View } from 'nsh';
 import type { KeyEvent } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { t } from '../../foundation/i18n';
 import { OcButton } from '../base/OcButton';
+import { OcIcon } from '../base/OcIcon';
+import type { IconToken } from '../base/OcIcon';
 import type { OcViewProps } from '../base/control';
 import { OcFieldInput } from '../base/OcFieldInput';
 import { OcPanel } from '../base/OcPanel';
 import { OcText } from '../base/OcText';
 import {
   clampPdfPage, clampPdfPan, clampPdfZoom, classifyPdfError, fitPdfZoom, formatPdfZoom, parsePdfPageInput,
-  searchPdfPage, zoomPdfByStep,
+  pdfGlyphAt, pdfSelection, searchPdfPage, zoomPdfByStep,
   PDF_DEFAULT_PAGE_HEIGHT_PT, PDF_DEFAULT_PAGE_WIDTH_PT,
 } from './PdfViewerModel';
 import type {
-  PdfPageTextRun, PdfViewerErrorKind, PdfViewerPorts,
+  PdfDocumentSearchHit, PdfPageTextRun, PdfViewerErrorKind, PdfViewerPorts,
 } from './PdfViewerModel';
 
 export interface PdfPreviewEditorProps extends OcViewProps {
@@ -50,23 +53,39 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   const pageH = signal(props.pageHeightPt ?? PDF_DEFAULT_PAGE_HEIGHT_PT);
   const box = signal({ width: 0, height: 0 });
   const pan = signal({ x: 0, y: 0 });
-  const runs = signal<readonly PdfPageTextRun[]>([]);
+  const pages = signal(new Map<number, readonly PdfPageTextRun[]>());
+  const runs = () => pages().get(page()) ?? [];
+  const selection = signal({ start: -1, end: -1 });
+  const selected = computed(() => pdfSelection(runs(), selection().start, selection().end));
+  const rotation = signal(0);
+  const drawer = signal(false);
+  const hits = signal<readonly PdfDocumentSearchHit[]>([]);
+  const active = signal(0);
   const error = signal<PdfErrorState | null>(null);
   const searchOpen = signal(false);
   const query = signal('');
+  const documentSearchCount = signal<number | null>(null);
+  const documentReady = signal(!props.ports.loadDocument);
+  let initialFitDone = props.initialZoom != null;
   let lastPos: { x: number; y: number } | null = null;
   let loadGeneration = 0;
   let previousSource = props.source;
 
-  const sheetW = () => (pageW() * zoom()) / 100;
-  const sheetH = () => (pageH() * zoom()) / 100;
+  const swapped = () => rotation() % 180 !== 0;
+  const sheetW = () => (swapped() ? pageH() : pageW()) * zoom() / 100;
+  const sheetH = () => (swapped() ? pageW() : pageH()) * zoom() / 100;
+  const stride = () => sheetH() + 16;
+  const offset = () => (page() - 1) * stride() - pan().y;
+  const start = computed(() => Math.max(1, Math.floor((offset() - 48) / stride()) + 1));
+  const end = computed(() => Math.min(total(), Math.ceil((offset() + box().height) / stride())));
+  const visiblePages = computed(() => Array.from({ length: Math.max(1, end() - start() + 1) }, (_, i) => start() + i));
   const panBounds = () => ({
     sheetWidth: sheetW(), sheetHeight: sheetH(),
     viewportWidth: box().width, viewportHeight: box().height,
   });
   const sheetLeft = () => Math.round((box().width - sheetW()) / 2 + pan().x);
-  const sheetTop = () => Math.round(Math.max(12, (box().height - sheetH()) / 2) + pan().y);
-  const clearPageText = () => runs.set([]);
+  const sheetTop = (n: number) => 48 + (n - 1) * stride() - offset();
+  const clearPageText = () => selection.set({ start: -1, end: -1 });
   const found = computed(() => searchPdfPage(runs(), query()));
 
   const setZoomPct = (value: number) => {
@@ -89,17 +108,25 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   };
   const jumpFromDraft = (text: string) => goPage(parsePdfPageInput(text, total(), page()));
   const applyPan = (dx: number, dy: number) => {
-    pan.set(clampPdfPan({ x: pan().x + dx, y: pan().y + dy }, panBounds()));
+    const y = Math.max(0, Math.min(total() * stride() + 48 - box().height, offset() - dy));
+    const next = clampPdfPage(Math.floor((y + Math.min(stride() / 2, box().height / 2)) / stride()) + 1, total());
+    if (next !== page()) { clearPageText(); draft.set(''); }
+    const x = clampPdfPan({ x: pan().x + dx, y: 0 }, panBounds()).x;
+    page.set(next);
+    pan.set({ x, y: (next - 1) * stride() - y });
   };
   const fitZoom = (mode: 'width' | 'page') => setZoomPct(fitPdfZoom({
     mode, viewportWidth: box().width, viewportHeight: box().height,
-    pageWidthPt: pageW(), pageHeightPt: pageH(),
+    pageWidthPt: swapped() ? pageH() : pageW(), pageHeightPt: swapped() ? pageW() : pageH(),
   }));
   const searchStatus = () => {
     const result = found();
+    if (!query().trim()) return t(!props.ports.searchDocument && !result.hasText ? 'editorUi.pdf.noText' : 'editorUi.pdf.prompt');
+    if (documentSearchCount() != null) {
+      return t('editorUi.pdf.matches', { count: documentSearchCount() ?? 0 });
+    }
     if (!result.hasText) return t('editorUi.pdf.noText');
-    if (!query().trim()) return t('editorUi.pdf.prompt');
-    return t('editorUi.pdf.matches', { count: result.count });
+    return t('editorUi.pdf.matches', { count: documentSearchCount() ?? result.count });
   };
   const effectiveError = (): PdfErrorState | null => {
     const current = error();
@@ -113,6 +140,12 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     const generation = ++loadGeneration;
     if (source !== previousSource) {
       previousSource = source;
+      initialFitDone = props.initialZoom != null;
+      zoom.set(clampPdfZoom(props.initialZoom ?? 100));
+      pages.set(new Map());
+      rotation.set(0);
+      documentReady.set(!props.ports.loadDocument);
+      documentSearchCount.set(null);
       error.set(null);
       clearPageText();
       draft.set('');
@@ -132,6 +165,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
       if (info.pageWidthPt > 0) pageW.set(info.pageWidthPt);
       if (info.pageHeightPt > 0) pageH.set(info.pageHeightPt);
       page.set(clampPdfPage(props.initialPage ?? untracked(page), info.pageCount));
+      documentReady.set(true);
     }).catch((cause: unknown) => {
       if (generation !== loadGeneration) return;
       const message = cause instanceof Error ? cause.message : String(cause);
@@ -139,11 +173,46 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     });
     return () => { loadGeneration++; };
   });
+  effect(() => {
+    const width = box().width;
+    if (documentReady() && !initialFitDone && width > 0) {
+      initialFitDone = true;
+      fitZoom('width');
+    }
+  });
+  effect(() => {
+    const search = props.ports.searchDocument;
+    const source = props.source;
+    const needle = searchOpen() ? query().trim() : '';
+    hits.set([]);
+    active.set(0);
+    if (!search || !source || !needle) {
+      documentSearchCount.set(null);
+      return;
+    }
+    let stale = false;
+    const timer = setTimeout(() => void search(source, needle).then((result) => {
+      if (stale) return;
+      hits.set(result);
+      documentSearchCount.set(result.length);
+      if (result.length) seek(0);
+    }).catch(() => {
+      if (!stale) documentSearchCount.set(null);
+    }), 150);
+    return () => { stale = true; clearTimeout(timer); };
+  });
   effect(() => { props.onPageChange?.(page()); });
   effect(() => { props.onZoomChange?.(zoom()); });
 
   cleanup(keymap.bind('mod+f', () => searchOpen.set(true)));
   cleanup(keymap.bind('escape', () => searchOpen.set(false), { when: 'always' }));
+  effect(() => {
+    const text = selected().map(r => r.text).join('');
+    if (text) return keymap.bind('mod+c', () => {
+      if (props.ports.copyText) void props.ports.copyText(text);
+      else void Clipboard.writeText(text);
+    }, { when: 'notEditing' });
+  });
 
   const handleBedKey = (e: KeyEvent) => {
     if (e.key === 'PageDown') goPage(page() + 1);
@@ -154,16 +223,62 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     else if (e.key === 'ArrowDown') applyPan(0, 40);
     else if (e.key === 'Escape') searchOpen.set(false);
   };
-  const pillButton = (testID: string, label: string, onPress: () => void, disabled = false) => (
-    <OcButton testID={testID} accessibilityLabel={label} variant="ghost" size="sm" radius="full"
-      disabled={disabled} onPress={onPress}>
-      <OcText size="sm" color="#f4f4f5">{label}</OcText>
+  const action = (testID: string, icon: IconToken, label: string, onPress: () => void, disabled = false) => (
+    <OcButton testID={testID} accessibilityLabel={label} variant="ghost" size="sm"
+      disabled={disabled} style={{ width: 30, height: 30, paddingHorizontal: 0 }} onPress={onPress}>
+      <OcIcon name={icon} color="#f4f4f5" size={18} />
     </OcButton>
   );
   const divider = () => (
     <View style={{ width: hairline(), height: 20, backgroundColor: theme.color('border-default') }} />
   );
   const scaleK = () => zoom() / 100;
+  const seek = (delta: number) => {
+    if (!hits().length) return;
+    const i = (active() + delta + hits().length) % hits().length;
+    active.set(i);
+    const hit = hits()[i]!;
+    goPage(hit.pageIndex + 1);
+    const r = hit.rect;
+    const y = [r.y0, r.x0, pageH() - r.y1, pageW() - r.x1][rotation() / 90]!;
+    pan.set({ x: 0, y: -Math.max(0, y * scaleK() - box().height / 3) });
+  };
+  const glyph = (pos: { x: number; y: number }, tolerance?: number) => {
+    const x = (pos.x - sheetLeft()) / scaleK(), y = (pos.y - sheetTop(page())) / scaleK();
+    const u = [x, y, pageW() - x, pageW() - y][rotation() / 90]!;
+    const v = [y, pageH() - x, pageH() - y, x][rotation() / 90]!;
+    return pdfGlyphAt(runs(), u, v, tolerance);
+  };
+  const highlight = (r: PdfPageTextRun, id: string, color: string) => <View testID={id}
+    style={{ position: 'absolute', pointerEvents: 'none', backgroundColor: color,
+      top: r.y * scaleK(), left: r.x * scaleK(), width: r.width * scaleK(), height: r.height * scaleK() }} />;
+  const renderSheet = (n: number) => {
+    const source = props.source;
+    return <View testID={n === page() ? 'pdf-sheet' : 'pdf-sheet-' + n}
+      style={{ position: 'absolute', left: sheetLeft(), top: sheetTop(n), width: sheetW(), height: sheetH(),
+        backgroundColor: '#ffffff', boxShadow: theme.token('shadow-lg'), alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: pageW() * scaleK(), height: pageH() * scaleK(), flexShrink: 0,
+        transform: [{ rotate: rotation() + 'deg' }] }}>
+        {NativePage && <NativePage testID={'pdf-native-page-' + n} source={source} page={n} zoomPercent={zoom()} query={query()}
+          style={{ flex: 1 }} onReady={e => {
+            if (e.page !== n || source !== props.source || (e.source && e.source !== source)) return;
+            const cache = new Map(pages());
+            for (const key of cache.keys()) if (key < start() - 1 || key > end() + 1) cache.delete(key);
+            cache.set(n, e.runs);
+            pages.set(cache);
+            if (n === page()) error.set(null);
+          }} onFailed={e => {
+            if (n === page() && source === props.source) error.set({ kind: classifyPdfError(e.message, e.code), message: e.message });
+          }} />}
+        {n === page() && selected().map((r, i) => highlight(r, 'pdf-selected-' + i, '#3478f655'))}
+        {searchOpen() && !hits().length && n === page() && found().matches.map((m, i) =>
+          highlight(m.rect, 'pdf-search-highlight-' + i, '#efb22488'))}
+        {hits().map((hit, i) => hit.pageIndex === n - 1 && (hit.rects ?? [hit.rect]).map((r, j) =>
+          highlight({ x: r.x0, y: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0, text: hit.text },
+            'pdf-search-highlight-' + i + '-' + j, active() === i ? '#ff802388' : '#ffdc4077')))}
+      </View>
+    </View>;
+  };
 
   return (
     <View testID={props.testID} accessibilityLabel={props.accessibilityLabel}
@@ -175,101 +290,43 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
         accessibilityLabel={t('editorUi.pdf.preview') + (props.fileName ? ': ' + props.fileName : '')}
         style={{
           flex: 1, overflow: 'hidden', position: 'relative',
-          backgroundColor: theme.color('bg-base'),
+          backgroundColor: '#323232',
         }}
         onLayout={(e) => box.set(e.bounds.size)}
         onKeyDown={handleBedKey}
-        onPressDown={(e) => { lastPos = e.position; }}
+        onPressDown={e => {
+          const start = glyph(e.position);
+          selection.set({ start, end: start });
+          lastPos = e.position;
+        }}
+        onMouseUp={() => { lastPos = null; }}
         onMouseMove={(e) => {
           if (e.pressedButton !== 'left' || !lastPos) return;
+          if (selection().start >= 0) { selection.set({ ...selection(), end: glyph(e.position, Infinity) }); return; }
           applyPan(e.position.x - lastPos.x, e.position.y - lastPos.y);
           lastPos = e.position;
         }}
         onWheel={(e) => {
-          const unit = e.deltaMode === 'lines' ? 30 : 1;
-          const dy = e.delta.y * unit;
+          const unit = e.deltaMode === 'lines' ? 16 : 1;
+          const dy = Math.max(-240, Math.min(240, e.delta.y * unit));
           if (e.modifiers.control) { setZoomPct(zoom() * Math.exp(-dy * 0.002)); return; }
           if (e.modifiers.shift) { applyPan(dy, 0); return; }
-          const maxY = Math.max(0, panBounds().sheetHeight - box().height + 100);
-          if (dy > 0 && pan().y <= -maxY && page() < total()) goPage(page() + 1);
-          else if (dy < 0 && pan().y >= 0 && page() > 1) goPage(page() - 1, true);
-          else applyPan(-e.delta.x * unit, -dy);
+          applyPan(-e.delta.x * unit, -dy);
         }}
       >
-        <View
-          testID="pdf-sheet"
-          style={{
-            position: 'absolute', left: sheetLeft(), top: sheetTop(),
-            width: sheetW(), height: sheetH(), backgroundColor: '#ffffff',
-            boxShadow: theme.token('shadow-lg'),
-          }}
-        >
-          {NativePage ? (
-            <NativePage
-              testID="pdf-native-page"
-              source={props.source}
-              page={page()}
-              zoomPercent={zoom()}
-              style={{ flex: 1 }}
-              query={query()} onReady={(e) => {
-                if (e.page !== page() || (e.source && e.source !== props.source)) return;
-                if (e.widthPt && e.widthPt > 0) pageW.set(e.widthPt);
-                if (e.heightPt && e.heightPt > 0) pageH.set(e.heightPt);
-                runs.set(e.runs);
-                error.set(null);
-              }}
-              onFailed={(e) => {
-                if ((e.page && e.page !== page()) || (e.source && e.source !== props.source)) return;
-                clearPageText();
-                error.set({ kind: classifyPdfError(e.message, e.code), message: e.message });
-              }}
-            />
-          ) : null}
-          {searchOpen() ? found().matches.map((match, index) => (
-            <View
-              testID={'pdf-search-highlight-' + String(index)}
-              style={{
-                position: 'absolute', pointerEvents: 'none',
-                left: match.rect.x * scaleK(), top: match.rect.y * scaleK(),
-                width: Math.max(2, match.rect.width * scaleK()),
-                height: Math.max(2, match.rect.height * scaleK()),
-                borderRadius: 2, backgroundColor: theme.color('accent', 0.35),
-              }}
-            />
-          )) : null}
-        </View>
-        {effectiveError() ? (
-          <View
-            testID="pdf-error-strip"
-            style={{
-              position: 'absolute', top: 12, alignSelf: 'center',
-              flexDirection: 'row', alignItems: 'center', gap: theme.number('space-sm'),
-              paddingHorizontal: theme.number('space-sm'), paddingVertical: theme.number('space-xs'),
-              borderRadius: theme.number('radius-control'), borderWidth: hairline(),
-              borderColor: theme.color('border-default'), backgroundColor: theme.color('bg-raised'),
-              boxShadow: theme.token('shadow-md'),
-            }}
-          >
-            <OcText testID="pdf-error" size="sm" tone="danger">
-              {t('editorUi.pdf.' + effectiveError()!.kind) + (effectiveError()!.message ? ': ' + effectiveError()!.message : '')}
-            </OcText>
-            {props.ports.openWithSystem ? (
-              <OcButton
-                testID="pdf-open-system"
-                label={t('unsupportedFile.openWithSystem')}
-                variant="soft"
-                size="sm"
-                onPress={async () => {
-                  const source = props.source;
-                  try { await props.ports.openWithSystem?.(source); }
-                  catch (cause) {
-                    if (props.source === source) error.set({ kind: 'unknown', message: String(cause) });
-                  }
-                }}
-              />
-            ) : null}
-          </View>
-        ) : null}
+        {visiblePages().map(renderSheet)}
+        {drawer() && <Scroll testID="pdf-thumbnails" style={{ position: 'absolute', top: 40, bottom: 0, width: 144,
+          backgroundColor: '#252525' }} contentStyle={{ padding: 12, gap: 8 }}>
+          {Array.from({ length: Math.min(total(), 32) }, (_, i) => Math.max(1, Math.min(page() - 15, total() - 31)) + i)
+            .map(n => <View onPress={() => goPage(n)} style={{ alignItems: 'center', gap: 4 }}>
+              {NativePage && Math.abs(n - page()) <= 3 && <View style={{ width: 110, height: 110 * pageH() / pageW() }}>
+                <NativePage source={props.source} page={n} zoomPercent={25} />
+              </View>}
+              <OcText color="#ffffff">{String(n)}</OcText>
+            </View>)}
+        </Scroll>}
+        {effectiveError() && <PdfErrorStrip problem={effectiveError()!} source={props.source} ports={props.ports}
+          onError={message => error.set({ kind: 'unknown', message })} />}
         {searchOpen() ? (
           <OcPanel
             testID="pdf-search-panel"
@@ -277,7 +334,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
             padding="2"
             shadow="md"
             style={{
-              position: 'absolute', top: 12, right: 16, flexDirection: 'row',
+              position: 'absolute', top: 48, right: 16, flexDirection: 'row',
               alignItems: 'center', gap: theme.number('space-xs'),
             }}
           >
@@ -289,9 +346,12 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
               value={query()}
               size="sm"
               onChange={(value) => query.set(value)}
+              onSubmit={() => seek(1)}
               style={{ width: 170 }}
             />
             <OcText testID="pdf-search-count" size="sm" numeric>{searchStatus()}</OcText>
+            <OcButton testID="pdf-hit-prev" size="sm" label="↑" disabled={!hits().length} onPress={() => seek(-1)} />
+            <OcButton testID="pdf-hit-next" size="sm" label="↓" disabled={!hits().length} onPress={() => seek(1)} />
             <OcButton
               testID="pdf-search-close"
               icon="mdiClose"
@@ -306,40 +366,47 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
         <View
           testID="pdf-toolbar"
           style={{
-            position: 'absolute', bottom: 16, alignSelf: 'center',
+            position: 'absolute', top: 0, left: 0, right: 0, height: 40,
             flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'),
             paddingHorizontal: theme.number('space-xs'), paddingVertical: theme.number('space-2xs'),
-            borderRadius: theme.number('radius-pill'), borderWidth: hairline(),
-            borderColor: '#50535b', backgroundColor: '#25272ef5',
+            backgroundColor: '#3b3b3b',
             boxShadow: theme.token('shadow-lg'),
           }}
         >
-          {pillButton('pdf-prev', '<', () => goPage(page() - 1), page() <= 1)}
+          {action('pdf-drawer', 'mdiFormatListBulleted', t('editorUi.pdf.thumbnails'), () => drawer.set(!drawer()))}
+          <View style={{ flex: 1 }} />
+          {action('pdf-zoom-out', 'mdiMinus', t('editorUi.pdf.zoomOut'), () => setZoomPct(zoomPdfByStep(zoom(), -1)))}
+          <OcButton testID="pdf-zoom-200" variant="ghost" size="sm" onPress={() => setZoomPct(zoom() === 200 ? 100 : 200)}>
+            <OcText testID="pdf-zoom-label" size="sm" numeric color="#f4f4f5">{formatPdfZoom(zoom())}</OcText>
+          </OcButton>
+          {action('pdf-zoom-in', 'mdiPlus', t('editorUi.pdf.zoomIn'), () => setZoomPct(zoomPdfByStep(zoom(), 1)))}
+          {divider()}
+          {action('pdf-fit-width', 'mdiArrowExpandHorizontal', t('editorUi.pdf.width'), () => fitZoom('width'))}
+          {action('pdf-fit-page', 'mdiFitToPageOutline', t('editorUi.pdf.fit'), () => fitZoom('page'))}
+          {divider()}
+          {action('pdf-prev', 'mdiChevronUp', t('editorUi.pdf.previous'), () => goPage(page() - 1), page() <= 1)}
           <OcFieldInput
             testID="pdf-page-input"
-            placeholder={t('editorUi.pdf.page')}
+            accessibilityLabel={t('editorUi.pdf.page')}
+            placeholder={String(page())}
             value={draft()}
             size="sm"
             onChange={(value) => draft.set(value)}
             onSubmit={(e) => jumpFromDraft(e.text)}
-            style={{ width: 52, textAlign: 'center' }}
+            style={{ width: 42, textAlign: 'center', backgroundColor: '#292929', color: '#ffffff' }}
           />
           <OcText testID="pdf-page-label" size="sm" numeric color="#f4f4f5">
             {String(page()) + ' / ' + String(total())}
           </OcText>
-          {pillButton('pdf-next', '>', () => goPage(page() + 1), page() >= total())}
+          {action('pdf-next', 'mdiChevronDown', t('editorUi.pdf.next'), () => goPage(page() + 1), page() >= total())}
           {divider()}
-          {pillButton('pdf-zoom-out', '-', () => setZoomPct(zoomPdfByStep(zoom(), -1)))}
-          <OcText testID="pdf-zoom-label" size="sm" numeric color="#f4f4f5" style={{ width: 48, textAlign: 'center' }}>
-            {formatPdfZoom(zoom())}
-          </OcText>
-          {pillButton('pdf-zoom-in', '+', () => setZoomPct(zoomPdfByStep(zoom(), 1)))}
-          {divider()}
-          {pillButton('pdf-fit-width', t('editorUi.pdf.width'), () => fitZoom('width'))}
-          {pillButton('pdf-fit-page', t('editorUi.pdf.fit'), () => fitZoom('page'))}
-          {pillButton('pdf-zoom-200', '200%', () => setZoomPct(200))}
-          {divider()}
-          {pillButton('pdf-find', t('editorUi.code.find'), () => searchOpen.set(!searchOpen()))}
+          {action('pdf-rotate', 'mdiRedoVariant', t('editorUi.pdf.rotate'),
+            () => { rotation.set((rotation() + 90) % 360); goPage(page()); })}
+          <View style={{ flex: 1 }} />
+          {action('pdf-find', 'mdiMagnify', t('editorUi.pdf.search'), () => searchOpen.set(!searchOpen()))}
+          {action('pdf-print', 'mdiPrinter', t('editorUi.pdf.print'), () => void props.ports.print?.(props.source), !props.ports.print)}
+          {action('pdf-save-as', 'mdiContentSaveOutline', t('editorUi.pdf.saveAs'),
+            () => void props.ports.saveAs?.(props.source), !props.ports.saveAs)}
         </View>
       </View>
     </View>

@@ -2238,6 +2238,9 @@ dependencies = [
 [[package]]
 name = "oc-domain"
 version = "0.5.0"
+dependencies = [
+ "unicode-normalization",
+]
 
 [[package]]
 name = "oc-host"

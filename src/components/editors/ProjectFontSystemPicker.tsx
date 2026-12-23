@@ -24,6 +24,7 @@ export interface ProjectFontSystemPickerProps {
   error?: string | null;
   specimen?: FontSpecimenPort;
   onSelect?: (family: SystemFontFamily) => void;
+  onSelectFace?: (family: SystemFontFamily, face: SystemFontFace) => void;
   onDeselect?: (family: SystemFontFamily) => void;
   testID?: string;
 }
@@ -33,7 +34,8 @@ function faceDetail(face: SystemFontFace): string {
   const style = face.italic
     ? t('projectConfig.fonts.styleItalic')
     : t('projectConfig.fonts.styleNormal');
-  return face.faceName + ' \u00b7 ' + weight + ' \u00b7 ' + style;
+  const index = face.collectionIndex ?? face.faceIndex;
+  return face.faceName + ' · ' + weight + ' · ' + style + (index == null ? '' : ' · #' + index);
 }
 
 // System font picker. Toggle happens only through the tail action button;
@@ -115,11 +117,11 @@ export function ProjectFontSystemPicker(props: ProjectFontSystemPickerProps) {
             }}
           />}
         />
-        {family.faces.map(face => <OcText
-          size="sm"
-          mono
-          tone="muted"
-        >{faceDetail(face)}</OcText>)}
+        {family.faces.map(face => <OcButton
+          testID={'select-face-' + family.name + '-' + (face.collectionIndex ?? face.faceIndex ?? 0)}
+          size="sm" variant="ghost" label={faceDetail(face)}
+          onPress={() => props.onSelectFace ? props.onSelectFace(family, face) : props.onSelect?.({ ...family, faces: [face] })}
+        />)}
       </View>;
     })}
   </View>;

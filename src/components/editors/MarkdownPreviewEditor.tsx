@@ -29,6 +29,7 @@ export interface MarkdownPreviewEditorProps extends OcViewProps {
   resolveImageSrc?: (source: string) => string | null | undefined;
   /** Host owns navigation; the preview never opens URLs itself. */
   onLinkPress?: (destination: string, title?: string) => void;
+  onExternalUrl?: (url: string) => void;
   onImageError?: (source: string) => void;
 }
 
@@ -93,10 +94,11 @@ export function MarkdownPreviewEditor(props: MarkdownPreviewEditorProps) {
       } else if (node.type === 'link') {
         const linkStyle = { ...style, underline: true };
         const children = renderInline(node.children, linkStyle);
-        if (props.onLinkPress) {
+        const open = /^(https?:\/\/|mailto:)/i.test(node.destination) ? props.onExternalUrl : props.onLinkPress;
+        if (open) {
           out.push(
             <Text role="link" accessibilityLabel={markdownInlineToPlainText(node.children)}
-              onPress={() => props.onLinkPress?.(node.destination, node.title)}
+              onPress={() => open(node.destination, node.title)}
               style={{ color: theme.color('fg-accent'), textDecorationLine: 'underline' }}>
               {children}
             </Text>,
@@ -214,10 +216,10 @@ export function MarkdownPreviewEditor(props: MarkdownPreviewEditorProps) {
 
   const listItem = (item: MarkdownListItem, marker: string, key: string) => {
     const task = item.checked !== null && item.checked !== undefined;
-    const glyph = task ? (item.checked ? '☑' : '☐') + ' ' : '';
+    const glyph = task ? (item.checked ? ' [x]' : ' [ ]') : '';
     return (
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.number('space-xs') }}>
-        <OcText size="sm" mono tone="muted">{glyph + marker}</OcText>
+        <OcText size="sm" mono tone="muted">{marker + glyph}</OcText>
         <View style={{ flex: 1, minWidth: 0, gap: theme.number('space-2xs') }}>
           {item.blocks.map((child, i) => renderBlock(child, key + 'b' + i))}
         </View>

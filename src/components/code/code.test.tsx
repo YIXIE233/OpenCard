@@ -138,19 +138,25 @@ test('external scroll cancels a pending seek', () => {
   sync.destroy();
 });
 
-test('code and diff editors mount with minimap, cursor status and find bar', async () => {
-  const app = await open('./CodeTestApp.tsx');
+test('code and diff editors use scoped find, replace and adaptive minimaps without status clutter', async () => {
+  const app = await open('./CodeTestApp.tsx', { width: 1100, height: 820, platform: 'windows' });
   expect(app.shows('id:oc-code-editor')).toBe(true);
   expect(app.shows('id:oc-code-editor-surface')).toBe(true);
-  expect(app.shows('id:oc-code-cursor')).toBe(true);
-  expect(app.shows('行 1，列 1')).toBe(true);
+  expect(app.shows('id:oc-code-cursor')).toBe(false);
+  expect(app.shows('id:oc-code-find-toggle')).toBe(false);
   expect(app.shows('id:oc-diff-view')).toBe(true);
   expect(app.shows('id:oc-code-editor-minimap')).toBe(true);
   expect(app.shows('id:oc-code-minimap-viewport')).toBe(true);
   await app.waitFor('id:oc-code-minimap-frame', { timeout: 10000 });
   expect(app.shows('id:oc-code-minimap-unavailable')).toBe(false);
-  await app.press('id:oc-code-find-toggle');
+  await app.press('id:oc-code-editor-surface');
+  await app.keyboard.press('ctrl+f');
   await app.waitFor('id:oc-code-needle');
+  expect(app.shows('id:oc-code-replacement')).toBe(false);
+  await app.keyboard.press('escape');
+  await app.waitUntil(() => !app.shows('id:oc-code-needle'));
+  await app.keyboard.press('ctrl+h');
+  await app.waitFor('id:oc-code-replacement');
   expect(app.shows('id:oc-code-replacement')).toBe(true);
   expect(app.shows('id:oc-code-replace-all')).toBe(true);
 });

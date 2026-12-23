@@ -88,3 +88,34 @@ export function routeExternalOpenPaths(
   }
   return routes;
 }
+
+type OpenHandler = (route: ExternalOpenRoute) => void | Promise<void>;
+export interface ExternalOpenHandlers {
+  onCard: OpenHandler;
+  onBlock: OpenHandler;
+  onTemplate: OpenHandler;
+  onPackage: OpenHandler;
+  onProjectResource: OpenHandler;
+}
+
+/** Launch/OS-open batches may change the active project. Resolve them sequentially,
+ * preserving literal path bytes and continuing after an individual open fails. */
+export async function dispatchExternalOpenPaths(
+  paths: readonly string[], ports: ExternalOpenHandlers, cwd?: string,
+) {
+  const opened: ExternalOpenRoute[] = [];
+  const failed: { route: ExternalOpenRoute; error: unknown }[] = [];
+  const handlers: Record<ExternalOpenRouteKind, OpenHandler> = {
+    card: ports.onCard, 'custom-block': ports.onBlock, template: ports.onTemplate,
+    'resource-package': ports.onPackage, 'project-resource': ports.onProjectResource,
+  };
+  for (const route of routeExternalOpenPaths(paths, cwd)) {
+    try {
+      await handlers[route.kind](route);
+      opened.push(route);
+    } catch (error) {
+      failed.push({ route, error });
+    }
+  }
+  return { opened, failed };
+}

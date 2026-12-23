@@ -13,7 +13,7 @@ test('image model fit/clamp/anchored zoom and metadata formatting', () => {
   const expected = Math.min((800 - 64) / 400, (600 - 64) / 300);
   expect(Math.abs(fitImageScale({ width: 400, height: 300 }, { width: 800, height: 600 }) - expected))
     .toBeLessThan(0.000001);
-  expect(clampImageScale(100)).toBe(20);
+  expect(clampImageScale(100)).toBe(16);
   expect(clampImageScale(0)).toBe(0.1);
   expect(formatImageZoom(1)).toBe('100%');
   expect(formatImageZoom(2)).toBe('200%');

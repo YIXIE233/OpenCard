@@ -1,7 +1,7 @@
-import { cleanup, View } from 'nsh';
+import { cleanup, signal, View } from 'nsh';
 import { OcButton, OcText } from '../../components/base/index';
 import { t } from '../../foundation/i18n';
-import { GitChanges } from './GitChanges';
+import { CommitDialog, GitChanges } from './GitChanges';
 import { GitHistory } from './GitHistory';
 import { GitManagement, IdentityForm, panelNames } from './GitManagement';
 import { createGitWorkbench } from './gitController';
@@ -14,26 +14,35 @@ export function GitWorkbench(props: GitWorkbenchProps) {
   const git = createGitWorkbench(props.ports);
   cleanup(git.start());
   const panels = Object.keys(panelNames()) as Panel[];
-  return <View testID={props.testID} style={{ flex: 1, minWidth: 0, padding: 12, gap: 8 }}>
+  const changes = signal(true);
+  const history = signal(true);
+  const commit = signal(false);
+  const more = signal(false);
+  return <View testID={props.testID} style={{ flex: 1, minWidth: 0, padding: 8, gap: 4 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <OcText style={{ flex: 1 }} bold truncate>
-        {git.repository()?.currentBranch ?? git.repository()?.head?.slice(0, 9) ?? t('versionControl.title')}
-      </OcText>
-      <OcButton size="sm" disabled={git.busy()} label={git.busy() ? '…' : t('versionControl.timelineRefresh')}
+      {git.repository()?.initialized && <OcButton testID="git-checkpoint" size="sm" variant="ghost" label={t('editorUi.checkpoint')}
+        icon="mdiSourceCommit" disabled={git.busy()} onPress={() => commit.set(true)} />}
+      <View style={{ flex: 1 }} />
+      <OcButton size="sm" icon="mdiRefresh" iconOnly disabled={git.busy()} label={t('versionControl.timelineRefresh')}
         testID="git-refresh" onPress={git.refresh} />
+      <OcButton size="sm" testID="git-more" label="⋯" onPress={() => more.set(!more())} />
     </View>
     {git.error() ? <OcText tone="danger" testID="git-error">{git.error()}</OcText> : null}
     {git.notice() ? <OcText tone="success" testID="git-result">{git.notice()}</OcText> : null}
-    {git.repository()?.initialized ? <View style={{ flex: 1, gap: 8 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <OcButton testID="git-changes" label={t('versionControl.changes')} active={git.view() === 'changes'}
-          disabled={git.busy()} onPress={() => git.view.set('changes')} />
-        <OcButton testID="git-history" label={t('versionControl.versionGraph')} active={git.view() === 'history'}
-          disabled={git.busy()} onPress={() => git.history()} />
+    {git.repository()?.initialized ? <View style={{ flex: 1, gap: 4 }}>
+      <OcButton testID="git-ignore" size="sm" variant="ghost" label={t('editorUi.editIgnore')} icon="mdiEyeOffOutline"
+        style={{ alignSelf: 'flex-start' }} disabled={!props.ports.editIgnore} onPress={() => props.ports.editIgnore?.()} />
+      {more() && <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {panels.map(key => <OcButton testID={'git-' + key} label={panelNames()[key]} size="sm"
           disabled={git.busy()} onPress={() => git.openPanel(key)} />)}
-      </View>
-      {git.view() === 'changes' ? <GitChanges git={git} /> : <GitHistory git={git} />}
+      </View>}
+      <OcButton testID="git-changes" size="sm" variant="ghost" style={{ justifyContent: 'flex-start' }}
+        label={t('versionControl.changes') + (changes() ? '  ⌄' : '  ›')} onPress={() => changes.set(!changes())} />
+      {changes() && <GitChanges git={git} />}
+      <OcButton testID="git-history" size="sm" variant="ghost" style={{ justifyContent: 'flex-start' }}
+        label={t('versionControl.versionGraph') + (history() ? '  ⌄' : '  ›')} onPress={() => history.set(!history())} />
+      {history() && <GitHistory git={git} />}
+      <CommitDialog git={git} open={commit()} close={() => commit.set(false)} />
       <GitManagement git={git} />
     </View> : git.status() ? <IdentityForm git={git} init /> : null}
   </View>;

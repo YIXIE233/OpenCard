@@ -20,6 +20,8 @@ export interface FontSpecimenRequest {
   sizes: readonly number[];
   grid: { text: string; columns: 8; rows: 4 };
   dark?: boolean;
+  plain?: boolean;
+  widthPx?: number;
 }
 
 export interface FontSpecimenImage {

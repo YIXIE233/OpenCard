@@ -22,6 +22,7 @@ export interface FontPreviewEditorProps {
   diff?: { before: FontDiffSide; after: FontDiffSide } | null;
   sample?: string;
   baseSizePx?: number;
+  previewFamily?: string;
   testID?: string;
 }
 
@@ -31,6 +32,8 @@ export function FontPreviewEditor(props: FontPreviewEditorProps) {
   const identity = signal(props.identity);
   const failed = signal('');
   const repairing = signal(false);
+  const editing = signal(false);
+  const size = () => props.baseSizePx ?? 48;
   let revision = 0;
   effect(() => {
     revision++;
@@ -60,14 +63,28 @@ export function FontPreviewEditor(props: FontPreviewEditorProps) {
   });
   return <View testID={props.testID} style={{ flex: 1, gap: theme.number('space-md') }}>
     {props.diff ? <FontDiffView before={props.diff.before} after={props.diff.after} ports={props.ports}
-      sample={props.sample} baseSizePx={props.baseSizePx} /> : <View style={{ gap: theme.number('space-sm') }}>
-      <OcText bold>{t('fontPreview.title', { name: props.displayName })}</OcText>
-      <OcText size="sm" tone="muted">{t('fontPreview.subtitle')}</OcText>
-      <OcFieldInput testID="sample" accessibilityLabel={t('fontPreview.tryLabel')}
-        value={sample()} onChange={sample.set} placeholder={t('fontPreview.tryPlaceholder')} fullWidth />
-      {identity() && !failed() ? <ProjectFontSpecimen faces={[face(identity()!)]} sample={sample()}
-        baseSizePx={props.baseSizePx} specimen={props.ports.specimen} onFailure={failed.set} /> : <View>
+      sample={props.sample} baseSizePx={props.baseSizePx} /> : <View style={{ flex: 1, gap: theme.number('space-sm') }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 32 }}>
+        <OcText bold>{props.displayName}</OcText>
+        <OcText size="sm" tone="muted">{t('fontPreview.subtitle')}</OcText>
+      </View>
+      {identity() && !failed() ? <View style={{ flex: 1, padding: 16, gap: 6, backgroundColor: theme.color('bg-raised') }}>
+        <OcText tone="muted">{t('fontPreview.tryLabel')}</OcText>
+        <View style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+          <OcFieldInput testID="sample" accessibilityLabel={t('fontPreview.tryLabel')} multiline
+            onFocus={() => editing.set(true)} onBlur={() => editing.set(false)}
+            style={{ flex: 1, padding: 16, fontFamily: props.previewFamily ?? theme.token('font-sans'), fontSize: size(),
+              lineHeight: Math.round(size() * 1.33), color: editing() ? theme.color('fg-default') : 'transparent' }}
+            value={sample()} onChange={sample.set} placeholder={t('fontPreview.tryPlaceholder')} fullWidth />
+          <View style={{ position: 'absolute', left: 16, top: 16, right: 16, pointerEvents: 'none',
+            opacity: editing() || !sample() ? 0 : 1 }}>
+            <ProjectFontSpecimen plain faces={[face(identity()!)]} sample={sample()}
+              baseSizePx={size()} specimen={props.ports.specimen} onFailure={failed.set} />
+          </View>
+        </View>
+      </View> : <View>
         <OcText tone="danger">{failed() || t('fontPreview.loadFailed')}</OcText>
+        <OcText tone="muted">{t('fontPreview.repairDescription')}</OcText>
         {identity() && props.ports.repairFont ? <OcButton testID="repair" disabled={repairing()} onPress={repair}
           label={repairing() ? t('fontPreview.repairing') : t('fontPreview.attemptRepair')} /> : null}
       </View>}

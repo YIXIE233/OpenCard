@@ -5,6 +5,7 @@
 //! mirror is ever pushed into JS. Revisions travel as decimal strings.
 
 mod documents;
+mod managed;
 mod os;
 mod packs;
 mod project;
@@ -176,6 +177,31 @@ impl OcWorkspaceSession {
     pub fn design_edit(&mut self, session_id: String, revision: String, request: String) -> Result<(), String> {
         let session = self.sessions.get_mut(&session_id).ok_or("Session closed")?;
         crate::studio::edit(session, &revision, &request, &mut self.layer_clipboard)
+    }
+
+    /// Serialize the last explicitly copied layers for Clipboard.writeText.
+    pub fn layer_clipboard_text(&self) -> Result<String,String> {
+        managed::clipboard_text(&self.layer_clipboard)
+    }
+
+    /// Accept only an OpenCard version-one clipboard envelope from an explicit paste event.
+    pub fn set_layer_clipboard_text(&mut self, text:String) -> Result<(),String> {
+        self.layer_clipboard = managed::clipboard_layers(&text)?;
+        Ok(())
+    }
+
+    /// Copy selected physical font faces into the open project's private fonts directory.
+    pub async fn import_project_font_files(this: Instance<Self>, project_root:String, files_json:String) -> Result<String,String> {
+        let root = this.with(|s|s.project_ref().map(|p|p.root.clone()))?;
+        tokio::task::spawn_blocking(move || managed::fonts(&root, &project_root, &files_json)).await.map_err(|e|e.to_string())?
+    }
+
+    /// Copy icon files to the named managed set; return slash-separated project references.
+    pub async fn import_project_icon_files(
+        this: Instance<Self>, project_root:String, set_key:String, files_json:String,
+    ) -> Result<String,String> {
+        let root = this.with(|s|s.project_ref().map(|p|p.root.clone()))?;
+        tokio::task::spawn_blocking(move || managed::icons(&root, &project_root, &set_key, &files_json)).await.map_err(|e|e.to_string())?
     }
 
     /// Plan the export against the current committed freeze.

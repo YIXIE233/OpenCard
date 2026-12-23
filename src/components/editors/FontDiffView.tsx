@@ -1,4 +1,4 @@
-import { signal, View } from 'nsh';
+import { Scroll, signal, View } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../base/OcButton';
@@ -38,10 +38,12 @@ function DiffSide(props: {
 }) {
   const theme = useOcTheme();
   return <View testID={'side-' + props.sideName}
-    style={{ flex: 1, minWidth: 0, gap: theme.number('space-xs') }}>
-    <OcText size="sm" bold>{props.side.label}</OcText>
+    style={{ flex: 1, minWidth: 0, borderLeftWidth: props.sideName === 'after' ? 1 : 0, borderColor: theme.color('border-default') }}>
+    <OcText testID={'side-' + props.sideName + '-caption'} size="sm" tone="muted" truncate
+      style={{ backgroundColor: theme.color('bg-hover'), paddingHorizontal: 12, paddingVertical: 6 }}>{props.side.label}</OcText>
+    <Scroll style={{ flex: 1 }} contentStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16 }}>
     {props.side.identity
-      ? <ProjectFontSpecimen
+      ? <ProjectFontSpecimen plain
         faces={[{
           file: props.side.file ?? FALLBACK_FILE,
           identity: props.side.identity,
@@ -49,54 +51,49 @@ function DiffSide(props: {
         sample={props.sample}
         baseSizePx={props.baseSizePx}
         specimen={props.specimen}
-        captionTestID={'side-' + props.sideName + '-caption'}
         sampleTestID={'side-' + props.sideName + '-sample'}
       />
       : <OcEmpty label={t('fontPreview.loadFailed')} />}
+    </Scroll>
   </View>;
 }
 
 // Two physical fonts side by side. One live shared sample drives both sides;
-// swap exchanges the identities in place. Same family name never merges sides:
+// the revision order is fixed. Same family name never merges sides:
 // each side is keyed by its own physical identity inside the specimen port.
 export function FontDiffView(props: FontDiffViewProps) {
   const theme = useOcTheme();
   const sample = signal(props.sample ?? t('fontPreview.sample'));
-  const swapped = signal(false);
-  const beforeSide = () => swapped() ? props.after : props.before;
-  const afterSide = () => swapped() ? props.before : props.after;
-  return <View testID={props.testID} style={{ gap: theme.number('space-md'), padding: theme.number('space-lg') }}>
-    <View style={{
-      flexDirection: 'row', alignItems: 'center', gap: theme.number('space-sm'),
-    }}>
-      <OcText size="sm">{t('fontPreview.tryLabel')}</OcText>
-      <OcButton testID="swap" variant="soft" label={t('editorUi.swap')}
-        accessibilityLabel={t('editorUi.swap')}
-        onPress={() => swapped.set(!swapped())} />
-    </View>
-    <OcFieldInput
-      testID="sample"
-      accessibilityLabel={t('fontPreview.tryLabel')}
-      placeholder={t('fontPreview.tryPlaceholder')}
-      value={sample()}
-      fullWidth
-      onChange={value => sample.set(value)}
-    />
-    <View style={{ flexDirection: 'row', gap: theme.number('space-md') }}>
+  const scale = signal(100);
+  const editing = signal(false);
+  const size = () => (props.baseSizePx ?? 48) * scale() / 100;
+  const beforeSide = () => props.before;
+  const afterSide = () => props.after;
+  return <View testID={props.testID} style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-raised') }}>
+    <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>
     <DiffSide
       sideName="before"
       side={beforeSide()}
       specimen={props.ports.specimen}
       sample={sample()}
-      baseSizePx={props.baseSizePx}
+      baseSizePx={size()}
     />
     <DiffSide
       sideName="after"
       side={afterSide()}
       specimen={props.ports.specimen}
       sample={sample()}
-      baseSizePx={props.baseSizePx}
+      baseSizePx={size()}
     />
+    </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, paddingHorizontal: 8 }}>
+      {editing() && <OcFieldInput testID="sample" accessibilityLabel={t('fontPreview.tryLabel')}
+        placeholder={t('fontPreview.tryPlaceholder')} value={sample()} style={{ flex: 1 }} onChange={value => sample.set(value)} />}
+      <OcButton testID="edit-sample" size="sm" variant="ghost" iconOnly icon="mdiPencil"
+        label={t('fontPreview.tryLabel')} onPress={() => editing.set(!editing())} />
+      <OcButton testID="font-smaller" size="sm" variant="ghost" label="−" onPress={() => scale.set(Math.max(25, scale() - 10))} />
+      <OcButton testID="font-scale" size="sm" variant="ghost" label={scale() + '%'} onPress={() => scale.set(100)} />
+      <OcButton testID="font-larger" size="sm" variant="ghost" label="+" onPress={() => scale.set(Math.min(300, scale() + 10))} />
     </View>
   </View>;
 }

@@ -57,7 +57,7 @@ pub struct OcPdfHandle {
     pdf: Arc<PdfDocument>,
     pages: VecDeque<Page>,
     gate: Arc<tokio::sync::Semaphore>,
-    epochs: std::collections::HashMap<u32, u64>,
+    epochs: std::collections::HashMap<(u32, bool), (u64, u64, u64)>,
 }
 
 impl OcPdfHandle {
@@ -98,9 +98,14 @@ impl OcPdfHandle {
             return Err("Expected zoom between 0.25 and 4".into());
         }
         let key = (index, zoom.to_bits(), dpr.to_bits());
+        // A thumbnail must not cancel the visible full-size sheet. Identical
+        // simultaneous requests may share the result (notably at 25% zoom).
+        let lane = (index, zoom == 0.25);
         let (epoch, gate, cached) = this.with_mut(|s| {
-            let epoch = s.epochs.entry(index).or_default();
-            *epoch += 1;
+            let epoch = s.epochs.entry(lane).or_default();
+            if (epoch.1, epoch.2) != (key.1, key.2) {
+                *epoch = (epoch.0 + 1, key.1, key.2);
+            }
             let hit = s
                 .pages
                 .iter()
@@ -119,7 +124,7 @@ impl OcPdfHandle {
         tokio::time::sleep(std::time::Duration::from_millis(64)).await;
         let permit = gate.acquire_owned().await.map_err(|e| e.to_string())?;
         let Some(pdf) =
-            this.with(|s| (s.epochs.get(&index) == Some(&epoch)).then(|| s.pdf.clone()))
+            this.with(|s| (s.epochs.get(&lane) == Some(&epoch)).then(|| s.pdf.clone()))
         else {
             return Ok(0);
         };
@@ -131,8 +136,11 @@ impl OcPdfHandle {
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
         Ok(this.with_mut(|s| {
-            if s.epochs.get(&index) != Some(&epoch) {
+            if s.epochs.get(&lane) != Some(&epoch) {
                 return 0;
+            }
+            if let Some(page) = s.pages.iter().find(|p| p.key == key) {
+                return page.frame.id();
             }
             let bytes = page.pixels.len();
             let frame = NativeFrame::new(ImageSrc::rgba(page.width, page.height, page.pixels));

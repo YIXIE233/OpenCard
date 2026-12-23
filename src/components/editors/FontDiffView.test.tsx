@@ -42,39 +42,28 @@ test('specimen tiers and glyph grid probe are the native 1 : .5 : .25 / 8x4', ()
     .toBe('U+4E00-9FFF');
 });
 
-test('diff keeps same-name fonts isolated and syncs one live sample', async () => {
+test('both revision panes render isolated samples and synchronize edits without a swap strip', async () => {
   const app = await open('./FontDiffTestApp.tsx', { width: 1160, height: 860 });
-  await app.waitFor('side-before-caption');
-  const beforeCaption = app.texts('side-before-caption').join(' ');
-  const afterCaption = app.texts('side-after-caption').join(' ');
-  expect(beforeCaption).toContain('aaaaaaaa');
-  expect(afterCaption).toContain('bbbbbbbb');
-  expect(beforeCaption).not.toContain('bbbbbbbb');
-  expect(afterCaption).not.toContain('aaaaaaaa');
-  const callsBefore = Number(
-    (app.texts('calls')[0] ?? 'calls:0').split(':')[1] ?? '0');
-  expect(callsBefore).toBeGreaterThan(0);
+  const requests = () => JSON.parse(app.texts('requests')[0] ?? '{}');
+  await app.waitUntil(() => requests().sizes?.bbbbbbbb === 48);
+  expect(requests().sizes.aaaaaaaa).toBe(48);
+  expect(requests().samples.aaaaaaaa).toContain('虚怀若谷，持之以恒。');
+  expect(app.shows('role:button[交换]')).toBe(false);
+  expect(app.texts('side-before-caption')).toEqual(['Before']);
+  expect(app.texts('side-after-caption')).toEqual(['After']);
+  await app.press('edit-sample');
   await app.clear('sample');
   await app.type('sample', 'SharedSampleXYZ');
-  await app.waitFor('SharedSampleXYZ');
-  expect(app.texts('side-before-sample').join(' ')).toContain('SharedSampleXYZ');
-  expect(app.texts('side-after-sample').join(' ')).toContain('SharedSampleXYZ');
-  await app.waitUntil(() => {
-    const now = Number((app.texts('calls')[0] ?? 'calls:0').split(':')[1] ?? '0');
-    return now > callsBefore;
-  });
+  await app.waitUntil(() => requests().samples.bbbbbbbb === 'SharedSampleXYZ');
+  expect(requests().samples.aaaaaaaa).toBe('SharedSampleXYZ');
 });
 
-test('swap exchanges the physical fonts between sides', async () => {
+test('changing specimen size retains revision order and resets to four times base', async () => {
   const app = await open('./FontDiffTestApp.tsx', { width: 1160, height: 860 });
-  await app.waitFor('side-before-caption');
-  await app.press('role:button[交换]');
-  await app.waitUntil(() =>
-    app.texts('side-before-caption').join(' ').includes('bbbbbbbb'));
-  expect(app.texts('side-before-caption').join(' ')).toContain('bbbbbbbb');
-  expect(app.texts('side-after-caption').join(' ')).toContain('aaaaaaaa');
-  await app.press('role:button[交换]');
-  await app.waitUntil(() =>
-    app.texts('side-before-caption').join(' ').includes('aaaaaaaa'));
-  expect(app.texts('side-before-caption').join(' ')).toContain('aaaaaaaa');
+  const sizes = () => JSON.parse(app.texts('requests')[0] ?? '{}').sizes;
+  await app.press('font-larger');
+  await app.waitUntil(() => sizes().aaaaaaaa > 48 && sizes().bbbbbbbb > 48);
+  expect(app.texts('side-before-caption')).toEqual(['Before']);
+  await app.press('font-scale');
+  await app.waitUntil(() => sizes().aaaaaaaa === 48 && sizes().bbbbbbbb === 48);
 });

@@ -1,12 +1,12 @@
 /**
  * Native NSH image preview editor (pan/zoom/diff over NSH Image pixels).
  *
- * Scale is absolute against natural pixels (10..2000 percent). Wheel zoom is
+ * Scale is absolute against natural pixels (10..1600 percent). Wheel zoom is
  * anchored at the pointer, double-click fits, drag pans. Diff supports
  * side-by-side panes and a clipped slider overlay. No document mutation:
  * view state changes fire onViewChange only.
  */
-import { computed, effect, Image, linkedSignal, PanResponder, signal, View } from 'nsh';
+import { Canvas, computed, effect, Image, linkedSignal, PanResponder, signal, View } from 'nsh';
 import type { GestureResponderEvent, KeyEvent } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
@@ -36,7 +36,7 @@ export interface ImagePreviewEditorProps extends OcViewProps {
   metadata?: Pick<ImageMetadataInfo, 'format' | 'sizeBytes' | 'colorSpace'>;
   /** Initial pixelated rendering state; the toolbar toggles it internally. */
   pixelated?: boolean;
-  /** Initial checkerboard state (default true). */
+  /** Initial checkerboard state (default false). */
   checkerboard?: boolean;
   before?: ImagePreviewSide;
   after?: ImagePreviewSide;
@@ -53,8 +53,8 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   const identity = computed(() => [props.src, props.before?.src, props.after?.src].join('\u0000'));
   const manualScale = linkedSignal<number | null>(() => { identity(); return null; });
   const pan = linkedSignal<ImagePan>(() => { identity(); return { x: 0, y: 0 }; });
-  const pixelated = signal(props.pixelated ?? false);
-  const checker = signal(props.checkerboard ?? true);
+  const pixelated = linkedSignal(() => { identity(); return props.pixelated ?? false; });
+  const checker = signal(props.checkerboard ?? false);
   const metaOpen = signal(false);
   const mode = signal<ImageDiffMode>(props.defaultDiffMode ?? props.diffMode ?? 'side-by-side');
   const split = signal(50);
@@ -118,7 +118,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     pixelated: pixelated(),
   });
 
-  effect(() => { props.onViewChange?.({ scale: scale(), pan: pan() }); });
+  effect(() => { props.onViewChange?.({ scale: scale(), pan: pan(), pixelated: pixelated() }); });
 
   const panHandlers = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -136,11 +136,11 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   });
 
   const handleBedKey = (e: KeyEvent) => {
-    const step = e.modifiers.shift ? 120 : 40;
-    if (e.key === 'ArrowLeft') applyPanDelta(-step, 0);
-    else if (e.key === 'ArrowRight') applyPanDelta(step, 0);
-    else if (e.key === 'ArrowUp') applyPanDelta(0, -step);
-    else if (e.key === 'ArrowDown') applyPanDelta(0, step);
+    const step = 32;
+    if (e.key === 'ArrowLeft') applyPanDelta(step, 0);
+    else if (e.key === 'ArrowRight') applyPanDelta(-step, 0);
+    else if (e.key === 'ArrowUp') applyPanDelta(0, step);
+    else if (e.key === 'ArrowDown') applyPanDelta(0, -step);
     else if (e.key === '+' || e.key === '=') zoomAt(centerAnchor(), 1.25);
     else if (e.key === '-' || e.key === '_') zoomAt(centerAnchor(), 1 / 1.25);
     else if (e.key === '0') applyFit();
@@ -185,7 +185,13 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     const size = single ? natSingle : before ? natBefore : natAfter;
     const failed = single ? failedSingle : before ? failedBefore : failedAfter;
     const src = () => single ? props.src : before ? props.before?.src : props.after?.src;
-    const rect = () => imageDisplayRect(size() ?? { width: 1, height: 1 }, frameViewport(), { scale: scale(), pan: pan() });
+    const rect = () => {
+      const natural = size() ?? { width: 1, height: 1 };
+      const sideFit = sideBySide() && manualScale() == null
+        ? fitImageScale(natural, frameViewport())
+        : scale();
+      return imageDisplayRect(natural, frameViewport(), { scale: sideFit, pan: pan() });
+    };
     return <View style={{ position: 'absolute', left: !before && sideBySide() ? '50%' : 0,
       top: 0, height: '100%', width: sideBySide() ? '50%' : '100%', overflow: 'hidden' }}>
       {src() ? <Image testID={'image-' + side} src={src()} style={imageStyle(rect())}
@@ -225,20 +231,28 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
         accessibilityLabel={t('imagePreview.controls')}
         style={{
           flex: 1, overflow: 'hidden', position: 'relative',
-          backgroundColor: theme.color('bg-base'),
+          backgroundColor: theme.color('bg-raised'),
         }}
         onLayout={(e) => viewport.set(e.bounds.size)}
         onKeyDown={handleBedKey}
         onPress={(e) => { if (e.clickCount === 2) applyFit(); }}
         onWheel={(e) => {
-          const unit = e.deltaMode === 'lines' ? 30 : 1;
-          const dy = e.delta.y * unit;
+          const unit = e.deltaMode === 'lines' ? 16 : 1;
+          const dy = Math.max(-240, Math.min(240, e.delta.y * unit));
           if (dy === 0) return;
           const anchor = e.position ?? centerAnchor();
           zoomAt(anchor, Math.exp(-dy * 0.0015));
         }}
       >
-        {checker() ? <AlphaChecker color="#00000000" tile={16} /> : null}
+        {checker() ? <AlphaChecker color="#00000000" tile={16} /> :
+          <Canvas testID="image-dot-grid"
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }}
+            draw={(ctx, size) => {
+              ctx.fillStyle = theme.id() === 'dark' ? '#ffffff20' : '#00000018';
+              for (let y = 8; y < size.height; y += 16) {
+                for (let x = 8; x < size.width; x += 16) ctx.fillRect(x, y, 1.25, 1.25);
+              }
+            }} />}
         {isDiff() ? renderDiff() : image('image')}
       </View>
       {metaOpen() ? (

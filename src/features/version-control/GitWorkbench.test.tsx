@@ -10,7 +10,9 @@ const row = (id: string, ...parentIds: string[]): CommitSummary => ({
 
 test('stage, unstage and commit use the index; a draft alone cannot submit', async () => {
   const app = await start();
-  await app.waitFor('git-stage-all');
+  await app.waitFor('git-checkpoint');
+  expect(app.shows('git-message')).toBe(false);
+  await app.press('git-checkpoint');
   await app.type('git-message', 'release');
   expect(app.enabled('git-commit')).toBe(false);
   await app.press('git-stage-all');
@@ -20,11 +22,12 @@ test('stage, unstage and commit use the index; a draft alone cannot submit', asy
   await app.press('git-stage-all');
   await app.press('git-commit');
   await app.waitFor('text:git_commit:release');
-  expect(app.enabled('git-commit')).toBe(false);
+  await app.waitUntil(() => !app.shows('git-message'));
 });
 
 test('amend can reuse the last message, with no staged changes', async () => {
   const app = await start();
+  await app.press('git-checkpoint');
   await app.press('git-amend');
   await app.press('git-commit');
   await app.waitFor('text:git_amend:');
@@ -32,10 +35,12 @@ test('amend can reuse the last message, with no staged changes', async () => {
 
 test('history file opens image diff and the branch manager reads local branches', async () => {
   const app = await start();
-  await app.press('git-history');
+  expect(app.shows('git-changes')).toBe(true);
+  await app.waitFor('git-commit-abc123');
   await app.press('git-commit-abc123');
   await app.press('git-diff-cover.png');
   await app.waitFor('text:ImageDiff:cover.png');
+  await app.press('git-more');
   await app.press('git-branches');
   await app.waitFor('●  trunk  abc123');
 });
@@ -45,7 +50,9 @@ test('rebase waits until conflicts are staged; abort clears the banner', async (
   await app.press('Conflict');
   await app.waitFor('git-operation');
   expect(app.enabled('git-continue')).toBe(false);
+  await app.press('git-checkpoint');
   expect(app.enabled('git-stage-all')).toBe(false);
+  await app.keyboard.press('escape');
   await app.press('git-abort');
   await app.waitFor('git_abort_operation');
   expect(app.shows('git-operation')).toBe(false);
@@ -59,7 +66,7 @@ test('uninitialized project requires a local identity', async () => {
   await app.type('git-email', 'author@example.org');
   await app.press('git-save-identity');
   await app.waitFor('git_initialize');
-  expect(app.shows('git-stage-all')).toBe(true);
+  expect(app.shows('git-checkpoint')).toBe(true);
 });
 
 test('a resolved conflict may be staged individually before continuing the rebase', async () => {
@@ -75,6 +82,7 @@ test('a resolved conflict may be staged individually before continuing the rebas
 
 test('tags, stashes and remotes come from separate command projections', async () => {
   const app = await start();
+  await app.press('git-more');
   await app.press('git-tags');
   await app.waitFor('release-1  abc123');
   await app.keyboard.press('escape');
@@ -89,6 +97,7 @@ test('tags, stashes and remotes come from separate command projections', async (
 
 test('identity reads and saves repository-local configuration', async () => {
   const app = await start();
+  await app.press('git-more');
   await app.press('git-identity');
   expect(app.value('git-name')).toBe('Sam');
   expect(app.value('git-email')).toBe('sam@example.org');
