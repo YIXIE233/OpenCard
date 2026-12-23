@@ -1,4 +1,4 @@
-import { Canvas, cleanup, effect, Overlay, Path2D, Scroll, Shader, shadersAvailable, signal, View } from 'nsh';
+import { Canvas, cleanup, effect, Overlay, Path2D, Scroll, Shader, signal, View } from 'nsh';
 import type { CanvasRenderingContext2D, CanvasSize, ViewProps, ViewRef } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { inlineMarkupToText } from './inlineMarkup';
@@ -126,7 +126,7 @@ export function OcTutorial(props: OcTutorialProps) {
       props.onComplete?.({ tutorialId: session.tutorialId, stepId: session.step.id, run: session.run });
     }
   };
-  const gpuMask = () => shadersAvailable() && holes().length <= 64;
+  const gpuMask = () => theme.shaders() && holes().length <= 64;
   const draw = (ctx: CanvasRenderingContext2D, size: CanvasSize) => {
     const { width, height } = size;
     if (!gpuMask()) {

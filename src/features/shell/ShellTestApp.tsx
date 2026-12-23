@@ -1,4 +1,4 @@
-import { mount, signal, View } from 'nsh';
+import { host, mount, signal, View } from 'nsh';
 import { OcText } from '../../components';
 import type { OcNodeCollection } from '../../components';
 import { createAppStateStore } from '../app-state';
@@ -17,7 +17,9 @@ function TestEditor(props: EditorSlot) {
   </View>;
 }
 function TestShell() {
-  const store = createAppStateStore(undefined, { settings: { language: 'en-US', seenReleaseNotesVersion: '0.5.0' } });
+  const store = createAppStateStore(undefined, { settings: {
+    language: 'en-US', seenReleaseNotesVersion: host.params.unseen ? '' : '0.5.0',
+  } });
   store.openProject('C:/Cards', { cover: cover.url });
   for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
   store.closeProject();
@@ -31,6 +33,7 @@ function TestShell() {
       chooseFolder: () => 'C:/Cards',
       openExternal: uris => ({ tabs: uris.map(uri => exampleTab(uri.split('/').pop()!)) }),
       workspace: {
+        exportPage: () => <View testID="profile-manager" />,
         files: () => tree, branch: () => 'main',
         gitStatus: () => new Map([['Three', 'M']]),
         session: id => ({ rev: '1', dirty: id === 'Two' && dirty(), line: 3, column: 7 }),
@@ -46,6 +49,7 @@ function TestShell() {
   const value = () => store.state().settings;
   return <View style={{ flex: 1 }}>
     <OpenCardShell controller={shell} autoTutorial={false} reduceMotion />
+    <OcText testID="release-seen">{value().seenReleaseNotesVersion}</OcText>
     <OcText testID="applied-settings">{[
       value().overrides['--oc-accent'], value().overrides['--oc-bg-base'], value().overrides['--oc-fg-default'], value().speed,
     ].join('/')}</OcText>

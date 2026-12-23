@@ -1,6 +1,7 @@
 /** Built-in theme presets, copied from the original app settings contract. */
 import { OC_THEME_REGISTRY } from '../../foundation/themes';
 import type { OcThemeColorOverrides, OcThemeId } from '../../foundation/themeTokens';
+import type { ThemeDefinition, ThemeSettings } from './model';
 
 export interface ThemePresetDefinition {
   id: string;
@@ -56,6 +57,24 @@ export const BUILTIN_THEME_PRESETS: Record<OcThemeId, readonly ThemePresetDefini
 
 export function getThemePreset(themeId: OcThemeId, presetId: string): ThemePresetDefinition | null {
   return BUILTIN_THEME_PRESETS[themeId].find(p => p.id === presetId) ?? null;
+}
+
+export function matchingPreset(id: OcThemeId, current: ThemeDefinition, presets: ThemeSettings['presets']) {
+  const builtin = current.fontFamily === 'system' ? resolvePresetId(id, current.colors, current.accentNeighborAngle) : '';
+  if (builtin) return builtin;
+  const keys = Object.keys(current.colors) as (keyof OcThemeColorOverrides)[];
+  const saved = presets.find(({ definition: d }) => current.fontFamily === d.fontFamily
+    && current.accentNeighborAngle === d.accentNeighborAngle && keys.every(k => current.colors[k] === d.colors[k]));
+  return saved ? 'user:' + saved.name : '';
+}
+
+export function importedPreset(id: OcThemeId, current: ThemeDefinition, presets: ThemeSettings['presets'], name: string): ThemeSettings {
+  const existing = matchingPreset(id, current, presets);
+  if (existing) return { ...current, presetId: existing, presets };
+  const taken = new Set(presets.map(p => p.name.toLowerCase()));
+  let unique = name;
+  for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = name + ' ' + n;
+  return { ...current, presetId: 'user:' + unique, presets: [...presets, { name: unique, definition: current }] };
 }
 
 /**

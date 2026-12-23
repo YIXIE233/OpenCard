@@ -1,4 +1,4 @@
-import { effect, lifecycle, shadersAvailable, signal, View } from 'nsh';
+import { effect, lifecycle, signal, View } from 'nsh';
 import type { ViewProps } from 'nsh';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { createGravityField, seededRandom } from './gravity';
@@ -19,7 +19,7 @@ export function WelcomeGravityField(props: WelcomeGravityFieldProps) {
   );
   const blobs = signal<GravityBlobData[]>(field.step(0));
   const failed = signal(false);
-  const fallback = () => failed() || !shadersAvailable();
+  const fallback = () => failed() || !theme.shaders();
   const isPaused = () => !!props.paused || theme.reduced() || lifecycle() === 'background' || fallback();
   effect(() => {
     if (isPaused()) return;
