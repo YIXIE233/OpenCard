@@ -558,8 +558,13 @@ impl OcTransposedGridHandle {
         });
         let (changes, report) = result?;
         this.with_mut(|handle| handle.rebuild())?;
+        let new_cards: Vec<_> = report.new_instances.iter().map(|(id, name)| json!({"id":id, "name":name})).collect();
+        let renames: Vec<_> = report.block_renames.iter().map(|r| json!({
+            "blockId":r.block_id, "previousName":r.previous_name, "nextName":r.next_name
+        })).collect();
         Ok(json!({"rev": rev.to_string(), "changes": encode_changes(&changes),
-            "addedCards":report.added_cards, "renamedBlocks":report.renamed_blocks,
+            "addedCards":new_cards.len(), "renamedBlocks":renames.len(),
+            "newInstances":new_cards, "blockRenames":renames,
             "updatedCells":report.updated_cells, "warnings":report.warnings}).to_string())
     }
 

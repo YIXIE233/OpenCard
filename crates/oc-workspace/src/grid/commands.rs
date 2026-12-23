@@ -23,6 +23,26 @@ impl CardIndex<'_> {
         };
         let field = |c: &str, b: &str, k: &str| ReadDependency::Field(dependency(c, b, k));
         match cmd {
+            GridCommand::SetWorkbookInstances(ids) => {
+                let edit = match child(s, s.root(), "dataTable") {
+                    Some(table) => s.set_member(
+                        table,
+                        "exportInstanceIds",
+                        json!(ids).to_string().as_bytes(),
+                    ),
+                    None => s.set_member(
+                        s.root(),
+                        "dataTable",
+                        json!({"blocks":{}, "exportInstanceIds":ids})
+                            .to_string()
+                            .as_bytes(),
+                    ),
+                };
+                Ok((
+                    Some(edit.map_err(err)?),
+                    ReadDependency::Source(self.scope.into()),
+                ))
+            }
             GridCommand::SetAdditionalFieldDefinition {
                 block_id,
                 field_key,
@@ -278,16 +298,17 @@ impl Session {
         grid: &TransposedGridModel,
         bytes: &[u8],
     ) -> Result<(Vec<ReadDependency>, WorkbookReport), OcError> {
-        let input = CardIndex::new(self)?.workbook(grid)?;
-        let result = import_card_workbook(
-            bytes,
-            &input.document_id,
-            &input.export_instance_ids,
-            &input.face_groups,
-        )?;
+        let index = CardIndex::new(self)?;
+        let input = index.workbook(grid)?;
+        let result =
+            import_card_workbook(bytes, &input.document_id, &index.ids, &input.face_groups)?;
         let report = WorkbookReport {
-            added_cards: result.new_instances.len(),
-            renamed_blocks: result.block_renames.len(),
+            new_instances: result
+                .new_instances
+                .iter()
+                .map(|i| (i.id.clone(), i.name.clone()))
+                .collect(),
+            block_renames: result.block_renames,
             updated_cells: result.updates.len(),
             warnings: result.warnings,
         };
@@ -298,10 +319,15 @@ impl Session {
                 name: instance.name,
             })
         }
-        for rename in result.block_renames {
+        if !report.new_instances.is_empty() {
+            let mut ids = input.export_instance_ids;
+            ids.extend(report.new_instances.iter().map(|(id, _)| id.clone()));
+            commands.push(GridCommand::SetWorkbookInstances(ids));
+        }
+        for rename in &report.block_renames {
             commands.push(GridCommand::RenameBlock {
-                block_id: rename.block_id,
-                name: rename.next_name,
+                block_id: rename.block_id.clone(),
+                name: rename.next_name.clone(),
             })
         }
         for update in result.updates {
@@ -405,6 +431,34 @@ mod tests {
             json_value: json!(v).to_string(),
         }
     }
+    #[test]
+    fn workbook_selection_limits_export_not_visible_columns_or_import() {
+        let mut session = sample();
+        let grid = CardIndex::new(&session)
+            .unwrap()
+            .grid(&[("b".into(), vec!["content".into()])].into(), 120.);
+        let mut source = sample();
+        source
+            .grid_batch(source.revision(), &[edit("a", "12")])
+            .unwrap();
+        let bytes =
+            export_card_workbook(&CardIndex::new(&source).unwrap().workbook(&grid).unwrap())
+                .unwrap();
+        let select = GridCommand::SetWorkbookInstances(vec!["c".into(), "gone".into()]);
+        session.grid_batch(session.revision(), &[select]).unwrap();
+        let workbook = CardIndex::new(&session).unwrap().workbook(&grid).unwrap();
+        assert_eq!(workbook.columns.len(), 3);
+        assert_eq!(workbook.export_instance_ids, ["c"]);
+        let (_, report) = session
+            .import_card_data_report(session.revision(), &grid, &bytes)
+            .unwrap();
+        assert!(report.new_instances.is_empty());
+        assert_eq!(read(&session, "a").value, "12");
+        assert!(session.undo().unwrap());
+        assert!(session.undo().unwrap());
+        assert_eq!(session.source().as_bytes(), sample().source().as_bytes());
+    }
+
     #[test]
     fn real_projection_cutoff_workbook_and_atomic_batch() {
         let mut s = sample();

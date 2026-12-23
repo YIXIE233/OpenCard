@@ -26,6 +26,9 @@ fn visit(node: &Value, parent: &str, layers: &mut Vec<Value>, fields: &mut Value
             "id":id, "label":block["name"].as_str().unwrap_or(id), "type":block["type"],
             "hidden":block["hidden"] == true, "locked":block["locked"] == true, "packaged":block["packaged"] == true
         });
+        if let Some(extra) = block.get("additionalFieldDefinition").filter(|v| v.is_object()) {
+            layer["additionalFieldDefinition"] = extra.clone();
+        }
         if !parent.is_empty() {
             layer["parentId"] = json!(parent);
         }

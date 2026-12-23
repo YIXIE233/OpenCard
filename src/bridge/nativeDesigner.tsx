@@ -1,11 +1,11 @@
-import { cleanup, computed, signal, View } from 'nsh';
+import { cleanup, Clipboard, computed, signal, View } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import { OpenCardNative } from 'opencard-native';
 import type { OcTransposedGridHandle } from 'opencard-native';
 import { OcDialog } from '../components';
 import { t } from '../foundation/i18n';
 import { CardDesignEditor } from '../features/card-designer/CardDesignEditor';
-import type { CardDesignerPorts, DesignerProjection, DesignerIntent } from '../features/card-designer/designerPorts';
+import type { CardDesignerPorts, DesignerProjection, DesignerIntent, LayerSummary } from '../features/card-designer/designerPorts';
 import { BLUEPRINT_CARD_ID as master } from '../features/card-designer/gridModel';
 import type { CardFace, CellAddress, GridColumn, GridRow, GridField } from '../features/card-designer/gridModel';
 import { OcCardStage } from '../features/card-rendering/OcCardStage';
@@ -15,8 +15,20 @@ import type { CardFieldProjection } from '../features/card-properties/types';
 import type { EditorSlot } from '../features/shell/ports';
 import type { ShellController } from '../features/shell/controller';
 import type { Sessions } from './sessions';
+import { configureSelection, selectedFields, toggleWorkbookColumn, workbookIds } from './nativeGridSelection';
+import { AdditionalFieldDialog } from '../features/card-designer/dialogs/AdditionalFieldDialog';
+import type { AdditionalFieldPort, AdditionalFieldDefinition } from '../features/card-designer/dialogs/ports';
+import { DEFAULT_ADDITIONAL_FIELD_TYPES } from '../features/card-designer/dialogs/ports';
+import { categoryTitle, isNonOverridableFieldKey, parseAdditionalFieldDefinitions } from '../features/card-properties/fieldDefinitions';
+import { relativeWorkspacePath } from '../features/workspace/workspacePaths';
 
-interface Summary extends DesignerProjection { fields: Record<string, string[]>; parents: Record<string, string> }
+interface Layer extends LayerSummary { additionalFieldDefinition?: Record<string, AdditionalFieldDefinition> }
+interface Summary extends DesignerProjection {
+  fields: Record<string, string[]>;
+  parents: Record<string, string>;
+  layers: readonly Layer[];
+}
+const definitionsFor = (layer?: Layer) => getFieldDefinitions(layer?.type, parseAdditionalFieldDefinitions(layer));
 interface Row { kind: string; faceId: CardFace; blockId: string; fieldKey: string; multiline: boolean }
 interface Cell { value: unknown; state: 'readonly' | 'overridden' | 'inherited'; inheritedFrom?: string }
 
@@ -28,14 +40,15 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   const card = signal(master);
   const selected = signal<readonly string[]>([]);
   const editing = signal<CellAddress | null>(null);
-  const summary = computed<Summary>(() => {
+  function projection(side: CardFace): Summary {
     doc.info();
-    const view: Summary = JSON.parse(ws.designer(doc.id, face()));
+    const view: Summary = JSON.parse(ws.designer(doc.id, side));
     const labels = JSON.parse(ws.dictionaryValues(shell.store.state().settings.language));
     const label = (s: string) => s.replace(/\{\{dictionary:([^}]+)\}\}/g, (_, key) => labels[key] ?? key);
     return { ...view, layers: view.layers.map(l => ({ ...l, label: label(l.label) })),
       instances: view.instances.map(i => ({ ...i, name: label(i.name) })) };
-  });
+  }
+  const summary = computed(() => projection(face()));
   const selectedLayer = () => summary().layers.find(l => selected().includes(l.id));
   const settings = () => shell.store.state().settings;
   const spacing = (): 0 | 2.5 | 5 | 10 => {
@@ -44,13 +57,19 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   };
   let handle: OcTransposedGridHandle | undefined;
   let review: OcTransposedGridHandle | undefined;
-  const create = () => OpenCardNative.createGrid(ws, doc.id, JSON.stringify(summary().fields), 260);
+  const table = computed(() => { doc.info(); return doc.field('dataTable', true); });
+  const selectedRows = computed(() => selectedFields(table()));
+  const additional = signal<AdditionalFieldPort | null>(null);
+  const otherFace = computed(() => projection(face() === 'front' ? 'back' : 'front'));
+  const allLayers = () => [...summary().layers, ...otherFace().layers];
+  const create = () => OpenCardNative.createGrid(ws, doc.id, JSON.stringify(selectedRows()), 260);
   const grid = () => {
     const rev = doc.info()!.rev;
     if (handle && handle.revision() !== rev) { handle.dispose(); handle = undefined; }
     return handle ??= create();
   };
-  cleanup(() => { handle?.dispose(); review?.dispose(); });
+  let closed = false;
+  cleanup(() => { closed = true; handle?.dispose(); review?.dispose(); });
   function commit(h: OcTransposedGridHandle) {
     OpenCardNative.commitGrid(ws, h);
     doc.refresh();
@@ -59,12 +78,24 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
     ws.designEdit(doc.id, doc.info()!.rev, JSON.stringify({ face: face(), ...action }));
     doc.refresh();
   }
-  function dispatch(intent: DesignerIntent) {
+  async function dispatch(intent: DesignerIntent) {
     switch (intent.type) {
       case 'flip': face.set(intent.face); selected.set([]); return;
       case 'selectCard': card.set(intent.cardId); return;
       case 'selectBlocks': selected.set(intent.ids); return;
       case 'export': shell.command('export'); return;
+      case 'layer': {
+        if (intent.action === 'paste') {
+          const rev = doc.info()!.rev, side = face();
+          const payload = await Clipboard.readText();
+          if (!payload || closed || rev !== doc.info()!.rev || side !== face()) return;
+          ws.setLayerClipboardText(payload);
+        }
+        edit(intent);
+        if (intent.action === 'copy') await Clipboard.writeText(ws.layerClipboardText());
+        if (intent.action === 'delete') selected.set([]);
+        return;
+      }
       case 'addInstance':
       case 'rename':
       case 'extends': {
@@ -88,7 +119,6 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       default:
         edit(intent);
         if (intent.type === 'instance' && intent.action === 'delete' && intent.id === card()) card.set(master);
-        if (intent.type === 'layer' && intent.action === 'delete') selected.set([]);
         return;
     }
   }
@@ -120,21 +150,46 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   }
   const rows = computed(() => {
     const raw: Row[] = JSON.parse(grid().rows());
-    const labels = new Map(summary().layers.map(l => [l.id, l.label]));
+    const layers = new Map(allLayers().map(l => [l.id, l]));
     return raw.map((r): GridRow => {
       if (r.kind === 'faceHeader') return { kind: 'face-header', face: r.faceId, label: t('cardDesigner.info.' + r.faceId) };
       const { blockId, fieldKey } = r;
-      if (r.kind === 'blockHeader') return { kind: 'block-header', blockId, label: labels.get(blockId) ?? blockId };
-      const control: GridField['control'] = fieldKey === 'content' ? 'richText' :
-        /color|fill|background/i.test(fieldKey) ? 'color' : 'string';
-      return { kind: 'field-row', blockId, fieldKey, label: fieldTitle(fieldKey), control, multiline: r.multiline };
+      const layer = layers.get(blockId);
+      if (r.kind === 'blockHeader') return { kind: 'block-header', blockId, label: layer?.label ?? blockId };
+      const d = definitionsFor(layer).find(f => f.key === fieldKey);
+      const kind = d?.fieldType;
+      const control: GridField['control'] = d?.options?.length ? 'enum'
+        : kind === 'imageSource' || kind === 'filePath' || kind === 'customBlockSource' ? 'resource'
+        : kind === 'number' || kind === 'boolean' || kind === 'color' || kind === 'richText' ? kind : 'string';
+      return { kind: 'field-row', blockId, fieldKey, label: d?.title ?? fieldTitle(fieldKey), control, multiline: r.multiline,
+        custom: !!layer?.additionalFieldDefinition?.[fieldKey],
+        options: d?.options?.map(value => ({ value, label: d.optionLabels?.[value] ?? optionTitle(fieldKey, value) })) };
     });
   });
+  const instanceIds = () => summary().instances.map(i => i.id);
   const columns = computed(() => {
     const list: GridColumn[] = JSON.parse(grid().columns());
-    return list.map(c => ({ ...c, label: c.cardId === master ? t('cardDesigner.dataTable.blueprint')
+    const exported = new Set(workbookIds(table(), instanceIds()));
+    return list.map(c => ({ ...c, excludeFromExport: c.cardId !== master && !exported.has(c.cardId),
+      label: c.cardId === master ? t('cardDesigner.dataTable.blueprint')
       : summary().instances.find(i => i.id === c.cardId)?.name ?? c.cardId }));
   });
+  function fieldDialog(id: string, include: boolean, key?: string): AdditionalFieldPort {
+    const layer = allLayers().find(l => l.id === id);
+    const reserved = [...definitionsFor(layer).map(f => f.key), ...(summary().fields[id] ?? [])];
+    return { mode: key ? 'edit' : 'create', reservedKeys: reserved.filter(k => k !== key),
+      initialFieldKey: key, initialDefinition: key ? layer?.additionalFieldDefinition?.[key] : undefined,
+      fieldTypes: DEFAULT_ADDITIONAL_FIELD_TYPES.map(({ value }) => ({ value, label: t('propertyEditor.fieldTypes.' + value) })),
+      onSubmit: ({ fieldKey, definition }) => void shell.run(() => {
+        const h = grid();
+        h.setAdditionalFieldDefinition(id, fieldKey, JSON.stringify(definition));
+        commit(h);
+        if (include && !selectedRows()[id]?.includes(fieldKey)) {
+          doc.set(['dataTable'], configureSelection(table(), { kind: 'block-header', blockId: id, label: id }, 'field:' + fieldKey));
+        }
+      }),
+    };
+  }
   const ports: CardDesignerPorts = {
     read: () => ({ ...summary(), cardId: card(), selected: selected() }),
     dispatch: intent => void shell.run(() => dispatch(intent)),
@@ -151,6 +206,40 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       onCameraChange={cam => view.onZoom(cam.zoom)} />,
     grid: {
       rows, columns,
+      columnAction: ({ cardId: id }, action, name) => void shell.run(() => {
+        if (id === master) return action === 'duplicate' ? dispatch({ type: 'addInstance' }) : undefined;
+        if (action === 'exclude') return doc.set(['dataTable'], toggleWorkbookColumn(table(), instanceIds(), id));
+        if (action === 'rename') return name ? dispatch({ type: 'rename', target: 'instance', id, name }) : undefined;
+        return dispatch({ type: 'instance', id, action });
+      }),
+      rowChoices(row) {
+        const configured = selectedRows();
+        if (row.kind === 'face-header') {
+          const side = row.face === face() ? summary() : otherFace();
+          const hidden = new Set<string>();
+          return side.layers.flatMap(layer => {
+            const nested = !!layer.parentId && hidden.has(layer.parentId);
+            if (layer.packaged || nested) hidden.add(layer.id);
+            return nested ? [] : [{ key: layer.id, label: layer.label, active: Object.hasOwn(configured, layer.id) }];
+          });
+        }
+        if (row.kind !== 'block-header') return [];
+        const layer = allLayers().find(l => l.id === row.blockId);
+        return definitionsFor(layer)
+          .filter(f => f.key !== 'name' && !f.hidden && !f.readonly && !isNonOverridableFieldKey(f.key) && f.fieldType !== 'object')
+          .map(f => ({ key: 'field:' + f.key, label: f.title, category: categoryTitle(f.category),
+            active: configured[row.blockId]?.includes(f.key) }));
+      },
+      configureRow: (row, key) => void shell.run(() => {
+        if (row.kind === 'block-header' && key === 'create') { additional.set(fieldDialog(row.blockId, true)); return; }
+        if (row.kind === 'field-row' && key === 'edit') { additional.set(fieldDialog(row.blockId, false, row.fieldKey)); return; }
+        doc.set(['dataTable'], configureSelection(table(), row, key));
+      }),
+      clearCell: c => void shell.run(() => update(c, null)),
+      pickResource: c => void shell.run(async () => {
+        const path = await FileDialog.openFile({ directory: slot.project });
+        if (path) update(c, relativeWorkspacePath(slot.project, path) ?? path);
+      }),
       readCell(c) {
         const v = cell(c);
         const value = String(v.value ?? '');
@@ -164,8 +253,9 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
         if (intent.type === 'richText') editing.set(intent.cell);
         if (intent.type === 'exportWorkbook') {
           const path = await FileDialog.saveFile({ fileName: summary().title + '.xlsx' });
-          if (path) {
-            await grid().exportCardWorkbook(path);
+          if (path && !closed) {
+            const exporting = create();
+            try { await exporting.exportCardWorkbook(path); } finally { exporting.dispose(); }
             if (settings().openCdeWorkbookAfterExport) await ws.openPath(path);
           }
         }
@@ -187,7 +277,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
           }) };
       }
       const keys = summary().fields[layer.id] ?? [];
-      const definitions = getFieldDefinitions(layer.type);
+      const definitions = definitionsFor(layer);
       const known = [...definitions.filter(f => keys.includes(f.key)), ...resolveUnknownFieldDefinitions(keys, definitions)];
       const target = (fieldKey: string) => ({ cardId: card(), blockId: layer.id, fieldKey });
       const fields: CardFieldProjection[] = known.map(definition => {
@@ -210,9 +300,13 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
           if (i.type === 'set-value') update(c, i.value);
           else if (i.type === 'request-resource-picker') {
             const path = await FileDialog.openFile();
-            if (path) update(c, path);
+            if (path) update(c, relativeWorkspacePath(slot.project, path) ?? path);
           } else if (i.type === 'add-field') update(c, definitions.find(f => f.key === i.fieldKey)?.defaultValue ?? '');
-          else if ('definition' in i) update(c, i.definition.defaultValue ?? '');
+          else if ('definition' in i) {
+            const h = grid();
+            h.setAdditionalFieldDefinition(layer.id, c.fieldKey, JSON.stringify(i.definition));
+            commit(h);
+          }
           else update(c);
         }),
       };
@@ -225,22 +319,24 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
         onSubmit(req) { const h = grid(); h.createCombinations(JSON.stringify(req.columns), req.excludeFromExport); commit(h); } } };
       if (kind === 'workbook') {
         const path = await FileDialog.openFile({ title: 'Import Excel workbook' });
-        if (!path) return null;
+        if (!path || closed) return null;
         review?.dispose();
-        const staged = review = create();
-        const changes = JSON.parse(await staged.importCardWorkbook(path)).changes;
-        return { workbook: { result: { updateCount: changes.length, warnings: [], newInstances: [], blockRenames: [] },
-          onConfirm() { commit(staged); } } };
+        review = undefined;
+        const staged = create();
+        try {
+          const { updatedCells, warnings, newInstances, blockRenames } = JSON.parse(await staged.importCardWorkbook(path));
+          if (closed || s.rev !== doc.info()!.rev || review) return null;
+          review = staged;
+          return { workbook: { result: { updateCount: updatedCells, warnings, newInstances, blockRenames },
+            onConfirm() {
+              if (!closed && staged === review) commit(staged);
+            } } };
+        } finally { if (staged !== review) staged.dispose(); }
       }
       const id = blockId ?? selectedLayer()?.id;
       if (!id) return null;
       const keys = s.fields[id] ?? [];
-      if (kind === 'additional') return { additional: { mode: 'create', reservedKeys: keys,
-        fieldTypes: ['string', 'richText', 'boolean', 'color', 'number'].map(value => ({
-          value, label: t('propertyEditor.fieldTypes.' + value),
-        })),
-        onSubmit({ fieldKey, definition }) { update({ cardId: card(), blockId: id, fieldKey }, definition.defaultValue ?? ''); },
-      } };
+      if (kind === 'additional') return { additional: fieldDialog(id, false) };
       return { customBlock: { fields: keys.map(key => ({ key })), onSubmit: req => void shell.run(async () => {
         const path = await FileDialog.saveFile({ fileName: id + '.ocblock' });
         if (path) edit({ type: 'exportBlock', path, id, ...req });
@@ -252,6 +348,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
     if (id) editing.set({ cardId: card(), blockId: id, fieldKey: 'content' });
   };
   return <View style={{ flex: 1, minHeight: 0 }}>
+    {additional() && <AdditionalFieldDialog port={additional()!} onClose={() => additional.set(null)} />}
     <CardDesignEditor ports={ports} editText={summary().layers.some(l => l.type === 'text-block') ? openText : undefined}
       dotGridSpacingMm={spacing()} alignmentSnappingEnabledByDefault={settings().alignmentSnappingEnabledByDefault}
       structureTreeScrollToSelection={settings().structureTreeScrollToSelection} dataTableFieldMenuMode={settings().dataTableFieldMenuMode}

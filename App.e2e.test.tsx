@@ -47,8 +47,13 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await capture('03-card-designer');
   await press('cde-table');
   await ready('grid-corner');
-  labels('母版', '宽度', '高度', '形状', '填充颜色', '矩形');
+  labels('母版');
+  await ready('grid-configure:face:front');
+  await ready('grid-configure:face:back');
+  expect(app.count('id:grid-row:block:base')).toBe(0);
+  expect(app.count('id:grid-configure:block:number')).toBe(0);
   await capture('04-transposed-grid');
+  await capture('04-transposed-grid-repeat');
   await press('cde-table');
   await app.press('数字');
   await ready('rich-edit:content');
@@ -96,6 +101,7 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   for (const key of ['general', 'workspace', 'versionControl']) {
     await press('settings-tab-' + key);
     await capture('settings-' + key);
+    if (key === 'versionControl') await capture('settings-' + key + '-repeat');
   }
   await press('rail-workbench');
   await app.wait(400);
@@ -123,8 +129,31 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await ready('stage-visible');
   await press('cde-table');
   await ready('grid-corner');
-  labels('四色数字牌', '母版', '矩形');
+  labels('四色数字牌', '母版');
+  await ready('grid-configure:face:front');
+  expect(app.count('id:grid-configure:block:number')).toBe(0);
   await capture('10-card-designer-dark');
+  await press('grid-configure:face:front');
+  await app.press('底色');
+  await ready('grid-row:block:base');
+  expect(app.count('id:grid-row:4:baseshape')).toBe(0);
+  for (const [category, field, key] of [
+    ['尺寸', '宽度', 'width'], ['尺寸', '高度', 'height'], ['内容', '形状', 'shape'], ['图形样式', '填充颜色', 'fill'],
+  ]) {
+    await press('grid-configure:block:base');
+    await app.press(category);
+    await app.press(field);
+    await ready('grid-row:4:base' + key);
+  }
+  labels('宽度', '高度', '形状', '填充颜色', '矩形');
+  await app.keyboard.press('mod+z');
+  await app.waitUntil(() => !app.count('id:grid-row:4:basefill'));
+  await app.keyboard.press('mod+shift+z');
+  await ready('grid-row:4:basefill');
+  await ready('dirty:0:四色数字牌.ocdocument');
+  await app.keyboard.press('mod+s');
+  await app.waitUntil(() => !app.count('id:dirty:0:四色数字牌.ocdocument'));
+  await capture('11-grid-selected');
   await app.waitUntil(() => !!app.count('id:idle-0-0-headless') || !!app.count('id:idle-0-0-backdrop-1-dxc-true'));
 }, 600000);
 

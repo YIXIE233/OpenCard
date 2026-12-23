@@ -30,7 +30,7 @@ pub struct CardIndex<'a> {
     pub(super) blocks: BTreeMap<String, Block>,
     order: Vec<String>,
     pub(super) cards: BTreeMap<String, NodeId>,
-    ids: Vec<String>,
+    pub(super) ids: Vec<String>,
 }
 
 pub(super) fn child(s: &Source, n: NodeId, k: &str) -> Option<NodeId> {
@@ -332,11 +332,20 @@ impl<'a> CardIndex<'a> {
         &self,
         grid: &TransposedGridModel,
     ) -> Result<CardDataWorkbookExportInput, OcError> {
+        let selected = child(self.src, self.src.root(), "dataTable")
+            .and_then(|table| child(self.src, table, "exportInstanceIds"))
+            .and_then(|ids| value(self.src, ids))
+            .and_then(|ids| serde_json::from_value::<HashSet<String>>(ids).ok());
         let mut input = CardDataWorkbookExportInput {
             document_id: text(self.src, self.src.root(), "id")
                 .ok_or_else(|| err("missing document id"))?
                 .into(),
-            export_instance_ids: self.ids.clone(),
+            export_instance_ids: self
+                .ids
+                .iter()
+                .filter(|id| selected.as_ref().is_none_or(|ids| ids.contains(*id)))
+                .cloned()
+                .collect(),
             ..Default::default()
         };
         for c in grid.columns() {

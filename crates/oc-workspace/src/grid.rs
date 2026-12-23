@@ -76,8 +76,8 @@ pub struct CellProjection {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct WorkbookReport {
-    pub added_cards: usize,
-    pub renamed_blocks: usize,
+    pub new_instances: Vec<(String, String)>,
+    pub block_renames: Vec<card_workbook::CardBlockRename>,
     pub updated_cells: usize,
     pub warnings: Vec<String>,
 }
@@ -92,6 +92,7 @@ pub struct CellMetadata {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GridCommand {
+    SetWorkbookInstances(Vec<String>),
     SetAdditionalFieldDefinition {
         block_id: String,
         field_key: String,

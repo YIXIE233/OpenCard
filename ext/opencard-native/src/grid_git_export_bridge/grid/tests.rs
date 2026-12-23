@@ -56,6 +56,7 @@ async fn card_workbook_roundtrip() {
     let path = std::env::temp_dir().join(format!("oc-grid-card-{}.xlsx", std::process::id()));
     let path_text = path.to_string_lossy().into_owned();
     let source = sample_handle();
+    source.with_mut(|h| h.rename_block("b".into(), "New title".into())).unwrap();
     let nine = serde_json::json!("9").to_string();
     source.with_mut(|h| h.edit("c".into(), "b".into(), "content".into(), nine)).unwrap();
     let exported = OcTransposedGridHandle::export_card_workbook(source, path_text.clone()).await.unwrap();
@@ -65,7 +66,9 @@ async fn card_workbook_roundtrip() {
     let summary: Value = serde_json::from_str(&imported).unwrap();
     assert!(summary["rev"].is_string(), "{imported}");
     assert_eq!(summary["addedCards"], 0);
-    assert_eq!(summary["renamedBlocks"], 0);
+    assert_eq!(summary["newInstances"], json!([]));
+    assert_eq!(summary["renamedBlocks"], 1);
+    assert_eq!(summary["blockRenames"], json!([{"blockId":"b", "previousName":"b", "nextName":"New title"}]));
     assert!(summary["updatedCells"].as_u64().unwrap() >= 1);
     assert!(summary["warnings"].is_array());
     assert_eq!(projection(&dest, "c")["value"], serde_json::json!("9"));
