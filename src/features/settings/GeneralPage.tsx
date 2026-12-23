@@ -1,17 +1,15 @@
-import { signal, View } from 'nsh';
+import { View } from 'nsh';
 import { setLocale, t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../../components/base/OcButton';
-import { OcText } from '../../components/base/OcText';
-import { langText, PageStack, SectionCard, SelectRow, SettingRow, SliderRow, SwitchRow, TextRow } from './rows';
+import { PageStack, SectionCard, SelectRow, SettingRow, SliderRow, SwitchRow } from './rows';
 import type { SettingsPageProps } from './rows';
 import type { SettingsLanguage } from './model';
+import { NetworkPage, StoragePage } from './StorageNetworkPage';
 
 export function GeneralPage(props: SettingsPageProps) {
   const theme = useOcTheme();
-  const folderDraft = signal('');
-  const kind = (zh: string, en: string) => langText(props.value, zh, en);
-  const localeOptions = [
+  const localeOptions = () => [
     { value: 'system', label: t('settings.values.systemLanguage') },
     { value: 'zh-CN', label: '简体中文（zh-CN）' },
     { value: 'en-US', label: 'English (en-US)' },
@@ -21,21 +19,15 @@ export function GeneralPage(props: SettingsPageProps) {
     })),
   ];
   const setLanguage = (id: string) => {
-    if (id === 'zh-CN' || id === 'en-US') setLocale(id);
+    if (id !== 'system') setLocale(id);
     props.patch({ language: id as SettingsLanguage });
-  };
-  const addFolder = () => {
-    const folder = folderDraft().trim();
-    if (!folder || props.value.watchedFolders.includes(folder)) return;
-    folderDraft.set('');
-    props.patch({ watchedFolders: [...props.value.watchedFolders, folder] });
   };
   return (
     <PageStack>
       <SectionCard title={t('settings.cards.interface')} icon="mdiCogOutline" testID="settings-general-interface">
         <SelectRow
           title={t('settings.fields.language')} description={t('settings.descriptions.language')}
-          rowKey="language" focusKey={props.focusKey} options={localeOptions} modelValue={props.value.language}
+          rowKey="language" focusKey={props.focusKey} options={localeOptions()} modelValue={props.value.language}
           onChange={setLanguage}
         />
         <SliderRow
@@ -45,6 +37,19 @@ export function GeneralPage(props: SettingsPageProps) {
           min={1} max={512} valueText={String(props.value.titleBarNoticeHistoryLimit) + t('settings.values.messages')}
           onChange={n => props.patch({ titleBarNoticeHistoryLimit: n })}
         />
+        <SwitchRow
+          title={t('settings.fields.dragHints')} description={t('settings.descriptions.dragHints')}
+          rowKey="dragHints" focusKey={props.focusKey} checked={props.value.dragHints}
+          onChange={b => props.patch({ dragHints: b })}
+        />
+        <View style={{ flexDirection: 'row', gap: 4 }}>
+          {props.ports?.onOpenLocaleFolder && <OcButton icon="mdiFolderOpenOutline" label={t('settings.actions.openLocaleFolder')}
+            onPress={props.ports.onOpenLocaleFolder} />}
+          {props.ports?.onRefreshLocales && <OcButton iconOnly icon="mdiRefresh" accessibilityLabel={t('settings.actions.refreshLocales')}
+            onPress={props.ports.onRefreshLocales} />}
+        </View>
+      </SectionCard>
+      <SectionCard title={t('settings.cards.tips')} icon="mdiLightbulbOutline">
         <SwitchRow
           title={t('settings.fields.tipsEnabled')} rowKey="tipsEnabled" focusKey={props.focusKey}
           checked={props.value.tipsEnabled} onChange={b => props.patch({ tipsEnabled: b })}
@@ -56,57 +61,6 @@ export function GeneralPage(props: SettingsPageProps) {
           valueText={String(props.value.tipsIntervalMinutes) + t('settings.values.minutes')}
           onChange={n => props.patch({ tipsIntervalMinutes: n })}
         />
-        <SwitchRow
-          title={t('settings.fields.dragHints')} description={t('settings.descriptions.dragHints')}
-          rowKey="dragHints" focusKey={props.focusKey} checked={props.value.dragHints}
-          onChange={b => props.patch({ dragHints: b })}
-        />
-      </SectionCard>
-
-      <SectionCard title={kind('启动与监视', 'Startup & watchers')} icon="mdiFolderOpen" testID="settings-general-startup">
-        <SwitchRow
-          title={kind('启动时重新打开上次的项目', 'Reopen last project on startup')}
-          rowKey="reopenLastProject" focusKey={props.focusKey} checked={props.value.reopenLastProject}
-          onChange={reopenLastProject => props.patch({ reopenLastProject })}
-        />
-        <SwitchRow
-          title={kind('开机自启', 'Launch on startup')}
-          description={kind('登录系统时自动启动 OpenCard。', 'Start OpenCard when you sign in.')}
-          rowKey="launchOnStartup" focusKey={props.focusKey} checked={props.value.launchOnStartup}
-          onChange={b => props.patch({ launchOnStartup: b })}
-        />
-        <SwitchRow
-          title={kind('监视文件变化', 'Watch files for changes')}
-          description={kind('外部修改文件时自动重新加载。', 'Reload files changed outside the app.')}
-          rowKey="watchFiles" focusKey={props.focusKey} checked={props.value.watchFiles}
-          onChange={b => props.patch({ watchFiles: b })}
-        />
-        <TextRow
-          title={kind('监视文件夹', 'Watched folders')} rowKey="watchedFolders" focusKey={props.focusKey}
-          value={folderDraft()} placeholder={kind('输入文件夹路径后回车添加', 'Type a folder path and press Enter')}
-          onChange={s => { folderDraft.set(s); }} onSubmit={addFolder}
-        />
-        <View style={{ flexDirection: 'row', gap: theme.number('space-xs'), paddingVertical: theme.number('space-sm') }}>
-          <OcButton size="sm" variant="outline" icon="mdiPlus" label={kind('添加文件夹', 'Add folder')}
-            disabled={!folderDraft().trim()} onPress={addFolder} />
-          <OcButton size="sm" variant="ghost" icon="mdiRefresh" label={t('settings.actions.refreshLocales')}
-            disabled={!props.ports?.onRefreshLocales} onPress={() => props.ports?.onRefreshLocales?.()} />
-          <OcButton size="sm" variant="ghost" icon="mdiFolderOpen" label={t('settings.actions.openLocaleFolder')}
-            disabled={!props.ports?.onOpenLocaleFolder} onPress={() => props.ports?.onOpenLocaleFolder?.()} />
-        </View>
-        {props.value.watchedFolders.map(folder => (
-          <View style={{
-            flexDirection: 'row', alignItems: 'center', gap: theme.number('space-xs'),
-            paddingVertical: theme.number('space-2xs'),
-          }}>
-            <View style={{ flex: 1, minWidth: 0 }}><OcText mono truncate>{folder}</OcText></View>
-            <OcButton size="sm" variant="ghost" iconOnly icon="mdiTrashCanOutline"
-              label={kind('移除', 'Remove')} accessibilityLabel={kind('移除', 'Remove') + ' ' + folder}
-              onPress={() => props.patch({
-                watchedFolders: props.value.watchedFolders.filter(f => f !== folder),
-              })} />
-          </View>
-        ))}
       </SectionCard>
 
       {props.ports?.seenTutorials && <SectionCard title={t('settings.cards.tutorials')} icon="mdiSchoolOutline">
@@ -133,6 +87,23 @@ export function GeneralPage(props: SettingsPageProps) {
           onChange={b => props.patch({ openCdeWorkbookAfterExport: b })}
         />
       </SectionCard>
+      <SectionCard title={t('settings.cards.rendering')} icon="mdiToyBrickOutline" testID="settings-general-rendering">
+        <SliderRow
+          title={t('settings.fields.customBlockMaxDepth')}
+          description={t('settings.descriptions.customBlockMaxDepth')}
+          rowKey="customBlockMaxDepth" focusKey={props.focusKey} value={props.value.customBlockMaxDepth}
+          min={1} max={128} onChange={n => props.patch({ customBlockMaxDepth: n })}
+        />
+        <SliderRow
+          title={t('settings.fields.customBlockMaxNodes')}
+          description={t('settings.descriptions.customBlockMaxNodes')}
+          rowKey="customBlockMaxNodes" focusKey={props.focusKey} value={props.value.customBlockMaxNodes}
+          min={1000} max={100000} step={1000}
+          onChange={n => props.patch({ customBlockMaxNodes: n })}
+        />
+      </SectionCard>
+      <StoragePage {...props} />
+      <NetworkPage {...props} />
     </PageStack>
   );
 }

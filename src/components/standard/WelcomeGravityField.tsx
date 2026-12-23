@@ -18,7 +18,9 @@ export function WelcomeGravityField(props: WelcomeGravityFieldProps) {
     props.seed !== undefined ? seededRandom(props.seed) : Math.random,
   );
   const blobs = signal<GravityBlobData[]>(field.step(0));
-  const isPaused = () => !!props.paused || theme.reduced() || lifecycle() === 'background' || !shadersAvailable();
+  const failed = signal(false);
+  const fallback = () => failed() || !shadersAvailable();
+  const isPaused = () => !!props.paused || theme.reduced() || lifecycle() === 'background' || fallback();
   effect(() => {
     if (isPaused()) return;
     const duration = theme.duration(1000);
@@ -36,11 +38,9 @@ export function WelcomeGravityField(props: WelcomeGravityFieldProps) {
   const style = (): ViewProps['style'] => [{
     position: 'absolute', top: 0, bottom: 0, right: 0, left: 0, pointerEvents: 'none',
   }, props.style];
-  if (!shadersAvailable()) {
-    return <View testID={props.testID}
-      style={[style(), { backgroundColor: props.baseColor ?? theme.staticColor('bg-base') }]} />;
-  }
-  return <GravityShader testID={props.testID} paused={isPaused()}
-    uniforms={{ blobs: blobs(), base: props.baseColor ?? theme.color('bg-base') }}
-    onError={props.onError} style={style()} />;
+  return <>{fallback()
+    ? <View testID={props.testID} style={[style(), { backgroundColor: props.baseColor ?? theme.staticColor('bg-base') }]} />
+    : <GravityShader testID={props.testID} paused={isPaused()}
+        uniforms={{ blobs: blobs(), base: props.baseColor ?? theme.color('bg-base') }}
+        onError={event => { failed.set(true); props.onError?.(event); }} style={style()} />}</>;
 }

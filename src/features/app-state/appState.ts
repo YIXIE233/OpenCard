@@ -1,3 +1,4 @@
+import { platform } from 'nsh';
 import { normalizeSettings } from '../settings/model';
 import type { SettingsState } from '../settings/model';
 import { bounded, clean, normalizeWorkspaceState, projectIdentity, projectKey, record } from './workspaceState';
@@ -7,6 +8,13 @@ export const MIN_SIDEBAR_WIDTH = 220;
 export const MAX_SIDEBAR_WIDTH = 420;
 export const SIDEBAR_COLLAPSE_THRESHOLD = 168;
 export const MAX_RECENT_PROJECTS = 8;
+export function windowSizes(os: string = platform.os) {
+  const mac = os === 'macos';
+  return {
+    initial: { width: mac ? 1280 : 1440, height: 720 },
+    minimum: mac ? { width: 1280, height: 720 } : { width: 960, height: 600 },
+  };
+}
 export interface RecentProject {
   path: string;
   name: string;
@@ -88,10 +96,12 @@ export function readLayout(raw: unknown): AppState['layout'] {
 export function normalizeAppState(raw: unknown): AppState {
   const state = record(raw);
   const w = record(state.windowState);
+  const { initial, minimum } = windowSizes();
   return {
     layout: readLayout(state.layout),
     windowState: {
-      width: bounded(w.width, 960, 640, 32768), height: bounded(w.height, 640, 420, 32768), maximized: w.maximized === true,
+      width: bounded(w.width, initial.width, minimum.width, 32768),
+      height: bounded(w.height, initial.height, minimum.height, 32768), maximized: w.maximized === true,
     },
     settings: normalizeSettings(state.settings), projects: readProjects(state.projects),
     seenTutorials: ids(state.seenTutorials ?? record(record(state.settings).tutorials).seen),

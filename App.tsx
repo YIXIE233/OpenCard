@@ -1,4 +1,5 @@
 import { host, mount, signal, untracked, View } from 'nsh';
+import { windowSizes } from './src/features/app-state';
 import { Window } from 'nsh/desktop';
 import numeric from './assets/fonts/JetBrainsMono-numeric.ttf';
 import { OpenCardShell, shellTitleBar } from './src/features/shell/OpenCardShell';
@@ -11,12 +12,14 @@ function App() {
   const status = signal('starting');
   const shell = untracked(() => nativeAppBridge(temporary, id => status.set(id)));
   return <View testID={temporary ? status() : 'opencard'} style={{ flex: 1 }}>
-    <OpenCardShell controller={shell} autoTutorial={!temporary} restoreWindow={!temporary} />
+    <OpenCardShell controller={shell} autoTutorial={!temporary} restoreWindow={!temporary} startupNotes={!temporary} />
   </View>;
 }
 
-mount(() => <Window id="main" title="OpenCard" backdrop="sidebar" closeOnPress={false}
+const { initial, minimum } = windowSizes();
+
+mount(() => <Window id="main" title="OpenCard" backdrop="none" closeOnPress={false}
   titleBar={shellTitleBar}
-  defaultSize={{ width: 1440, height: 900 }} minSize={{ width: 640, height: 420 }}>
+  defaultSize={initial} minSize={minimum}>
   <App />
 </Window>);

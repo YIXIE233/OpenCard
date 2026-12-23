@@ -51,7 +51,7 @@ function DragFlow(props: { allowed: boolean }) {
   return <Canvas style={{ width: 120, height: 24, pointerEvents: 'none' }} draw={ctx => {
     ctx.strokeStyle = theme.color(props.allowed ? 'accent' : 'danger');
     ctx.lineWidth = 2;
-    ctx.setLineDash([6, 3]);
+    ctx.setLineDash([4, 5]);
     ctx.lineDashOffset = dash;
     ctx.stroke(new Path2D(curve.line));
   }} />;

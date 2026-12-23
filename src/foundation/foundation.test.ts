@@ -149,6 +149,7 @@ test('tooltip delay, warm group, bridge, focus, Escape and overlay gate are dete
   expect(TOOLTIP_WARM_WINDOW_MS).toBe(400);
   machine.focus({ id: 'focus', declaredText: 'Focused' });
   expect(machine.snapshot.visible).toBe(true);
+  expect(machine.snapshot.instant).toBe(false);
   machine.advance(900, false);
   expect(machine.snapshot.visible).toBe(false);
   machine.focus({ id: 'escape', declaredText: 'Dismiss' });

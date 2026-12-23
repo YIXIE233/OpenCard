@@ -1,4 +1,4 @@
-import { computed, createAnimatedValue, effect, Easing, Image, lifecycle, signal, View } from 'nsh';
+import { cleanup, computed, createAnimatedValue, effect, Easing, Image, lifecycle, signal, View } from 'nsh';
 import type { ViewProps } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { useOcMotion } from '../../theme/OcMotion';
@@ -67,8 +67,16 @@ export function WelcomeCoverWall(props: WelcomeCoverWallProps) {
     const key = coverSourceKey(tile.src);
     if (!loaded().has(key)) loaded.set(new Set([...loaded(), key]));
   };
+  const pending = new Map<string, number>();
+  cleanup(() => { pending.forEach(id => cancelAnimationFrame(id)); pending.clear(); });
   const markCoverReady = (src: string) => {
-    if (!readyCovers().has(src)) readyCovers.set(new Set([...readyCovers(), src]));
+    if (pending.has(src) || readyCovers().has(src)) return;
+    const reveal = () => {
+      pending.delete(src);
+      readyCovers.set(new Set([...readyCovers(), src]));
+    };
+    if (theme.reduced()) reveal();
+    else pending.set(src, requestAnimationFrame(() => pending.set(src, requestAnimationFrame(reveal))));
   };
   const isHighlighted = (tile: WelcomeCoverWallTile) =>
     Boolean(tile.projectKey) && highlighted().has(tile.projectKey!);

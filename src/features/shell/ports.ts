@@ -28,11 +28,13 @@ export interface EditorSlot {
 }
 export type EditorRegistry = Partial<Record<EditorId, (props: EditorSlot) => JSX.Element>>;
 export type EditorCommand = 'undo' | 'redo' | 'save' | 'save-as' | 'discard';
-export type FileAction = 'rename' | 'trash' | 'reveal' | 'new-folder' | 'new-open-card' | 'new-text' | 'new-markdown' | 'new-state';
+export type FileAction = 'rename' | 'trash' | 'reveal'
+  | 'new-folder' | 'new-open-card' | 'new-text' | 'new-markdown' | 'new-state';
+export type WorkspaceFileAction = FileAction | 'open-external';
 export type ShellDialog = 'settings' | 'about' | 'updates' | 'new' | 'templates' | 'feedback' | 'history' | 'network' | 'logs';
 export type ShellCommand = ShellDialog | 'open-project' | 'open-file' | 'new-open-card' | 'close-project' | 'welcome'
-  | 'sidebar' | 'bottom' | 'inspector' | 'fullscreen' | 'notifications' | 'tutorial' | 'save-all' | 'close-tab'
-  | 'split' | 'workbench' | 'collaboration' | 'export' | Exclude<EditorCommand, 'discard'>;
+  | 'sidebar' | 'bottom' | 'inspector' | 'fullscreen' | 'notifications' | 'tutorial' | 'save-all' | 'auto-save' | 'close-tab'
+  | 'split' | 'workbench' | 'collaboration' | 'export' | 'market' | 'test' | Exclude<EditorCommand, 'discard'>;
 export interface ShellTask {
   key: string;
   title: string;
@@ -48,6 +50,10 @@ export interface WorkspacePorts {
   gitPanel?(): JSX.Element;
   gitVisible?(): boolean;
   exportDialog?(): JSX.Element;
+  exportPage?(): JSX.Element;
+  hasActiveExportProfile?(): boolean;
+  needsGitInitialization?(): boolean;
+  importFiles?(uris: readonly string[], targetKey: string | null): Result<void>;
   openProfile?(): void;
   files?(): OcNodeCollection;
   gitStatus?(): ReadonlyMap<string, string>;
@@ -55,7 +61,7 @@ export interface WorkspacePorts {
   session?(id: string): SessionSummary | undefined;
   expand?(key: string, expanded: boolean): Result<void>;
   openFile?(path?: string): Result<EditorTab | undefined>;
-  fileAction?(action: FileAction, key: string, name?: string): Result<EditorTab | void>;
+  fileAction?(action: WorkspaceFileAction, key: string, name?: string): Result<EditorTab | void>;
   editorCommand?(action: EditorCommand, tab: EditorTab, rev?: string): Result<boolean>;
   release?(ids: readonly string[]): Result<void>;
   issues?(): OcNodeCollection;
@@ -72,6 +78,7 @@ export interface ShellBridge {
   settings?: SettingsPorts;
   templates?: ProjectTemplateHost;
   feedback?: Pick<FeedbackDialogProps, 'onSubmit' | 'history' | 'diagnostics' | 'configured' | 'developerMode'>;
+  feedbackUnreadCount?(): number;
   copyText?(text: string): void;
   workspace?: WorkspacePorts;
   editors?: EditorRegistry;

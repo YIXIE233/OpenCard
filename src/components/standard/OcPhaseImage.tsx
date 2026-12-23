@@ -97,7 +97,7 @@ export function OcPhaseImage(props: OcPhaseImageProps) {
   const aspect = () => isLogo() ? PHASE_LOGO_ASPECT : PHASE_WORDMARK_ASPECT;
   const src = () => props.src ?? (isLogo() ? logoPhaseMap.url : wordmarkPhaseMap.url);
   const light = () => props.brightnessSrc ?? (isLogo() || props.src ? '' : wordmarkBrightnessMap.url);
-  const duration = () => Math.max(1, theme.duration(props.durationMs ?? 10000) || 10000);
+  const duration = () => Math.max(1, (props.durationMs ?? 10000) * 100 / theme.phaseImageSpeed());
   const ratio = signal(aspect());
   const loaded = signal('');
   const brightness = signal('');
@@ -120,7 +120,7 @@ export function OcPhaseImage(props: OcPhaseImageProps) {
       <Image src={src()} fadeDuration={0} onError={props.onError}
         onLoad={({ size }) => { if (size.height) ratio.set(size.width / size.height); loaded.set(src()); }}
         style={{ flex: 1, height: '100%', objectFit: 'fill' }} />
-      {light() && <Image src={light()} onLoad={() => brightness.set(light())} onError={props.onError}
+      {!!light() && <Image src={light()} onLoad={() => brightness.set(light())} onError={props.onError}
         fadeDuration={0} style={{ flex: 1, height: '100%', objectFit: 'fill' }} />}
     </ShaderEffect>;
   }

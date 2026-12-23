@@ -1,4 +1,5 @@
-import { cleanup, context, Overlay, signal, View, windowSize } from 'nsh';
+import { cleanup, context, createAnimatedValue, Overlay, signal, View, windowSize } from 'nsh';
+import { OcMotion } from '../../theme/OcMotion';
 import type { Bounds, JSX, Point, ViewRef } from 'nsh';
 import {
   resolveTooltipPosition, TOOLTIP_EDGE_PADDING, TOOLTIP_GAP, TOOLTIP_GROUP_BRIDGE_MS, TOOLTIP_POINTER_DELAY_MS, TooltipStateMachine,
@@ -103,7 +104,19 @@ export function OcTooltipHost(props: OcTooltipHostProps) {
   const machine = controller.machine;
   const snap = signal(machine.snapshot, { equals: (a, b) =>
     a.target === b.target && a.text === b.text && a.visible === b.visible && a.instant === b.instant && a.pending === b.pending });
-  const refresh = () => snap.set(machine.snapshot);
+  const fade = createAnimatedValue(1);
+  let alive = true;
+  cleanup(() => { alive = false; });
+  const refresh = () => queueMicrotask(() => {
+    if (!alive) return;
+    const next = machine.snapshot;
+    if (next.visible && (!snap().visible || next.target !== snap().target)) {
+      const duration = next.instant ? 0 : theme.duration(theme.number('duration'));
+      fade.set(duration ? 0 : 1);
+      if (duration) void fade.timing(1, { duration, easing: OcMotion.ease });
+    }
+    snap.set(next);
+  });
   if (controller.subscribe) cleanup(controller.subscribe(refresh));
   const advance = () => { machine.advance(performance.now()); refresh(); };
   cleanup(overlayScope.subscribe(advance));
@@ -143,7 +156,7 @@ export function OcTooltipHost(props: OcTooltipHostProps) {
             backgroundColor: theme.color('bg-raised'), borderWidth: hairline(),
             borderColor: theme.color('border-default'), borderRadius: theme.number('radius-control'),
             boxShadow: theme.token('shadow-lg'), paddingHorizontal: theme.number('space-sm'),
-            paddingVertical: theme.number('space-xs'), maxWidth: maxW(),
+            paddingVertical: theme.number('space-xs'), maxWidth: maxW(), opacity: fade,
           }}
         >
           <OcText size="sm">{s.text}</OcText>

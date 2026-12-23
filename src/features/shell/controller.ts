@@ -7,21 +7,28 @@ import { publishAppOutput } from '../logging';
 import { t } from '../../foundation';
 import { createAppStateStore, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
-import type { EditorCommand, FileAction, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog } from './ports';
+import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
+import type { EditorCommand, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog, WorkspaceFileAction } from './ports';
 
 type Review = { tabs: EditorTab[]; decide: (choices?: ReadonlyMap<string, 'save' | 'discard'>) => void };
+type ShellRoute = 'welcome' | 'workbench' | 'settings' | 'about' | 'market' | 'test' | 'collaboration' | 'export' | 'create-project';
 export function createShellController(options: ShellControllerOptions = {}) {
   const bridge = options.bridge ?? {};
   // NSH reports Windows 10 and 11 as 10.0; native host capability takes precedence.
   const materialAvailable = () => bridge.materialAvailable?.() ?? (platform.os === 'windows' || platform.os === 'macos');
   const store = options.store ?? createAppStateStore(bridge.persistence);
   const ports = bridge.workspace ?? {};
-  const route = signal<'welcome' | 'workbench'>(store.project() ? 'workbench' : 'welcome');
+  const route = signal<ShellRoute>(store.project() ? 'workbench' : 'welcome');
   const dialog = signal<ShellDialog | null>(null);
   const review = signal<Review | null>(null);
   const busy = signal(false);
   const error = signal('');
   const noticeOpen = signal(false);
+  const taskOpen = signal(false);
+  const releaseNotesOpen = signal(false);
+  const externalDropOverTree = signal(false);
+  const returnRoute = signal<ShellRoute>(route());
+  const fullscreenPending = signal(false);
   const notifications = createNotificationStore();
   const tutorials = createTutorialStore({ onSeen: store.markTutorialSeen });
   const tips = createTipStore();
@@ -173,7 +180,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
       if (tab) showTab(tab);
     });
   }
-  function fileAction(action: FileAction, key = '', name?: string) {
+  function fileAction(action: WorkspaceFileAction, key = '', name?: string) {
     return exclusive(async () => {
       const tab = await ports.fileAction?.(action, key, name);
       if (tab) showTab(tab);
@@ -182,14 +189,22 @@ export function createShellController(options: ShellControllerOptions = {}) {
   function external(uris: readonly string[]) {
     return exclusive(async () => {
       if (!uris.length || !bridge.openExternal) return;
-      const opened = await bridge.openExternal(uris);
-      if (!opened || (opened.project && !await activate(opened.project))) return;
-      opened.tabs?.forEach(showTab);
+      for (const uri of uris) {
+        try {
+          const opened = await bridge.openExternal([uri]);
+          if (!opened || (opened.project && !await activate(opened.project))) continue;
+          opened.tabs?.forEach(showTab);
+        } catch (reason) { fail(reason); }
+      }
     }, true);
   }
   function command(action: ShellCommand) {
-    if (busy() || review()) return;
+    if (busy() || review() || releaseNotesOpen()) return;
     const tab = current();
+    const page = route();
+    if (action === 'about' || action === 'new' || action === 'templates' || action === 'settings') {
+      if (page !== 'about' && page !== 'create-project' && page !== action) returnRoute.set(page);
+    }
     switch (action) {
       case 'open-project': return void openProject();
       case 'close-project': return void closeProject();
@@ -197,8 +212,21 @@ export function createShellController(options: ShellControllerOptions = {}) {
       case 'new-open-card': return void fileAction(action);
       case 'welcome': route.set('welcome'); return;
       case 'workbench': route.set('workbench'); return;
+      case 'market': case 'test': route.set(action); return;
+      case 'updates': return void run(() => bridge.settings?.onCheckUpdates?.());
+      case 'auto-save': {
+        const settings = store.state().settings;
+        return store.updateSettings({ ...settings, autoSave: !settings.autoSave });
+      }
+      case 'settings': case 'about':
+        dialog.set(null); route.set(action); return;
       case 'collaboration': case 'export':
+        if (!store.project()) return;
         if (action === 'collaboration') tutorials.completeStep('workbench', 'collaboration');
+        if (action === 'export' && !ports.exportPage) return ports.navigate?.('export');
+        if (page === action) return;
+        route.set(action);
+        if (action === 'collaboration' && ports.gitVisible?.()) return;
         return ports.navigate?.(action);
       case 'sidebar': {
         const next = !sidebarVisible();
@@ -210,7 +238,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
         return store.updateLayout({ bottomCollapsed: !layout().bottomCollapsed, bottomPinned: false });
       }
       case 'inspector': return store.updateLayout({ inspectorCollapsed: !layout().inspectorCollapsed });
-      case 'fullscreen': fullscreen.set(!fullscreen()); return;
+      case 'fullscreen': if (!fullscreenPending()) fullscreen.set(!fullscreen()); return;
       case 'notifications': noticeOpen.set(!noticeOpen()); return;
       case 'tutorial': tutorials.start(route() === 'welcome' ? 'overview' : 'workbench'); return;
       case 'close-tab': if (tab) void closeTab(tab.id, store.workspace().activePane); return;
@@ -221,7 +249,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
       });
       case 'new': case 'templates':
         tutorials.completeStep('overview', 'new-project');
-        dialog.set(action);
+        dialog.set(null);
+        route.set('create-project');
         return;
       default: dialog.set(action);
     }
@@ -234,11 +263,21 @@ export function createShellController(options: ShellControllerOptions = {}) {
     });
   }
   return {
-    bridge, ports, store, route, dialog, review, busy, error, noticeOpen, fullscreen, layout, current, materialAvailable,
+    bridge, ports, store, route, dialog, review, busy, error, noticeOpen, taskOpen, releaseNotesOpen, externalDropOverTree,
+    fullscreen, layout, current, materialAvailable,
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
     bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, dispose,
     allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, acceptProject,
     openProject, closeProject, openFile, fileAction, external, command, requestClose,
+    fullscreenPending, returnRoute,
+    closePage: () => {
+      if (tutorials.session()?.tutorialId === 'welcome') tutorials.exit();
+      route.set(returnRoute());
+    },
+    closeReleaseNotes: () => {
+      releaseNotesOpen.set(false);
+      store.updateSettings({ ...store.state().settings, seenReleaseNotesVersion: OPEN_CARD_VERSION });
+    },
   };
 }
 export type ShellController = ReturnType<typeof createShellController>;

@@ -1,4 +1,5 @@
-import { cleanup, signal, View } from 'nsh';
+import { cleanup, linkedSignal, Scroll, signal, View } from 'nsh';
+import type { JSX, ScrollRef, ViewRef } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../../components/base/OcButton';
@@ -6,11 +7,12 @@ import { OcFieldInput } from '../../components/base/OcFieldInput';
 import { OcText } from '../../components/base/OcText';
 import { OcDialog } from '../../components/standard/OcDialog';
 import { AppearancePage } from './AppearancePage';
+import { AppearancePreview } from './AppearancePreview';
 import { GeneralPage } from './GeneralPage';
 import { NetworkPage, StoragePage } from './StorageNetworkPage';
 import { patchSettings } from './model';
 import type { SettingsCategoryKey, SettingsPorts, SettingsState } from './model';
-import { langText } from './rows';
+import { langText, SettingsRows } from './rows';
 import { AboutPage, UpdatesPage } from './UpdatesAboutPage';
 import { VersionControlPage } from './VersionControlPage';
 import { WorkspacePage } from './WorkspacePage';
@@ -22,6 +24,9 @@ export interface SettingsDialogProps {
   onChange: (value: SettingsState) => void;
   onClose: () => void;
   ports?: SettingsPorts;
+  /** Render inside the shell page stack instead of a modal. */
+  fullPage?: boolean;
+  renderPage?: (sidebar: JSX.Element, content: JSX.Element) => JSX.Element;
 }
 
 interface CategoryDef {
@@ -35,12 +40,8 @@ interface CategoryDef {
 const CATEGORIES: readonly CategoryDef[] = [
   { key: 'general', icon: 'mdiCogOutline', labelKey: 'settings.categories.general', zh: '常规', en: 'General' },
   { key: 'appearance', icon: 'mdiPaletteOutline', labelKey: 'settings.categories.appearance', zh: '外观', en: 'Appearance' },
-  { key: 'workspace', icon: 'mdiPencilRulerOutline', labelKey: 'settings.categories.workspace', zh: '工作区', en: 'Workspace' },
-  { key: 'versionControl', icon: 'mdiSourceBranch', labelKey: 'settings.categories.versionControl', zh: '协作', en: 'Version control' },
-  { key: 'storage', icon: 'mdiDatabaseOutline', labelKey: '', zh: '存储', en: 'Storage' },
-  { key: 'network', icon: 'mdiEyeOutline', labelKey: '', zh: '网络', en: 'Network' },
-  { key: 'updates', icon: 'mdiRocketLaunchOutline', labelKey: '', zh: '更新', en: 'Updates' },
-  { key: 'about', icon: 'mdiLanguageMarkdownOutline', labelKey: '', zh: '关于', en: 'About' },
+  { key: 'workspace', icon: 'mdiPencilRuler', labelKey: 'settings.categories.workspace', zh: '工作区', en: 'Workspace' },
+  { key: 'versionControl', icon: 'mdiAccountGroup', labelKey: 'settings.categories.versionControl', zh: '协作', en: 'Version control' },
 ];
 
 interface SearchEntry {
@@ -53,17 +54,17 @@ interface SearchEntry {
 /** Search index: every row worth jumping to, with page + focus pulse target. */
 const SEARCH_INDEX: readonly SearchEntry[] = [
   { page: 'general', focusKey: 'language', zh: '语言', en: 'Language' },
-  { page: 'general', focusKey: 'launchOnStartup', zh: '开机自启', en: 'Launch on startup' },
-  { page: 'general', focusKey: 'reopenLastProject', zh: '启动时重新打开上次的项目', en: 'Reopen last project on startup' },
-  { page: 'general', focusKey: 'watchFiles', zh: '监视文件变化', en: 'Watch files' },
   { page: 'general', focusKey: 'tipsEnabled', zh: '显示小贴士', en: 'Tips' },
   { page: 'general', focusKey: 'seenTutorials', zh: '看过的教程', en: 'Seen tutorials' },
   { page: 'general', focusKey: 'dragHints', zh: '拖动提示', en: 'Drag hints' },
   { page: 'appearance', focusKey: 'theme', zh: '主题 深色 浅色 跟随系统', en: 'Theme dark light system' },
-  { page: 'appearance', focusKey: '--oc-accent', zh: '主题色', en: 'Accent color' },
-  { page: 'appearance', focusKey: '--oc-bg-base', zh: '背景色', en: 'Background color' },
-  { page: 'appearance', focusKey: '--oc-fg-default', zh: '前景色', en: 'Foreground color' },
-  { page: 'appearance', focusKey: 'accentNeighborAngle', zh: '次级颜色相位角', en: 'Accent neighbor angle' },
+  ...(['dark', 'light'] as const).flatMap(id => [
+    ['--oc-accent', '主题色', 'Accent color'], ['--oc-bg-base', '背景色', 'Background color'],
+    ['--oc-fg-default', '前景色', 'Foreground color'], ['angle', '次级颜色相位角', 'Accent neighbor angle'],
+    ['name', '主题名称', 'Theme name'], ['font', '界面字体', 'UI font'], ['preset', '预设', 'Preset'],
+  ].map(([key, zh, en]) => ({ page: 'appearance' as const, focusKey: id + ':' + key,
+    zh: (id === 'dark' ? '深色 ' : '浅色 ') + zh, en: id + ' ' + en }))),
+  { page: 'appearance', focusKey: 'phaseImageSpeed', zh: '相位动画速度', en: 'Phase animation speed' },
   { page: 'appearance', focusKey: 'glassIntensity', zh: '玻璃效果强度', en: 'Glass intensity' },
   { page: 'appearance', focusKey: 'backdrop', zh: '窗口材质 云母', en: 'Window material Mica Vibrancy' },
   { page: 'appearance', focusKey: 'speed', zh: '过渡速度', en: 'Transition speed' },
@@ -75,22 +76,41 @@ const SEARCH_INDEX: readonly SearchEntry[] = [
   { page: 'versionControl', focusKey: 'publisherKey', zh: '作者ID', en: 'Publisher key' },
   { page: 'versionControl', focusKey: 'committerName', zh: '提交者名称', en: 'Committer name' },
   { page: 'versionControl', focusKey: 'committerEmail', zh: '提交者邮箱', en: 'Committer email' },
-  { page: 'storage', focusKey: 'cachePackageLimitGb', zh: '包缓存上限', en: 'Package cache limit' },
-  { page: 'storage', focusKey: 'cacheNetworkLimitGb', zh: '图片缓存上限', en: 'Image cache limit' },
-  { page: 'network', focusKey: 'networkMode', zh: '网络访问策略 白名单', en: 'Network allowlist' },
-  { page: 'network', focusKey: 'allowedHosts', zh: '允许的主机', en: 'Allowed hosts' },
-  { page: 'updates', focusKey: 'showReleaseNotesAfterUpdate', zh: '更新后展示版本说明', en: 'Release notes after update' },
+  { page: 'general', focusKey: 'cachePackageLimitGb', zh: '包缓存上限', en: 'Package cache limit' },
+  { page: 'general', focusKey: 'cacheNetworkLimitGb', zh: '图片缓存上限', en: 'Image cache limit' },
+  { page: 'general', focusKey: 'networkMode', zh: '网络访问策略 白名单', en: 'Network allowlist' },
+  { page: 'general', focusKey: 'allowedHosts', zh: '允许的主机', en: 'Allowed hosts' },
+  { page: 'general', focusKey: 'showReleaseNotesAfterUpdate', zh: '更新后展示版本说明', en: 'Release notes after update' },
 ];
 
 const FOCUS_PULSE_MS = 1600;
 
 export function SettingsDialog(props: SettingsDialogProps) {
   const theme = useOcTheme();
-  const page = signal<SettingsCategoryKey>(props.initialPage ?? 'general');
+  const page = linkedSignal<SettingsCategoryKey>(() => props.initialPage ?? 'general');
   const query = signal('');
+  const search = signal(false);
+  const collapsed = signal(false);
   const focusKey = signal('');
+  const scrollPosition = signal(0);
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let revealTimer: ReturnType<typeof setTimeout> | null = null;
+  let scrollRef: ScrollRef | null = null;
+  let scrollTop = 0;
+  const rowRefs = new Map<string, ViewRef>();
   cleanup(() => { if (timer) clearTimeout(timer); timer = null; });
+  cleanup(() => { if (revealTimer) clearTimeout(revealTimer); revealTimer = null; rowRefs.clear(); });
+
+  async function reveal(key: string) {
+    if (!props.fullPage || !scrollRef) return;
+    const scroll = scrollRef;
+    const row = await rowRefs.get(key)?.measure().catch(() => null);
+    const viewport = await scroll.measure().catch(() => null);
+    if (!row || !viewport || scroll !== scrollRef || focusKey() !== key) return;
+    const offset = row.pagePosition.y - viewport.pagePosition.y;
+    const y = Math.max(0, scrollTop + offset - (viewport.bounds.size.height - row.bounds.size.height) / 2);
+    scrollRef.scrollTo({ y, animated: !theme.reduced() });
+  }
 
   const patch = (p: Partial<SettingsState>) => props.onChange(patchSettings(props.value, p));
   const kind = (zh: string, en: string) => langText(props.value, zh, en);
@@ -100,11 +120,18 @@ export function SettingsDialog(props: SettingsDialogProps) {
     return label === c.labelKey ? kind(c.zh, c.en) : label;
   };
   const go = (target: SettingsCategoryKey, focus = '') => {
+    if (target !== page()) {
+      scrollRef?.scrollTo({ y: 0, animated: false });
+      scrollPosition.set(0);
+      scrollTop = 0;
+    }
     page.set(target);
     focusKey.set(focus);
     if (timer) clearTimeout(timer);
     if (focus) {
       timer = setTimeout(() => { focusKey.set(''); timer = null; }, FOCUS_PULSE_MS);
+      if (revealTimer) clearTimeout(revealTimer);
+      revealTimer = setTimeout(() => { void reveal(focus); revealTimer = null; }, 0);
     }
   };
   const results = () => {
@@ -114,12 +141,19 @@ export function SettingsDialog(props: SettingsDialogProps) {
       e.zh.toLowerCase().includes(q) || e.en.toLowerCase().includes(q));
   };
   const sidebar = (
-    <View style={{ flexDirection: 'column', gap: theme.number('space-md'), minWidth: 0 }}>
-      <OcFieldInput
+    <View style={{ flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      {props.fullPage && <View style={{ flexDirection: 'row' }}>
+        <OcButton variant="ghost" icon={collapsed() ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right"
+          label={t('settings.title')} onPress={() => collapsed.set(!collapsed())} />
+        <View style={{ flex: 1 }} />
+        <OcButton variant="ghost" icon="mdiMagnify" iconOnly accessibilityLabel={kind('搜索设置', 'Search settings')}
+          onPress={() => { search.set(!search()); query.set(''); }} />
+      </View>}
+      {(!props.fullPage || search()) && <OcFieldInput
         value={query()} placeholder={kind('搜索设置', 'Search settings')}
         accessibilityLabel={kind('搜索设置', 'Search settings')} fullWidth
         onChange={s => query.set(s)}
-      />
+      />}
       {query().trim() ? (
         <View style={{ flexDirection: 'column', gap: theme.number('space-2xs') }}>
           {results().length === 0 ? (
@@ -133,15 +167,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
           ))}
         </View>
       ) : null}
-      <View style={{ flexDirection: 'column', gap: theme.number('space-2xs') }}>
+      {!collapsed() && <View style={{ flexDirection: 'column', gap: 4 }}>
         {CATEGORIES.map(c => (
           <OcButton
             testID={'settings-tab-' + c.key} variant="ghost" block active={page() === c.key} icon={c.icon}
+            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8 }}
             label={labelOf(c)} accessibilityLabel={labelOf(c)}
             onPress={() => go(c.key)}
           />
         ))}
-      </View>
+      </View>}
     </View>
   );
   const body = () => {
@@ -149,8 +184,36 @@ export function SettingsDialog(props: SettingsDialogProps) {
       appearance: AppearancePage, workspace: WorkspacePage, versionControl: VersionControlPage,
       storage: StoragePage, network: NetworkPage, updates: UpdatesPage, about: AboutPage, general: GeneralPage,
     }[page()];
-    return <Page value={props.value} patch={patch} ports={props.ports} focusKey={focusKey()} />;
+    return <SettingsRows.Provider value={(key, node) => {
+      if (node) rowRefs.set(key, node); else rowRefs.delete(key);
+    }}><Page value={props.value} patch={patch} ports={props.ports} focusKey={focusKey()} /></SettingsRows.Provider>;
   };
+  if (props.fullPage) {
+    const category = () => CATEGORIES.find(c => c.key === page()) ?? CATEGORIES[0]!;
+    const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface') }}>
+      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 }}>
+        <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
+        <OcText>{labelOf(category())}</OcText>
+      </View>
+      <View style={{ flex: 1, minHeight: 0 }}>
+        <Scroll ref={node => { scrollRef = node; }} style={{ flex: 1, minWidth: 0, minHeight: 0 }}
+          onScroll={event => { scrollTop = event.offset.y; scrollPosition.set(event.offset.y); }}>
+          <View style={{ alignItems: 'center' }}>
+            <View style={{ padding: 16, paddingTop: page() === 'appearance' ? 376 : 16, maxWidth: 720, width: '100%' }}>
+              {body()}
+            </View>
+          </View>
+        </Scroll>
+        {page() === 'appearance' && <View style={{ position: 'absolute', left: 0, right: 0, top: 0, pointerEvents: 'none' }}>
+          <AppearancePreview scrollTop={scrollPosition()} />
+        </View>}
+      </View>
+    </View>;
+    if (!props.open) return null;
+    return props.renderPage ? props.renderPage(sidebar, content) : <View style={{ flex: 1, flexDirection: 'row' }}>
+      <View style={{ width: 292, padding: 8 }}>{sidebar}</View>{content}
+    </View>;
+  }
   return (
     <OcDialog
       open={props.open} title={t('settings.title')} size="xl"

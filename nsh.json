@@ -4,26 +4,42 @@
   "version": "0.5.0",
   "build": 1,
   "singleInstance": true,
+  "icon": {
+    "macos": "assets/icons/OpenCard.icon",
+    "windows": "assets/icons/icon.png",
+    "linux": "assets/icons/icon.png",
+    "ios": "assets/icons/icon.png",
+    "android": "assets/icons/icon.png",
+    "web": "assets/icons/icon.png"
+  },
   "rust": "ext/opencard-native",
   "fileTypes": [
     {
       "name": "OpenCard Card Document",
       "extensions": ["ocdocument"],
+      "mimeTypes": ["application/vnd.opencard.card"],
+      "contentTypes": ["per.yiguwang.opencard.card"],
       "role": "editor"
     },
     {
       "name": "OpenCard Custom Block",
       "extensions": ["ocblock"],
+      "mimeTypes": ["application/vnd.opencard.custom-block"],
+      "contentTypes": ["per.yiguwang.opencard.custom-block"],
       "role": "editor"
     },
     {
       "name": "OpenCard Resource Package",
       "extensions": ["ocpack"],
+      "mimeTypes": ["application/vnd.opencard.resource-package"],
+      "contentTypes": ["per.yiguwang.opencard.resource-package"],
       "role": "editor"
     },
     {
       "name": "OpenCard Project Template",
       "extensions": ["octemplate"],
+      "mimeTypes": ["application/vnd.opencard.project-template"],
+      "contentTypes": ["per.yiguwang.opencard.project-template"],
       "role": "editor"
     }
   ],
@@ -34,6 +50,36 @@
       "height": 40,
       "controls": "app"
     },
-    "backdrop": "sidebar"
+    "backdrop": "none"
+  },
+  "macos": {
+    "infoPlist": {
+      "UTExportedTypeDeclarations": [
+        {
+          "UTTypeIdentifier": "per.yiguwang.opencard.card",
+          "UTTypeDescription": "OpenCard Card Document",
+          "UTTypeConformsTo": ["public.json"],
+          "UTTypeTagSpecification": { "public.filename-extension": ["ocdocument"] }
+        },
+        {
+          "UTTypeIdentifier": "per.yiguwang.opencard.custom-block",
+          "UTTypeDescription": "OpenCard Custom Block",
+          "UTTypeConformsTo": ["public.json"],
+          "UTTypeTagSpecification": { "public.filename-extension": ["ocblock"] }
+        },
+        {
+          "UTTypeIdentifier": "per.yiguwang.opencard.resource-package",
+          "UTTypeDescription": "OpenCard Resource Package",
+          "UTTypeConformsTo": ["public.data"],
+          "UTTypeTagSpecification": { "public.filename-extension": ["ocpack"] }
+        },
+        {
+          "UTTypeIdentifier": "per.yiguwang.opencard.project-template",
+          "UTTypeDescription": "OpenCard Project Template",
+          "UTTypeConformsTo": ["public.json"],
+          "UTTypeTagSpecification": { "public.filename-extension": ["octemplate"] }
+        }
+      ]
+    }
   }
 }

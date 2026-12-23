@@ -130,21 +130,6 @@ export function WorkspacePage(props: SettingsPageProps) {
         />
       </SectionCard>
 
-      <SectionCard title={t('settings.cards.rendering')} icon="mdiToyBrickOutline" testID="settings-workspace-rendering">
-        <SliderRow
-          title={t('settings.fields.customBlockMaxDepth')}
-          description={t('settings.descriptions.customBlockMaxDepth')}
-          rowKey="customBlockMaxDepth" focusKey={props.focusKey} value={props.value.customBlockMaxDepth}
-          min={1} max={128} onChange={n => props.patch({ customBlockMaxDepth: n })}
-        />
-        <SliderRow
-          title={t('settings.fields.customBlockMaxNodes')}
-          description={t('settings.descriptions.customBlockMaxNodes')}
-          rowKey="customBlockMaxNodes" focusKey={props.focusKey} value={props.value.customBlockMaxNodes}
-          min={1000} max={100000} step={1000}
-          onChange={n => props.patch({ customBlockMaxNodes: n })}
-        />
-      </SectionCard>
     </PageStack>
   );
 }

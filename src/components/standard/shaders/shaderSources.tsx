@@ -43,12 +43,9 @@ fn shade(at:vec2f) -> vec4f {
   let base = mix(uniforms.base,uniforms.surface,0.25+uv.y*0.16);
   let color = mix(base,uniforms.accent,rail*0.025*depth+body*(0.07+depth*0.27));
   let shaded = mix(color,uniforms.surface,edge*(0.04+depth*0.11));
-  let fadeBand = 48.0/max(nsh.size.x,1.0);
-  let p = clamp(uniforms.progress,0.0,1.0);
-  let x0 = max(p-fadeBand,0.0);
-  var mask = 1.0;
-  if (p<=0.0) { mask = 0.0; } else { mask = 1.0-smoothstep(x0,max(p,x0+0.0001),at.x); }
-  return vec4f(shaded,mask);
+  let horizontal = clamp((uniforms.progress-at.x)*nsh.size.x/48.0,0.0,1.0);
+  let bottom = clamp((1.0-at.y)*nsh.size.y/2.0,0.0,1.0);
+  return vec4f(shaded,horizontal*bottom);
 }
 `;
 export const dotNoiseShader = `

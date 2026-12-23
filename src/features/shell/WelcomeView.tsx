@@ -1,10 +1,11 @@
-import { computed, effect, Scroll, shadersAvailable, signal, View } from 'nsh';
+import { computed, createAnimatedValue, effect, Scroll, shadersAvailable, signal, View } from 'nsh';
 import type { ViewRef } from 'nsh';
 import {
   OcButton, OcContextMenu, OcIcon, OcPhaseImage, OcText, useOcContextMenu, WelcomeCoverWall, WelcomeGravityField,
 } from '../../components';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
+import { OcMotion } from '../../theme/OcMotion';
 import type { RecentProject } from '../app-state';
 import { shellText, WorkbenchLayout } from './WorkbenchLayout';
 import type { FrameProps } from './WorkbenchLayout';
@@ -19,6 +20,7 @@ function RecentProjects(props: FrameProps & { selection: WelcomeSelection }) {
   const { shell, selection } = props;
   const theme = useOcTheme();
   const menu = useOcContextMenu();
+  const recentOpen = signal(true);
   const refs = new Map<string, ViewRef>();
   const activate = (project: RecentProject & { available?: boolean }) => {
     if (project.available !== false) void shell.openProject(project.path);
@@ -75,21 +77,21 @@ function RecentProjects(props: FrameProps & { selection: WelcomeSelection }) {
         testID={'open-recent:' + path} onPress={() => activate(project)} />
     </View>;
   };
-  return <>
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <OcText bold truncate style={{ flex: 1 }}>{t('sidebar.recentProjects')}</OcText>
-      <OcButton iconOnly icon="mdiFolderPlusOutline" accessibilityLabel={t('app.menu.newProject')} onPress={() => shell.command('new')} />
-      <OcButton iconOnly icon="mdiFolderOpenOutline" accessibilityLabel={t('sidebar.openProject')}
-        onPress={() => shell.command('open-project')} />
-    </View>
-    <Scroll style={{ flex: 1 }}>
-      {selection.projects().map(row)}
-      {!selection.projects().length && <OcText tone="subtle">{t('sidebar.noRecentProjects')}</OcText>}
-    </Scroll>
-    <OcButton block variant="outline" icon="mdiFileMultipleOutline" testID="open-template"
-      label={t('projectTemplates.catalogLabel')} onPress={() => shell.command('templates')} />
+  const left = { justifyContent: 'flex-start' as const, height: 28, paddingHorizontal: 8 };
+  return <View style={{ flex: 1, minHeight: 0, gap: 4 }}>
+    <OcButton block variant="ghost" style={left} icon="mdiPlus" label={t('app.menu.newProject')}
+      onPress={() => shell.command('new')} />
+    <OcButton block variant="ghost" style={left} icon="mdiFolderOpenOutline" label={t('sidebar.openProject')}
+      onPress={() => shell.command('open-project')} />
+    <OcButton block variant="ghost" iconSide="right" style={left} icon={recentOpen() ? 'mdiChevronDown' : 'mdiChevronRight'}
+      label={t('sidebar.recentProjects')} onPress={() => recentOpen.set(!recentOpen())} />
+    {recentOpen() && (selection.projects().length
+      ? <Scroll style={{ flex: 1, minHeight: 0 }}>{selection.projects().map(row)}</Scroll>
+      : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <OcText tone="subtle">{t('sidebar.noRecentProjects')}</OcText>
+      </View>)}
     <OcContextMenu menu={menu} />
-  </>;
+  </View>;
 }
 
 export function WelcomeView(props: FrameProps) {
@@ -97,53 +99,55 @@ export function WelcomeView(props: FrameProps) {
   const theme = useOcTheme();
   const selected = signal('');
   const hovered = signal('');
-  const drift = signal({ x: 0, y: 0 });
-  let size = { width: 1, height: 1 };
   const projects = computed(() => shell.store.recent().map(p => ({ ...p, ...shell.snapshots().get(p.path) })));
   const covers = computed(() => projects().flatMap(p => p.available === false || !p.cover ? [] : [{ projectKey: p.path, src: p.cover }]));
   const emphasized = computed(() => covers().find(p => p.projectKey === (hovered() || selected()))?.projectKey);
   const settings = () => shell.store.state().settings;
   const visible = () => settings().showWelcomeBackground;
+  const backgroundOpacity = createAnimatedValue(0);
   const selection = { projects, selected, select: selected.set, hover: hovered.set };
+  effect(() => {
+    const show = visible();
+    const duration = theme.duration(theme.number('duration'));
+    if (!duration) { backgroundOpacity.set(show ? 1 : 0); return; }
+    void backgroundOpacity.timing(show ? 1 : 0, { duration, easing: OcMotion.ease });
+  });
   effect(() => {
     const recent = shell.store.recent();
     if (recent.length) void shell.refreshRecent();
   });
   return <WorkbenchLayout shell={shell} sidebar={<RecentProjects shell={shell} selection={selection} />}>
-    <View testID="welcome" accessibilityLabel={t('app.welcome.title')}
-      onLayout={event => { size = event.bounds.size; }}
-      onMouseMove={({ position }) => {
-        if (visible() && shadersAvailable() && !theme.reduced() && size.width && size.height) {
-          drift.set({ x: 20 * (position.x / size.width - 0.5), y: 20 * (position.y / size.height - 0.5) });
-        }
-      }}
-      onMouseLeave={() => drift.set({ x: 0, y: 0 })} style={{
+    <View testID="welcome" accessibilityLabel={t('app.welcome.title')} style={{
       flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', padding: theme.number('space-lg'),
     }}>
-      {visible() && <View testID={'welcome-wall:' + (emphasized() ?? '')}
-        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', overflow: 'hidden' }}>
-        <WelcomeCoverWall testID="welcome-covers" covers={covers()} highlightKeys={emphasized() ? [emphasized()!] : []} />
-        <WelcomeGravityField testID="welcome-gravity" style={{
+      <View testID={'welcome-wall:' + (emphasized() ?? '')} style={{
+        position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', overflow: 'hidden',
+        opacity: backgroundOpacity,
+        maskImage: theme.token('welcome-background-mask'),
+      }}>
+        <WelcomeCoverWall testID="welcome-covers" paused={!visible()} covers={covers()}
+          highlightKeys={emphasized() ? [emphasized()!] : []} />
+        <WelcomeGravityField paused={!visible()} testID="welcome-gravity" style={{
           opacity: shadersAvailable() ? 1 : 0.75,
-          transform: [{ translateX: drift().x }, { translateY: drift().y }],
         }} />
-      </View>}
+      </View>
       <View style={{ alignItems: 'center', gap: theme.number('space-xs'), maxWidth: '100%' }}>
         <OcPhaseImage testID="welcome-logo" alt="OpenCard" logo style={{ width: 72, height: 72, marginBottom: theme.number('space-xs') }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs') }}>
-          <OcText bold size="lg">{t('app.welcome.prefix')}</OcText>
+          <OcText bold size="lg" style={{ textShadow: '0 1px 3px ' + theme.staticColor('bg-base', 0.82) }}>
+            {t('app.welcome.prefix')}
+          </OcText>
           <OcPhaseImage testID="welcome-wordmark" alt="OpenCard" logo={false} durationMs={12000} direction="reverse"
             style={{ width: 99, height: 33 }} />
         </View>
-        <OcText tone="muted" style={{ maxWidth: 360, textAlign: 'center' }}>{t('app.welcome.subtitle')}</OcText>
+        <OcText tone="muted" style={{ maxWidth: 360, textAlign: 'center',
+          textShadow: '0 1px 3px ' + theme.staticColor('bg-base', 0.82) }}>{t('app.welcome.subtitle')}</OcText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
           gap: theme.number('space-xs'), marginTop: theme.number('space-sm') }}>
           <OcButton testID="welcome-new" ref={shell.anchor('welcome.new-project')} icon="mdiPlus" variant="solid" size="lg"
             label={t('app.menu.newProject')} onPress={() => shell.command('new')} />
           <OcButton testID="welcome-open" icon="mdiFolderOpenOutline" variant="outline" size="lg"
             label={t('sidebar.openProject')} onPress={() => shell.command('open-project')} />
-          {shell.bridge.openTutorial && <OcButton testID="welcome-tutorial" icon="mdiSchoolOutline" variant="outline" size="lg"
-            label={shellText('体验教程', 'Try tutorial')} onPress={() => void shell.run(() => shell.bridge.openTutorial?.())} />}
         </View>
       </View>
       <OcButton testID="welcome-background" iconOnly icon="mdiPanoramaVariantOutline" variant={visible() ? 'soft' : 'ghost'}
