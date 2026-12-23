@@ -1,8 +1,10 @@
-import { mount, signal, View } from 'nsh';
+import { cleanup, mount, signal, View } from 'nsh';
+import { OpenCardNative } from 'opencard-native';
+import { setLocale } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { ThemeProvider } from '../../theme/ThemeProvider';
-import { ExportDialog } from './ExportDialog';
+import { ExportDialog, ExportPage } from './ExportDialog';
 import { applyRuleKind, facesOf, matchExportDocuments } from './exportModel';
 import type {
   ExportIntent,
@@ -43,6 +45,7 @@ function planFor(intent: ExportIntent): ExportPlanSummary {
 
 export function ExportStudioTestApp() {
   const open = signal(false);
+  const page = signal(false);
   const log = signal('');
   let stored = seedProfiles();
   let counter = 0;
@@ -77,21 +80,40 @@ export function ExportStudioTestApp() {
     },
   };
 
+  function NativePage() {
+    const stream = OpenCardNative.createEventStream(), workspace = OpenCardNative.createWorkspace(stream);
+    const projectRoot = 'assets/resources/templates/tutorial/content';
+    cleanup(() => { workspace.dispose(); stream.dispose(); });
+    let sessionId: string;
+    try {
+      workspace.openProject(projectRoot);
+      sessionId = JSON.parse(workspace.openDocument('四色数字牌.ocdocument')).sessionId;
+    } catch (err) { return <OcText>{String(err)}</OcText>; }
+    const preview: ExportStudioPorts = { ...ports,
+      planPreview: async intent => ({ ...planFor(intent), previewCount: 2 }),
+      previewPage: async (_, i) => ({ widthMm: 63, heightMm: 88, items: [
+        { sessionId, face: i ? 'back' : 'front', xMm: 0, yMm: 0, widthMm: 63, heightMm: 88 },
+      ] }),
+    };
+    return <ExportPage open ports={preview} workspace={workspace} projectRoot={projectRoot} onRequestClose={() => page.set(false)} />;
+  }
   return (
     <ThemeProvider>
-      <View style={{ padding: 16, gap: 8 }}>
+      <View style={{ flex: 1 }}>
+      {page() ? <NativePage /> : <View style={{ padding: 16, gap: 8 }}>
         <OcButton label="Open export" onPress={() => open.set(true)} />
+        <OcButton label="Open page" onPress={() => page.set(true)} />
         <OcText testID="port-log">{log()}</OcText>
         <ExportDialog
           open={open()}
           ports={ports}
           onRequestClose={() => open.set(false)}
         />
+      </View>}
       </View>
     </ThemeProvider>
   );
 }
 
-import { setLocale } from '../../foundation/i18n';
 setLocale('en-US');
 mount(ExportStudioTestApp);

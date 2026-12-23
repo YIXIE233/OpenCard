@@ -20,6 +20,8 @@ export interface ExportPlanIssue {
 }
 
 export interface ExportPlanSummary {
+  /** Native plan entry count (images/objects) or imposed sheet count (PDF). */
+  previewCount?: number;
   unavailable?: boolean;
   documentCount: number;
   cardCount: number;
@@ -88,7 +90,18 @@ export interface ExportPdfIntent extends ExportIntentBase {
 
 export type ExportIntent = ExportImagesIntent | ExportObjectsIntent | ExportPdfIntent;
 
+export interface ExportPreviewPage {
+  widthMm: number;
+  heightMm: number;
+  items: readonly {
+    sessionId: string; instanceId?: string | null; face: 'front' | 'back';
+    xMm: number; yMm: number; widthMm: number; heightMm: number;
+  }[];
+}
+
 export interface ExportStudioPorts {
+  previewPage?(intent: ExportIntent, index: number): Promise<ExportPreviewPage>;
+  revealProfile?(id: string): void;
   /** Project document paths (projection for the documents field). */
   listDocuments(): Promise<readonly string[]>;
   /** Load every .opencard/exports/*.json profile (one per file). */

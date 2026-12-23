@@ -81,19 +81,7 @@ export function CdePreview(props: Frame & {
   </View>;
 }
 
-export function DotGrid(props: { spacing: number; size: Frame['size'] }) {
-  const theme = useOcTheme();
-  return <Canvas testID="cde-dot-grid" style={{ position: 'absolute', width: '100%', height: '100%', pointerEvents: 'none' }}
-    draw={ctx => {
-      if (!(props.spacing > 0)) return;
-      // The reference grid is a fixed screen-mm pattern, independent of card zoom.
-      const step = props.spacing * pxPerMm(1);
-      ctx.fillStyle = theme.color('fg-subtle', 0.38);
-      for (let y = 0; y <= props.size.height; y += step) {
-        for (let x = 0; x <= props.size.width; x += step) ctx.fillRect(x - 1, y - 1, 2, 2);
-      }
-    }} />;
-}
+export { DotGrid } from '../card-rendering/DotGrid';
 
 function InfoLine(props: { text: string }) {
   const theme = useOcTheme();

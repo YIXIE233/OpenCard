@@ -1,4 +1,6 @@
-import { cleanup, effect, Scroll, signal, View } from 'nsh';
+import { cleanup, effect, signal, View } from 'nsh';
+import { ExportPageLayout } from './ExportPageLayout';
+import type { ExportPreviewSource } from './ExportPreview';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { OcDialog } from '../../components/standard/OcDialog';
@@ -17,7 +19,7 @@ import { createExportProfile } from './exportTypes';
 import { t } from '../../foundation/i18n';
 import { exportLabel } from './exportMessages';
 
-export interface ExportDialogProps {
+export interface ExportDialogProps extends ExportPreviewSource {
   open: boolean;
   ports: ExportStudioPorts;
   documents?: readonly string[];
@@ -120,6 +122,7 @@ export function ExportDialog(props: ExportDialogProps) {
     if (busy()) return;
     const found = profiles().find(item => item.id === id);
     if (!found) return;
+    status.set('');
     activeId.set(id);
     plan.set(null);
     progress.set(null);
@@ -137,16 +140,30 @@ export function ExportDialog(props: ExportDialogProps) {
       .catch(() => status.set(exportLabel('saveFailed')));
   };
 
-  const saveProfile = () => {
+  const duplicateProfile = (source: ExportProfile) => {
+    if (busy()) return;
+    const copy = cloneProfile(source);
+    copy.id = props.ports.createProfileId();
+    const names = new Set(profiles().map(p => p.name));
+    let i = 2;
+    while (names.has(copy.name)) copy.name = source.name + ' (' + i++ + ')';
+    props.ports.saveProfile(copy)
+      .then(() => reloadProfiles(copy.id))
+      .then(() => status.set(exportLabel('created')))
+      .catch(() => status.set(exportLabel('saveFailed')));
+  };
+
+  const saveProfile = (done?: (ok: boolean) => void) => {
     const current = draft();
-    if (!current || busy()) return;
+    if (!current || busy()) { done?.(false); return; }
     props.ports.saveProfile(cloneProfile(current))
       .then(() => props.ports.listProfiles())
       .then(list => {
         profiles.set(list);
         status.set(exportLabel('saved'));
+        done?.(true);
       })
-      .catch(() => status.set(exportLabel('saveFailed')));
+      .catch(() => { status.set(exportLabel('saveFailed')); done?.(false); });
   };
 
   const deleteProfile = () => {
@@ -215,7 +232,7 @@ export function ExportDialog(props: ExportDialogProps) {
         label={t('projectExport.saveProfile')} testID="save-profile"
         variant="outline"
         disabled={!draft() || busy()}
-        onPress={saveProfile}
+        onPress={() => saveProfile()}
       />
       <OcButton
         label={busy() ? t('projectExport.progress.title') : t('projectExport.submit')} testID="start-export"
@@ -226,36 +243,14 @@ export function ExportDialog(props: ExportDialogProps) {
     </View>
   );
 
-  if (props.presentation === 'page') {
-    return <View testID="export-page" style={{ flex: 1, minWidth: 0, minHeight: 0,
-      backgroundColor: theme.color('bg-base') }}>
-      <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16,
-        borderBottomWidth: 1, borderColor: theme.color('border-default'), backgroundColor: theme.color('bg-raised') }}>
-        <OcText bold style={{ flex: 1 }}>{exportLabel('title')}</OcText>
-        <OcButton size="sm" iconOnly icon="mdiClose" testID="close-export-page"
-          accessibilityLabel={t('app.shell.close')} disabled={busy()} onPress={props.onRequestClose} />
-      </View>
-      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>
-        <View style={{ width: 260, minHeight: 0, padding: theme.number('space-sm'),
-          borderRightWidth: 1, borderColor: theme.color('border-default') }}>
-          <ExportProfileManager profiles={profiles()} activeId={activeId()} disabled={busy()}
-            onSelect={selectProfile} onCreate={createProfile} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: theme.number('space-sm'), padding: theme.number('space-md') }}>
-          {status() ? <OcText testID="export-status" size="sm" tone="muted">{status()}</OcText> : null}
-          <ExportPlanPreview plan={plan()} progress={progress()} />
-        </View>
-        <Scroll style={{ width: 360, minHeight: 0, padding: theme.number('space-sm'),
-          borderLeftWidth: 1, borderColor: theme.color('border-default') }}>
-          {draft() && !busy() ? <ExportProfileEditor profile={draft()!} documents={documentsState()}
-            disabled={busy()} onChange={next => { plan.set(null); progress.set(null); draft.set(next); }} />
-            : <OcText size="sm" tone="muted">{t('projectExport.noProfiles')}</OcText>}
-        </Scroll>
-      </View>
-      <View style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: theme.number('space-sm'),
-        borderTopWidth: 1, borderColor: theme.color('border-default') }}>{footer}</View>
-    </View>;
-  }
+  // Full page uses the same profile/plan/job transaction as the modal.
+  if (props.presentation === 'page') return props.open ? <ExportPageLayout
+    projectRoot={props.projectRoot} workspace={props.workspace} ports={props.ports}
+    profiles={profiles()} documents={documentsState()} profile={draft()} plan={plan()} progress={progress()}
+    status={status()} busy={busy()} running={running()} canStart={canStart()} select={selectProfile}
+    update={next => { plan.set(null); progress.set(null); status.set(''); draft.set(next); }}
+    create={createProfile} duplicate={duplicateProfile} save={saveProfile} remove={deleteProfile}
+    start={startExport} stop={cancelExport} close={props.onRequestClose} /> : null;
 
   return (
     <OcDialog

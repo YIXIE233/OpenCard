@@ -12,6 +12,7 @@ import {
   PDF_EXPORT_DPI,
 } from './index';
 import type { ExportObjectsIntent, ExportPdfIntent, ExportProfile } from './index';
+import { pageRange, pageWheel } from './ExportPreview';
 
 const start = () => open('./ExportStudioTestApp.tsx', {
   platform: 'windows', width: 1100, height: 900,
@@ -21,6 +22,46 @@ async function openExport(app: Awaited<ReturnType<typeof start>>) {
   await app.press('Open export');
   await app.waitFor('Weekly images');
 }
+
+test('page mode loads the real tutorial session read-only and turns isolated preview pages', async () => {
+  const app = await start();
+  await app.press('Open page');
+  await app.waitFor('export-summary');
+  await app.waitFor('painted-front');
+  expect(app.texts('export-page-label')).toEqual(['1 / 2']);
+  expect(Math.abs(app.layout('export-sheet')!.width - 357)).toBeLessThan(2);
+  await app.press('export-next');
+  await app.waitFor('painted-back');
+  expect(app.texts('export-page-label')).toEqual(['2 / 2']);
+  await app.press('export-edit');
+  await app.waitFor('save-profile');
+  await app.press('export-discard');
+  await app.waitFor('export-summary');
+  await app.press('export-duplicate');
+  await app.waitFor('id:export-profile:profile-new-1');
+  await app.press('export-delete');
+  await app.waitFor('Profile deleted');
+  expect(app.shows('id:export-profile:profile-new-1')).toBe(false);
+  await app.press('start-export');
+  await app.waitFor('cancel-export');
+  await app.press('cancel-export');
+  await app.waitFor('Export cancelled');
+  await app.press('close-export-page');
+  expect(app.shows('export-page')).toBe(false);
+});
+
+test('wheel threshold and cooldown advance one spread; objects count pairs, PDF handles trailing pages', () => {
+  const moves: number[] = [];
+  const wheel = pageWheel(d => moves.push(d));
+  wheel(0, 39, 0);
+  wheel(0, 1, 1);
+  wheel(-60, 0, 180);
+  wheel(-60, 0, 181);
+  expect(moves).toEqual([1, -1]);
+  expect(pageRange(3, 6, 'objects', false).label).toEqual({ current: 2, total: 3 });
+  expect(pageRange(3, 5, 'pdf', true).label).toEqual({ current: '3–4', total: 5 });
+  expect(pageRange(4, 5, 'pdf', true).label).toEqual({ current: 5, total: 5 });
+});
 
 test('export profile defaults, serialization and intent forcing are stable', () => {
   const base = createExportProfile('Sample', 'profile-sample');
