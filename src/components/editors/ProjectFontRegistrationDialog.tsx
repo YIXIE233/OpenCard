@@ -1,4 +1,5 @@
 import { signal, View } from 'nsh';
+import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../base/OcButton';
 import { OcCheckbox } from '../base/OcCheckbox';
@@ -26,8 +27,9 @@ import { registryPicker } from './RegistryPicker';
 import type { PickerResult } from './RegistryPicker';
 
 export interface ProjectFontSlotPickAssignment {
-  slotKey: ProjectFontSlotKey;
+  slotKey?: ProjectFontSlotKey;
   sourcePath: string;
+  collectionIndex?: number;
 }
 export interface ProjectFontRegistrationDialogProps {
   open: boolean;
@@ -38,6 +40,7 @@ export interface ProjectFontRegistrationDialogProps {
   busy?: boolean;
   error?: string;
   systemFamilies?: readonly ProjectFontSystemFamilySource[];
+  loadSystemFamilies?: () => Promise<readonly ProjectFontSystemFamilySource[]>;
   onPickSlot?: (slotKey: ProjectFontSlotKey) => PickerResult<string>;
   onPickFiles?: () => PickerResult<readonly ProjectFontSlotPickAssignment[]>;
   onClose?: () => void;
@@ -58,6 +61,14 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
   const theme = useOcTheme();
   const picker = registryPicker(() => props.busy);
   const selectedSystem = signal<readonly string[]>([]);
+  const loadedSystem = signal<readonly ProjectFontSystemFamilySource[]>([]);
+  const systemFamilies = () => props.systemFamilies ?? loadedSystem();
+  const systemQuery = signal('');
+  const pickSystem = () => {
+    mode.set('system');
+    if (systemFamilies().length || !props.loadSystemFamilies) return;
+    void picker.run<readonly ProjectFontSystemFamilySource[]>(props.loadSystemFamilies, loadedSystem.set);
+  };
   const editing = () => !!props.originalKey;
   const existing = () => (props.families ?? []).find(f => f.key === props.originalKey);
   const taken = () => [...(props.takenKeys ?? []), ...(props.reservedKeys ?? [])];
@@ -73,37 +84,53 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
   const name = signal(original?.name ?? '');
   const keyDraft = signal(original?.key ?? '');
   const slots = signal<SlotSources>(initial);
+  const indices = new Map<ProjectFontSlotKey, number>();
+  const autoSources = signal<readonly string[]>([]);
+  const selectedFiles = () => new Set([...autoSources(), ...Object.values(slots()).filter(Boolean)]).size;
+  let automaticName = false;
   const advanced = signal(editing());
   const generatedKey = () => createAvailableFontKey(name() || 'font', taken(), 'font');
   const effectiveKey = () => keyDraft() || generatedKey();
   const validation = () => validateFontFamilyDraft(
-    { key: effectiveKey(), name: name(), slots: slots() }, taken(), props.originalKey);
+    { key: effectiveKey(), name: name(), slots: slots(), autoSources: autoSources() }, taken(), props.originalKey);
   const canSubmit = () => mode() === 'system'
-    ? selectedSystem().length > 0 : !validation() && !!Object.values(slots()).filter(Boolean).length;
+    ? selectedSystem().length > 0 : !validation();
   const setSlot = (slotKey: ProjectFontSlotKey, source: string) => {
+    indices.delete(slotKey);
     slots.set({ ...slots(), [slotKey]: source });
   };
   const pickSlot = (slotKey: ProjectFontSlotKey) => {
     void picker.run<string>(() => props.onPickSlot?.(slotKey), path => { if (path) setSlot(slotKey, path); });
   };
   const pickFiles = () => {
-    mode.set('files');
     void picker.run<readonly ProjectFontSlotPickAssignment[]>(() => props.onPickFiles?.(), assignments => {
       if (!assignments.length) return;
-      const next = { ...slots() };
+      const next: SlotSources = {};
+      const automatic: string[] = [];
+      indices.clear();
       for (const item of assignments) {
-        if (!next[item.slotKey]) next[item.slotKey] = item.sourcePath;
-        if (!name()) name.set(nameFromPath(item.sourcePath));
+        if (!item.slotKey) automatic.push(item.sourcePath);
+        else if (!next[item.slotKey]) {
+          next[item.slotKey] = item.sourcePath;
+          if (item.collectionIndex != null) indices.set(item.slotKey, item.collectionIndex);
+        }
       }
+      automaticName = !editing() && !!automatic.length;
+      if (!editing()) {
+        name.set(nameFromPath(assignments[0]!.sourcePath));
+        keyDraft.set('');
+      }
+      autoSources.set(automatic);
       slots.set(next);
       advanced.set(true);
+      mode.set('files');
     });
   };
   const submit = () => {
     if (picker.busy() || !canSubmit() || mode() === 'choose') return;
     if (mode() === 'system') {
       const used = [...taken()];
-      const families = (props.systemFamilies ?? [])
+      const families = systemFamilies()
         .filter(item => selectedSystem().includes(item.name))
         .map(item => {
           const key = createAvailableFontKey(item.name, used, 'font');
@@ -111,7 +138,7 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
           const slotRequests: ProjectFontFamilyRegistrationRequest['families'][number]['slots'] = {};
           for (const slotKey of PROJECT_FONT_SLOT_KEYS) {
             const source = item.slots[slotKey];
-            if (source) slotRequests[slotKey] = { sourcePath: source };
+            if (source) slotRequests[slotKey] = typeof source === 'string' ? { sourcePath: source } : source;
           }
           return { key, name: item.name, slots: slotRequests };
         });
@@ -127,10 +154,14 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
       if (!parsed) continue;
       const original = family?.files[parsed.weight]?.[parsed.style];
       slotRequests[slotKey] = { sourcePath: source,
+        ...(indices.has(slotKey) ? { collectionIndex: indices.get(slotKey) } : {}),
         ...(original ? { originalSource: original } : {}) };
     }
     props.onSubmit?.({ families: [{
       ...(props.originalKey ? { originalKey: props.originalKey } : {}),
+      ...(autoSources().length ? {
+        autoSources: autoSources(), useFamilyName: automaticName, generateKey: !editing() && !keyDraft(),
+      } : {}),
       key: effectiveKey(), name: name().trim(), slots: slotRequests,
     }] });
   };
@@ -161,6 +192,7 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
           {source ? (
             <OcButton size="sm" variant="ghost" icon="mdiTrashCanOutline" iconOnly
               accessibilityLabel={'Remove ' + slotKey}
+              disabled={picker.busy()}
               onPress={() => setSlot(slotKey, '')} />
           ) : null}
         </View>
@@ -171,10 +203,12 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
     <View style={{ gap: theme.number('space-sm') }}>
       <View style={{ flexDirection: 'row', gap: theme.number('space-xs'),
         alignItems: 'center' }}>
-        <OcText bold>{Object.values(slots()).filter(Boolean).length} files selected</OcText>
+        <OcText bold>{selectedFiles()} files selected</OcText>
         {!editing() ? (
           <OcButton size="sm" variant="ghost" label="Choose again" disabled={picker.busy()}
-            onPress={() => { mode.set('choose'); slots.set({}); name.set(''); keyDraft.set(''); }} />
+            onPress={() => {
+              mode.set('choose'); slots.set({}); indices.clear(); autoSources.set([]); name.set(''); keyDraft.set('');
+            }} />
         ) : null}
         <OcButton size="sm" variant="outline" label="Choose files" disabled={picker.busy()}
           onPress={pickFiles} />
@@ -182,19 +216,22 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
           label={advanced() ? 'Simple settings' : 'Advanced'}
           onPress={() => advanced.set(!advanced())} />
       </View>
+      {autoSources().length ? <OcText size="sm" tone="muted" truncate>
+        {t('projectConfig.fonts.faces') + ': ' + autoSources().map(baseName).join(', ')}
+      </OcText> : null}
       {advanced() ? (
         <View style={{ gap: theme.number('space-sm') }}>
           <View style={fieldGap}>
             <OcText size="sm">Name</OcText>
             <OcFieldInput fullWidth value={name()} accessibilityLabel="Font name"
-              invalid={!name().trim()} onChange={name.set} />
+              disabled={picker.busy()} invalid={!name().trim()} onChange={value => { automaticName = false; name.set(value); }} />
           </View>
           <View style={fieldGap}>
             <OcText size="sm">Key</OcText>
             <OcFieldInput fullWidth mono value={keyDraft()} placeholder={generatedKey()}
               accessibilityLabel="Font key"
               invalid={!!keyDraft() && !!validation()}
-              onChange={keyDraft.set} />
+              disabled={picker.busy()} onChange={keyDraft.set} />
           </View>
           {PROJECT_FONT_WEIGHTS.map(weight => (
             <View style={{ flexDirection: 'row', gap: theme.number('space-sm'),
@@ -212,14 +249,18 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
     <View style={{ gap: theme.number('space-xs') }}>
       <OcButton size="sm" variant="ghost" label="Back to source choice" disabled={picker.busy()}
         onPress={() => mode.set('choose')} />
-      {(props.systemFamilies ?? []).length ? (props.systemFamilies ?? []).map(item => (
+      <OcFieldInput fullWidth value={systemQuery()} placeholder={t('projectConfig.fonts.searchSystemFonts')} onChange={systemQuery.set} />
+      {systemFamilies().length ? systemFamilies()
+        .filter(item => item.name.toLowerCase().includes(systemQuery().trim().toLowerCase())).map(item => (
         <OcCheckbox
           label={item.name}
           checked={selectedSystem().includes(item.name)}
           disabled={picker.busy()}
           onChange={checked => toggleSystem(item.name, checked)}
         />
-      )) : <OcText tone="muted">No system fonts provided by host</OcText>}
+      )) : <OcText tone="muted">
+        {t(picker.busy() ? 'projectConfig.fonts.systemFontsLoading' : 'projectConfig.fonts.systemFontsEmpty')}
+      </OcText>}
     </View>
   );
   const chooseBody = (
@@ -227,7 +268,7 @@ function RegistrationForm(props: ProjectFontRegistrationDialogProps) {
       <OcButton label="Import font files" variant="soft" block disabled={picker.busy()}
         onPress={pickFiles} />
       <OcButton label="Import system fonts" variant="soft" block disabled={picker.busy()}
-        onPress={() => mode.set('system')} />
+        onPress={pickSystem} />
     </View>
   );
   return (

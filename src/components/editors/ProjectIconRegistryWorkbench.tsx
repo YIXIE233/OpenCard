@@ -174,10 +174,10 @@ export function ProjectIconRegistryWorkbench(props: ProjectIconRegistryWorkbench
           tail: [
             t('projectConfig.icons.iconCount', { count: series.icons.length }),
             { key: 'configure', title: t('projectConfig.icons.configureIconSet'), icon: 'mdiCogOutline' },
-            {
+            ...(props.onRemoveSeries ? [{
               key: 'remove', title: t('projectConfig.icons.removeSeries'),
               icon: 'mdiTrashCanOutline', iconTone: 'danger' as const,
-            },
+            }] : []),
           ],
         }];
       })),

@@ -1,5 +1,5 @@
 import type {
-  ProjectIconCatalogEntry, ProjectIconRegistrationRequest, ProjectIconSeries, ProjectIconSize,
+  ProjectIconCatalogEntry, ProjectIconRegistrationRequest, ProjectIconRegistryDocument, ProjectIconSeries, ProjectIconSize,
 } from './ProjectIconModel';
 
 export type ProjectIconPickOptions = {
@@ -33,6 +33,10 @@ export interface ProjectIconRegistryPort {
 
 export interface ProjectIconRegistrySessionPort {
   readonly content: string;
+  /** A directly opened icon-set.json has one fixed folder key and set-relative files. */
+  readonly singleSet?: boolean;
+  readRegistry?(): ProjectIconRegistryDocument | null;
+  updateSeries?(series: readonly ProjectIconSeries[]): void;
   updateContent(text: string): void;
   save(): Promise<void>;
 }

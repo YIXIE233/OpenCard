@@ -1,4 +1,4 @@
-import { cleanup, computed, signal } from 'nsh';
+import { cleanup, computed, Image, signal } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import { OpenCardNative } from 'opencard-native';
 import type { OcTransposedGridHandle } from 'opencard-native';
@@ -8,14 +8,13 @@ import type { DictionaryIntent, DictionaryWorkbookPreview } from '../components/
 import { ProjectConfigEditor } from '../components/editors/ProjectConfigEditor';
 import type { ProjectConfigIntent, ProjectConfigProjection } from '../components/editors/ProjectConfigModel';
 import { ProjectFontRegistryFileEditor } from '../components/editors/ProjectFontRegistryFileEditor';
-import { fontFamilyFromDraft } from '../components/editors/ProjectFontRegistryModel';
 import type { ProjectFontRegistryDocument } from '../components/editors/ProjectFontRegistryModel';
 import { ProjectCustomBlockRegistryFileEditor } from '../components/editors/ProjectCustomBlockRegistryFileEditor';
 import { upsertCollection, removeCollection, removeBlock } from '../components/editors/ProjectCustomBlockModel';
 import type { CustomBlockRegistryDocument } from '../components/editors/ProjectCustomBlockModel';
-import { ProjectIconRegistryWorkbench } from '../components/editors/ProjectIconRegistryWorkbench';
-import { parseProjectIconSeries, toKeySlug } from '../components/editors/ProjectIconModel';
-import type { ProjectIconSeries } from '../components/editors/ProjectIconModel';
+import { ProjectIconRegistryFileEditor } from '../components/editors/ProjectIconRegistryFileEditor';
+import type { ProjectIconFilePort, ProjectIconPickOptions } from '../components/editors/ProjectIconPorts';
+import { t } from '../foundation/i18n';
 import { PackageManagerEditor } from '../components/editors/PackageManagerEditor';
 import { PackageManifestEditor } from '../components/editors/PackageManifestEditor';
 import { manifestCoordinate, normalizePackageManifest } from '../components/editors/PackageModel';
@@ -26,6 +25,8 @@ import type { ShellController } from '../features/shell/controller';
 import { basename, entries, imageUrl, importPackage, join } from './nativeFiles';
 import { resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
 import { specimenPort } from './nativeMedia';
+import { importProjectFonts, systemFontSources } from './nativeResourcesFonts';
+import { nativeIconPorts } from './nativeResourcesIcons';
 
 export interface Context { docs: Sessions; slot: EditorSlot; shell: ShellController }
 function json<T>(doc: DocumentSession) {
@@ -121,19 +122,39 @@ export function Dictionary(props: Context) {
   return <DictionaryEditor projection={projection()} workbookPreview={preview()} onIntent={i => void shell.run(() => apply(i))} />;
 }
 
+function resourceSession({ docs, slot }: Context) {
+  const { tab, project } = slot;
+  const doc = docs.get(tab);
+  const checkSession = () => {
+    if (docs.root() !== project || !docs.session(tab.id) || docs.get(tab) !== doc) {
+      throw new Error('Project or document changed during import');
+    }
+  };
+  return { ws: docs.ws, project, doc, checkSession };
+}
+
 export function Fonts(props: Context) {
-  const { docs, slot } = props;
-  const doc = docs.get(slot.tab);
+  const { ws, project, doc, checkSession } = resourceSession(props);
   const data = json<ProjectFontRegistryDocument>(doc);
-  const { specimen, face } = specimenPort(docs.ws);
+  const { specimen, face } = specimenPort(ws);
+  const options = {
+    title: t('projectConfig.fonts.pickTitle'), directory: join(project, '.opencard/fonts'),
+    filters: [{ name: t('projectConfig.fonts.fileType'), extensions: ['ttf', 'otf', 'ttc', 'otc'] }],
+  };
   return <ProjectFontRegistryFileEditor document={data() ?? null} rawText={doc.text()} onSaveRepair={doc.update}
-    preview={{ specimen, resolveFace: path => face(resolveWorkspacePath(slot.project, path)) }}
-    onPickSlot={async () => (await FileDialog.openFile()) ?? undefined}
-    onPickFiles={async () => (await FileDialog.openFiles()).map(sourcePath => ({ sourcePath, slotKey: 'normal.upright' as const }))}
-    onSubmitRegistration={req => {
-      const families = req.families.map(fontFamilyFromDraft);
-      const rest = data()?.families?.filter(f => !families.some(n => n.key === f.key)) ?? [];
-      change(doc, { ...data(), families: [...rest, ...families] });
+    preview={{ specimen, resolveFace: path => face(resolveWorkspacePath(project, path)) }}
+    onPickSlot={() => FileDialog.openFile(options)}
+    onPickFiles={async () => (await FileDialog.openFiles(options)).map(sourcePath => ({ sourcePath }))}
+    loadSystemFamilies={async () => systemFontSources(JSON.parse(await ws.listSystemFonts()))}
+    onSubmitRegistration={async req => {
+      checkSession();
+      const before = doc.text();
+      const registry = data();
+      if (!registry) throw new Error('Invalid font registry');
+      const next = await importProjectFonts(ws, project, registry, req);
+      checkSession();
+      if (doc.text() !== before) throw new Error('Font registry changed during import');
+      doc.update(JSON.stringify(next, null, 2));
     }}
     onSubmitComposition={({ originalKey, ...next }) => {
       const rest = data()?.compositions?.filter(c => c.key !== (originalKey ?? next.key)) ?? [];
@@ -160,25 +181,20 @@ export function Blocks(props: Context) {
 }
 
 export function Icons(props: Context) {
-  const { docs, slot, shell } = props;
-  const doc = docs.get(slot.tab);
-  const data = json<ProjectIconSeries & { iconSeries?: ProjectIconSeries[] }>(doc);
-  const series = () => parseProjectIconSeries(data()?.iconSeries ?? [data()]) ?? [];
-  function update(next: readonly ProjectIconSeries[]) {
-    change(doc, data()?.iconSeries ? { ...data(), iconSeries: next } : next[0] ?? { ...data(), icons: [] });
-  }
-  async function add(key: string) {
-    const files = await FileDialog.openFiles();
-    const icons = files.map(path => {
-      const name = basename(path);
-      return { iconKey: toKeySlug(name.split('.')[0]!), name, source: relativeWorkspacePath(slot.project, path) ?? path,
-        tint: 'original' as const };
-    });
-    update(series().map(s => s.key === key ? { ...s, icons: [...s.icons, ...icons] } : s));
-  }
-  return <ProjectIconRegistryWorkbench series={series()} resolveAssetSrc={p => imageUrl(resolveWorkspacePath(slot.project, p))}
-    onUpdateSeries={update} onRemoveSeries={key => update(series().filter(s => s.key !== key))}
-    onAddIcons={key => void shell.run(() => add(key))} />;
+  const { ws, project, doc, checkSession } = resourceSession(props);
+  const options = (pick: ProjectIconPickOptions) => ({
+    title: pick.title, directory: pick.defaultPath, filters: [{ name: pick.fileTypeName, extensions: [...pick.extensions] }],
+  });
+  const filePort: ProjectIconFilePort = {
+    pickFiles: pick => FileDialog.openFiles(options(pick)),
+    pickFile: pick => FileDialog.openFile(options(pick)),
+    pickDirectory: title => FileDialog.openFolder({ title }),
+    readDirectory: async path => entries(ws, path),
+    loadRasterDimensions: path => Image.getSize(imageUrl(path)),
+    resolveAssetSrc: imageUrl,
+  };
+  const { session, registryPort } = nativeIconPorts(ws, project, doc, filePort, checkSession);
+  return <ProjectIconRegistryFileEditor session={session} registryPort={registryPort} filePort={filePort} />;
 }
 
 export function Packages(props: Context) {

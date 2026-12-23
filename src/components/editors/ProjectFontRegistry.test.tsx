@@ -61,6 +61,19 @@ test('font registration assigns picked files to slots and submits a request', as
   await app.waitFor('text:intent:submit-registration:demo-regular');
 });
 
+test('cancelling after a font pick discards the draft without a registration intent', async () => {
+  const app = await start();
+  await app.press('role:button[Add font]');
+  await app.waitFor('Import font files');
+  await app.press('role:button[Import font files]');
+  await app.waitFor('2 files selected');
+  await app.press('role:button[Cancel]');
+  await app.waitFor('text:intent:register-family');
+  await app.press('role:button[Add font]');
+  await app.waitFor('Import font files');
+  expect(app.shows('2 files selected')).toBe(false);
+});
+
 test('font composition adds members, reorders them and submits in order', async () => {
   const app = await start();
   await app.press('role:button[Add set]');

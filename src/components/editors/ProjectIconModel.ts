@@ -207,7 +207,8 @@ export function parseProjectIconSeries(value: unknown): ProjectIconSeries[] | nu
     const icons: ProjectIcon[] = [];
     for (const icon of candidate.icons) {
       if (!isRecord(icon)) return null;
-      const parsed = parseProjectIcon(icon, icon.iconKey, icon.source);
+      // Native aggregates retain the on-disk manifest's "key"; the editor uses "iconKey".
+      const parsed = parseProjectIcon(icon, icon.iconKey ?? icon.key, icon.source);
       if (!parsed) return null;
       icons.push(parsed);
     }
