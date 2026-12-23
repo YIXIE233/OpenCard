@@ -54,7 +54,7 @@ NSH pin: `d596c3c5da798b9abec6438bd854fea1f6b0d08e`. Local logs below are relati
   glyph remain visible differences in the overlay.
 - Clean `14f7873`, Windows native development host: Draft, Desktop tutorial and Images passed
   (`integration2/{draft,tutorial,images}-win.log`). Rust 385 passed, types and architecture clean.
-  On Ubuntu WSLg GTK4/X11, the same revision passed Rust (379), types and Draft under GL and Cairo
+  On Ubuntu WSLg GTK4/X11, the same revision passed Rust (381), types and Draft under GL and Cairo
   (`linux/14f7873/`). Both Linux tutorial runs reached the grid but stopped on an ambiguous
   `高度` selector. Drafts use a temporary profile and picker substitute, not a system picker.
 - Integration `4a09423`: Rust, types and architecture passed; Windows headless **330/333**
