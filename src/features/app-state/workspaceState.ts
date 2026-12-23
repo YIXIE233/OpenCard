@@ -39,6 +39,8 @@ export interface WorkspaceState {
   packageBuilder?: ProjectPackageBuilderState;
   panes: readonly EditorPane[];
   activePane: number;
+  /** One replaceable session across the workbench, independent of the tab's pin/sort order. */
+  previewId?: string;
   split: 'horizontal' | 'vertical';
   ratio: number;
 }
@@ -106,12 +108,15 @@ export function normalizeWorkspaceState(raw?: unknown): WorkspaceState {
   const collapsedSections = names(record(state.projectProfile).collapsedSections);
   const panes = (Array.isArray(state.panes) ? state.panes : []).slice(0, 2).map(normalizePane).filter(p => p.tabs.length);
   if (!panes.length) panes.push({ tabs: [], active: '' });
+  const views = panes.flatMap(pane => pane.tabs.filter(tab => tab.id === state.previewId));
+  const preview = views.length === 1 ? views[0] : undefined;
   return {
     expandedDirectories: names(state.expandedDirectories, true),
     ...(collapsedLists.length || Object.keys(listWeights).length ? { sidebar: { collapsedLists, listWeights } } : {}),
     ...(collapsedSections.length ? { projectProfile: { collapsedSections } } : {}),
     ...(state.packageBuilder ? { packageBuilder: normalizeBuilder(state.packageBuilder) } : {}),
     panes, activePane: state.activePane === 1 && panes.length > 1 ? 1 : 0,
+    ...(preview && !preview.pinned && preview.mode === 'edit' ? { previewId: preview.id } : {}),
     split: state.split === 'horizontal' ? 'horizontal' : 'vertical',
     ratio: bounded(state.ratio, 0.5, 0.2, 0.8),
   };
@@ -136,7 +141,7 @@ export function updateProjectWorkspaceState(states: States, path: string, update
 }
 
 export type TabAction =
-  | { kind: 'open'; tab: EditorTab }
+  | { kind: 'open'; tab: EditorTab; preview?: boolean }
   | { kind: 'activate' | 'pin' | 'close' | 'closeOthers'; id: string }
   | { kind: 'reorder'; id: string; target: string }
   | { kind: 'split'; id: string; direction: WorkspaceState['split'] };
@@ -151,18 +156,26 @@ export function changeTabs(state: WorkspaceState, action: TabAction, index = sta
   const panes = [...state.panes];
   let active = pane.active;
   let tabs = [...pane.tabs];
+  let previewId = state.previewId;
   switch (action.kind) {
     case 'activate': active = id; break;
     case 'open':
       if (at < 0) tabs.push(action.tab);
+      if (action.preview) previewId = id;
+      else if (previewId === id) previewId = undefined;
       active = id;
       break;
-    case 'pin': tabs[at] = { ...tab!, pinned: !tab!.pinned }; break;
+    case 'pin':
+      if (previewId === id) previewId = undefined;
+      tabs[at] = { ...tab!, pinned: !tab!.pinned };
+      break;
     case 'close':
+      if (previewId === id) previewId = undefined;
       tabs.splice(at, 1);
       if (active === id) active = (tabs[at] ?? tabs[at - 1])?.id ?? '';
       break;
     case 'closeOthers':
+      if (previewId !== id && tabs.some(t => t.id === previewId && !t.pinned)) previewId = undefined;
       tabs = tabs.filter(t => t.id === id || t.pinned);
       active = id;
       break;
@@ -177,10 +190,18 @@ export function changeTabs(state: WorkspaceState, action: TabAction, index = sta
       const other = 1 - index;
       const items = panes[other]?.tabs ?? [];
       panes[other] = { tabs: items.some(t => t.id === id) ? items : [...items, tab!], active: id };
-      return { ...state, panes, activePane: other, split: action.direction };
+      if (previewId === id) previewId = undefined;
+      return { ...state, panes, previewId, activePane: other, split: action.direction };
     }
   }
   panes[index] = { tabs, active };
   if (!tabs.length && panes.length === 2) panes.splice(index, 1);
-  return { ...state, panes, activePane: Math.min(index, panes.length - 1) };
+  const activePane = action.kind === 'close' ? state.activePane : index;
+  return { ...state, panes, previewId, activePane: Math.min(activePane, panes.length - 1) };
+}
+
+export function closePreview(state: WorkspaceState, id = state.previewId) {
+  if (!id) return state;
+  const pane = state.panes.findIndex(group => group.tabs.some(tab => tab.id === id));
+  return changeTabs(state, { kind: 'close', id }, pane);
 }

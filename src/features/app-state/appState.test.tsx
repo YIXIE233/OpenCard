@@ -94,3 +94,23 @@ test('early UI changes survive hydration and a failed save does not poison later
   expect(order).toEqual([312, 342]);
   expect(s.error()).toBe(null);
 });
+
+test('pin and split keep a preview; only a temporary view is dropped when restoring the project', () => {
+  const store = createAppStateStore();
+  store.openProject('C:/Cards');
+  store.tabs({ kind: 'open', tab: tab('pinned'), preview: true });
+  store.tabs({ kind: 'pin', id: 'pinned' });
+  expect(store.workspace().previewId).toBe(undefined);
+  store.tabs({ kind: 'open', tab: tab('split'), preview: true });
+  store.tabs({ kind: 'split', id: 'split', direction: 'vertical' });
+  expect(store.workspace().previewId).toBe(undefined);
+  store.tabs({ kind: 'open', tab: tab('temp'), preview: true });
+  store.tabs({ kind: 'close', id: 'split' }, 0);
+  expect(store.activeTab()?.id).toBe('temp');
+  expect(store.workspace().previewId).toBe('temp');
+  const restored = createAppStateStore(undefined, store.state());
+  restored.openProject('c:/cards');
+  expect(restored.workspace().previewId).toBe(undefined);
+  expect(restored.workspace().panes.map(p => p.tabs.map(t => t.id))).toEqual([['pinned'], ['split']]);
+  expect(restored.activeTab()?.id).toBe('split');
+});

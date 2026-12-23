@@ -5,10 +5,13 @@ import { createTutorialStore } from '../tutorials';
 import { createTipStore } from '../tips';
 import { publishAppOutput } from '../logging';
 import { t } from '../../foundation';
-import { createAppStateStore, projectIdentity } from '../app-state';
+import { changeTabs, closePreview, createAppStateStore, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
+import { pathIdentity, resolveWorkspacePath } from '../workspace/workspacePaths';
 import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
-import type { EditorCommand, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog, WorkspaceFileAction } from './ports';
+import type {
+  EditorCommand, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog, WorkspaceFileAction,
+} from './ports';
 
 type Review = { tabs: EditorTab[]; decide: (choices?: ReadonlyMap<string, 'save' | 'discard'>) => void };
 type ShellRoute = 'welcome' | 'workbench' | 'settings' | 'about' | 'market' | 'test' | 'collaboration' | 'export' | 'create-project';
@@ -53,6 +56,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
   const dispose = () => {
     clearTimeout(collapseTimer);
     ++generation;
+    ++selection;
     review()?.decide();
     tutorials.exit();
     tips.stop();
@@ -96,9 +100,13 @@ export function createShellController(options: ShellControllerOptions = {}) {
     running = run(job);
     try { await running; } finally { running = undefined; busy.set(false); }
   }
+  function keepPreview(id: string) {
+    if (store.workspace().previewId === id) store.updateWorkspace(ws => ({ ...ws, previewId: undefined }));
+  }
   async function editor(action: EditorCommand, tab = current()) {
     if (!tab) return false;
     const session = ports.session?.(tab.id);
+    if (session?.dirty) keepPreview(tab.id);
     if ((action === 'undo' || action === 'redo') && tab.mode === 'diff') return false;
     if (action === 'undo' && session?.canUndo === false) return false;
     if (action === 'redo' && session?.canRedo === false) return false;
@@ -187,12 +195,42 @@ export function createShellController(options: ShellControllerOptions = {}) {
     store.tabs({ kind: 'open', tab });
     route.set('workbench');
   }
-  function openFile(path?: string) {
-    return exclusive(async () => {
-      const tab = await ports.openFile?.(path);
-      if (tab) showTab(tab);
-    });
+  let selection = 0;
+  function activateTab(id: string, pane: number) {
+    ++selection;
+    if (store.workspace().activePane === pane && current()?.id === id) return;
+    store.tabs({ kind: 'activate', id }, pane);
   }
+  function requestFile(path: string | undefined, preview: boolean) {
+    const project = store.project();
+    const selected = selection;
+    const stale = () => project !== store.project() || selected !== selection;
+    // Tree activation can arrive before the first click resolves (also true for Enter).
+    // Serialize both intents and reuse the session instead of dropping the second click.
+    return exclusive(async () => {
+      if (stale()) return;
+      const target = path && project && pathIdentity(resolveWorkspacePath(project, path));
+      const existing = target ? allTabs().find(t => t.mode !== 'diff' && t.path
+        && pathIdentity(resolveWorkspacePath(project, t.path)) === target) : undefined;
+      const tab = existing ?? await ports.openFile?.(path);
+      if (!tab || stale()) return;
+      const ws = store.workspace();
+      const views = ws.panes.filter(group => group.tabs.some(item => item.id === tab.id));
+      const pane = views.length === 1 ? ws.panes.indexOf(views[0]!) : ws.activePane;
+      const temporary = preview && !tab.pinned && tab.mode !== 'diff' && views.length < 2 && !ports.session?.(tab.id)?.dirty;
+      const old = ws.previewId;
+      // Re-read the old session *after* opening succeeded: edits may have arrived during the read.
+      const replace = temporary && old && old !== tab.id && !ports.session?.(old)?.dirty;
+      if (replace) await ports.release?.([old]);
+      store.updateWorkspace(state => {
+        const opened = changeTabs(state, { kind: 'open', tab, preview: temporary }, pane);
+        return replace ? closePreview(opened, old) : opened;
+      });
+      route.set('workbench');
+    }, !!path);
+  }
+  const openFile = (path?: string) => requestFile(path, false);
+  const openPreviewFile = (path: string) => requestFile(path, true);
   function fileAction(action: WorkspaceFileAction, key = '', name?: string) {
     return exclusive(async () => {
       const tab = await ports.fileAction?.(action, key, name);
@@ -280,8 +318,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
     fullscreen, layout, current, materialAvailable,
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
     bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, dispose,
-    allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, acceptProject,
-    openProject, closeProject, resetProjectWorkspace, openFile, fileAction, external, command, requestClose,
+    allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, activateTab, keepPreview, openPreviewFile,
+    acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, external, command, requestClose,
     fullscreenPending, returnRoute,
     closePage: () => {
       if (tutorials.session()?.tutorialId === 'welcome') tutorials.exit();

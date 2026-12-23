@@ -1,8 +1,9 @@
 import { computed, signal, Storage } from 'nsh';
 import { normalizeAppState, readLayout, readProjects, recentProjects, SIDEBAR_COLLAPSE_THRESHOLD, withRecent } from './appState';
 import type { AppState, RecentProject } from './appState';
-import { changeTabs, findProjectWorkspaceState, normalizeWorkspaceState, projectIdentity, projectKey, updateProjectWorkspaceState }
-  from './workspaceState';
+import {
+  changeTabs, closePreview, findProjectWorkspaceState, normalizeWorkspaceState, projectIdentity, projectKey, updateProjectWorkspaceState,
+} from './workspaceState';
 import type { TabAction, WorkspaceState } from './workspaceState';
 
 export interface StatePersistence {
@@ -108,7 +109,15 @@ export function createAppStateStore(persistence?: StatePersistence, initial?: un
     const key = projectKey(path);
     if (!key) return;
     const patch = { lastOpened: Date.now(), ...details };
-    update(current => ({ ...current, projects: { ...withRecent(current.projects, key, patch, true), lastProject: key } }));
+    const restoring = projectIdentity(key) !== projectIdentity(project());
+    update(current => {
+      const projects = withRecent(current.projects, key, patch, true);
+      // Temporary views belong to the previous session, not the restored editor list.
+      if (restoring && findProjectWorkspaceState(projects.workspaces, key)?.previewId) {
+        projects.workspaces = updateProjectWorkspaceState(projects.workspaces, key, closePreview);
+      }
+      return { ...current, projects: { ...projects, lastProject: key } };
+    });
     project.set(key);
   }
   function updateWorkspace(change: (current: WorkspaceState) => WorkspaceState, path = project()) {

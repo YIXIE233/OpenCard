@@ -30,7 +30,7 @@ function TestShell() {
   const dirty = signal(true);
   const resets = signal(0);
   const adapted = signal('');
-  const files = new Map(['Two', 'Three'].map(id => ['C:/Cards/' + exampleTab(id).path, exampleTab(id)]));
+  const files = new Map(['Two', 'Three', 'Four'].map(id => ['C:/Cards/' + exampleTab(id).path, exampleTab(id)]));
   const tree: OcNodeCollection = {
     rootKeys: [...files.keys()], children: new Map(),
     items: new Map([...files].map(([key, tab]) => [key, { label: tab.title }])),
