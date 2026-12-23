@@ -15,7 +15,7 @@ export function VersionControlPage(props: SettingsPageProps) {
       <SectionCard title={t('settings.cards.identity')} testID="settings-vc-identity"
         actions={[{ key: 'identity.regenerate', title: t('settings.actions.regeneratePublisherKey'), icon: 'mdiRefresh' }]}
         onAction={regenerate}>
-        <TextRow
+        <TextRow propertyGrid
           title={t('settings.fields.publisherKey')} description={t('settings.descriptions.publisherKey')}
           rowKey="publisherKey" focusKey={props.focusKey} value={props.value.publisherKey}
           commitOnBlur onChange={publisherKey => props.patch({ publisherKey })}
@@ -23,19 +23,19 @@ export function VersionControlPage(props: SettingsPageProps) {
       </SectionCard>
 
       <SectionCard title={t('settings.cards.commitIdentity')} icon="mdiSourceBranch" testID="settings-vc-committer">
-        <TextRow
+        <TextRow propertyGrid
           title={t('settings.fields.committerName')} description={t('settings.descriptions.committerName')}
           rowKey="committerName" focusKey={props.focusKey} value={props.value.committerName}
           commitOnBlur placeholder={props.value.publisherKey}
           onChange={s => props.patch({ committerName: s })}
         />
-        <TextRow
+        <TextRow propertyGrid
           title={t('settings.fields.committerEmail')} description={t('settings.descriptions.committerEmail')}
           rowKey="committerEmail" focusKey={props.focusKey} value={props.value.committerEmail}
           commitOnBlur placeholder={defaultCommitterEmail(props.value.committerName.trim() || props.value.publisherKey)}
           onChange={s => props.patch({ committerEmail: s })}
         />
-        <SwitchRow
+        <SwitchRow propertyGrid
           title={t('settings.fields.createInitialCommit')}
           description={t('settings.descriptions.createInitialCommit')}
           rowKey="createInitialCommit" focusKey={props.focusKey} checked={props.value.createInitialCommit}

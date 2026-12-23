@@ -1,8 +1,13 @@
 import { expect, open, test } from 'nsh/test';
-import { defaultSettings, deletePreset, normalizeHost, normalizeSettings, patchSettings, savePreset } from './model';
+import {
+  defaultSettings, deletePreset, normalizeHost, normalizeSettings, patchSettings, resolveCommitterIdentity, savePreset,
+} from './model';
 import { importedPreset } from './presets';
 
 const start = () => open('./SettingsTestApp.tsx', { platform: 'windows', width: 1100, height: 800 });
+const startPage = (width = 1440) => open('./SettingsTestApp.tsx', {
+  platform: 'windows', width, height: 900, host: { params: { fullPage: true } },
+});
 
 const has = (texts: string[], needle: string) => expect(texts.some((x) => x.includes(needle))).toBe(true);
 
@@ -58,6 +63,80 @@ test('nested themes persist independently, including user presets and locale fil
   const another = importedPreset('dark', { ...dark, fontFamily: 'Mono' }, dark.presets, 'midnight');
   expect(another.presetId).toBe('user:midnight 2');
   expect(patchSettings(reloaded, { theme: 'light' }).overrides['--oc-accent']).toBe('#AABBCC');
+});
+
+test('collaboration keeps the default author stable and normalizes nested commit settings', () => {
+  const fallback = defaultSettings().publisherKey;
+  for (const publisherKey of ['', 'two words', 'two--dashes', '.leading', 'trailing-']) {
+    expect(normalizeSettings({ identity: { publisherKey } }).publisherKey).toBe(fallback);
+  }
+  const state = normalizeSettings({
+    identity: { publisherKey: ' Author.One ' },
+    versionControl: { committerName: ' René <A>\n B ', createInitialCommit: false },
+  });
+  expect(state.publisherKey).toBe('author.one');
+  expect(state.createInitialCommit).toBe(false);
+  expect(resolveCommitterIdentity(state)).toEqual({ name: 'René A B', email: 'rene-a-b@noreply.example' });
+  expect(resolveCommitterIdentity(patchSettings(state, { committerName: '' })))
+    .toEqual({ name: 'author.one', email: 'author.one@noreply.example' });
+});
+
+test('full-page category focus moves independently from selection, with the reference header and field sizes', async () => {
+  const app = await startPage();
+  const first = 'id:settings-tab-general';
+  const last = 'id:settings-tab-versionControl';
+  const toggle = app.layout('id:settings-list-toggle')!;
+  expect(toggle.height).toBe(22);
+  expect(app.layout(first)!.y - toggle.y - toggle.height).toBe(4);
+  expect(app.layout(last)!.y - app.layout(first)!.y).toBe(3 * 32);
+  await app.press(first);
+  await app.keyboard.press('End');
+  expect(app.accessibility(first)?.selected).toBe(true);
+  await app.keyboard.press('Enter');
+  await app.waitFor('id:settings-vc-project');
+  expect(app.accessibility(last)?.selected).toBe(true);
+  const card = app.layout('id:settings-vc-identity')!;
+  const field = app.layout('id:settings-input-publisherKey')!;
+  expect(card.width).toBe(720 - 2 * 16);
+  expect(field.width).toBe(220);
+  expect(field.height).toBe(28);
+  expect(field.x + field.width).toBe(card.x + card.width - 8);
+  expect(app.layout('id:settings-save')!.width).toBe(22);
+});
+
+test('collaboration stacks editors on narrow windows and aligns them with the label inset', async () => {
+  const app = await startPage(680);
+  await app.press('id:settings-tab-versionControl');
+  const card = app.layout('id:settings-vc-identity')!;
+  const field = app.layout('id:settings-input-publisherKey')!;
+  expect(card.x - app.layout('id:settings-page')!.x).toBe(12);
+  expect(field.x - card.x).toBe(8);
+  expect(field.width).toBe(220);
+  expect(card.height - app.layout('id:settings-vc-project')!.height).toBeGreaterThan(54);
+});
+
+test('collaboration cancels drafts on Escape and keeps committed edits dirty across category changes until Save', async () => {
+  const app = await startPage();
+  const save = 'id:settings-save';
+  const name = 'id:settings-input-committerName';
+  await app.press('id:settings-tab-versionControl');
+  await app.press(name);
+  await app.type(name, 'Discard');
+  expect(app.value(name)).toBe('Discard');
+  expect(app.enabled(save)).toBe(false);
+  await app.keyboard.press('Escape');
+  expect(app.value(name)).toBe('');
+  expect(app.enabled(save)).toBe(false);
+  await app.type(name, 'Sam');
+  await app.submit(name);
+  await app.press('id:settings-tab-general');
+  await app.press('id:settings-tab-versionControl');
+  expect(app.value(name)).toBe('Sam');
+  expect(app.enabled(save)).toBe(true);
+  await app.press(save);
+  await app.waitUntil(() => app.accessibility(save)?.disabled === true);
+  expect(app.texts('id:saved-committer')).toEqual(['Sam']);
+  expect(app.value(name)).toBe('Sam');
 });
 
 test('collaboration edits author on commit and owns both identity and project actions', async () => {

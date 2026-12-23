@@ -1,11 +1,13 @@
-import { cleanup, linkedSignal, Scroll, signal, View } from 'nsh';
+import { cleanup, linkedSignal, Scroll, signal, View, windowSize } from 'nsh';
 import type { JSX, ScrollRef, ViewRef } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../../components/base/OcButton';
 import { OcFieldInput } from '../../components/base/OcFieldInput';
+import { OcIcon } from '../../components/base/OcIcon';
 import { OcText } from '../../components/base/OcText';
 import { OcDialog } from '../../components/standard/OcDialog';
+import { OcRow } from '../../components/standard/OcRow';
 import { AppearancePage } from './AppearancePage';
 import { AppearancePreview } from './AppearancePreview';
 import { GeneralPage } from './GeneralPage';
@@ -41,8 +43,9 @@ interface CategoryDef {
 const CATEGORIES: readonly CategoryDef[] = [
   { key: 'general', icon: 'mdiCogOutline', labelKey: 'settings.categories.general', zh: '常规', en: 'General' },
   { key: 'appearance', icon: 'mdiPaletteOutline', labelKey: 'settings.categories.appearance', zh: '外观', en: 'Appearance' },
-  { key: 'workspace', icon: 'mdiPencilRuler', labelKey: 'settings.categories.workspace', zh: '工作区', en: 'Workspace' },
-  { key: 'versionControl', icon: 'mdiAccountGroup', labelKey: 'settings.categories.versionControl', zh: '协作', en: 'Version control' },
+  { key: 'workspace', icon: 'mdiPencilRulerOutline', labelKey: 'settings.categories.workspace', zh: '工作区', en: 'Workspace' },
+  { key: 'versionControl', icon: 'mdiAccountGroupOutline', labelKey: 'settings.categories.versionControl',
+    zh: '协作', en: 'Version control' },
 ];
 
 interface SearchEntry {
@@ -74,9 +77,10 @@ const SEARCH_INDEX: readonly SearchEntry[] = [
   { page: 'workspace', focusKey: 'autoSaveIntervalSeconds', zh: '自动保存间隔', en: 'Auto save interval' },
   { page: 'workspace', focusKey: 'historyEntryLimit', zh: '历史记录上限', en: 'History limit' },
   { page: 'workspace', focusKey: 'hideDotFiles', zh: '隐藏点开头的文件', en: 'Hide dot files' },
-  { page: 'versionControl', focusKey: 'publisherKey', zh: '作者ID', en: 'Publisher key' },
+  { page: 'versionControl', focusKey: 'publisherKey', zh: '作者 ID', en: 'Author ID' },
   { page: 'versionControl', focusKey: 'committerName', zh: '提交者名称', en: 'Committer name' },
   { page: 'versionControl', focusKey: 'committerEmail', zh: '提交者邮箱', en: 'Committer email' },
+  { page: 'versionControl', focusKey: 'createInitialCommit', zh: '首次提交', en: 'Initial commit' },
   { page: 'general', focusKey: 'cachePackageLimitGb', zh: '包缓存上限', en: 'Package cache limit' },
   { page: 'general', focusKey: 'cacheNetworkLimitGb', zh: '图片缓存上限', en: 'Image cache limit' },
   { page: 'general', focusKey: 'networkMode', zh: '网络访问策略 白名单', en: 'Network allowlist' },
@@ -89,6 +93,8 @@ const FOCUS_PULSE_MS = 1600;
 export function SettingsDialog(props: SettingsDialogProps) {
   const theme = useOcTheme();
   const page = linkedSignal<SettingsCategoryKey>(() => props.initialPage ?? 'general');
+  const activeTab = linkedSignal(() => page());
+  const tabs = new Map<SettingsCategoryKey, ViewRef>();
   const query = signal('');
   const search = signal(false);
   const collapsed = signal(false);
@@ -146,20 +152,34 @@ export function SettingsDialog(props: SettingsDialogProps) {
     }
   };
   const results = () => {
-    const q = query().trim().toLowerCase();
+    const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+    const q = normalize(query());
     if (!q) return [] as SearchEntry[];
     return SEARCH_INDEX.filter(e =>
-      e.zh.toLowerCase().includes(q) || e.en.toLowerCase().includes(q));
+      normalize(e.zh).includes(q) || normalize(e.en).includes(q) || normalize(e.focusKey).includes(q));
+  };
+  const focusTab = (index: number) => {
+    const key = CATEGORIES[(index + CATEGORIES.length) % CATEGORIES.length]!.key;
+    activeTab.set(key);
+    queueMicrotask(() => tabs.get(key)?.focus());
   };
   const sidebar = (
-    <View style={{ flexDirection: 'column', gap: 4, minWidth: 0 }}>
+    <View style={{ flexDirection: 'column', gap: theme.number('space-2xs'), minWidth: 0,
+      paddingVertical: props.fullPage ? theme.number('space-xs') : 0 }}>
       {props.fullPage && <View style={{ flexDirection: 'row' }} onMouseEnter={() => headingHover.set(true)}
         onMouseLeave={() => headingHover.set(false)} onFocusIn={() => headingHover.set(true)} onFocusOut={() => headingHover.set(false)}>
-        <OcButton variant="ghost" icon={collapsed() ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right"
-          label={t('settings.title')} style={{ paddingHorizontal: 6, gap: 5, borderWidth: 0 }}
-          iconSize={12} onPress={() => collapsed.set(!collapsed())} />
+        <OcButton variant="ghost" size="sm" testID="settings-list-toggle" accessibilityLabel={t('settings.title')}
+          accessibilityState={{ expanded: !collapsed() }}
+          style={{ paddingHorizontal: theme.number('space-xs'), flexShrink: 1, borderWidth: 0 }}
+          onPress={event => collapsed.set(event.clickCount === 2 ? false : !collapsed())}>
+          <OcText truncate style={{ fontWeight: '500', flexShrink: 1 }}>{t('settings.title')}</OcText>
+          <OcIcon name="mdiChevronDown" size="sm" style={{
+            transform: [{ rotate: collapsed() ? '-90deg' : '0deg' }], transitionProperty: 'transform',
+            transitionDuration: theme.duration(theme.number('duration')), transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+          }} />
+        </OcButton>
         <View style={{ flex: 1 }} />
-        <OcButton variant="ghost" icon="mdiMagnify" iconOnly accessibilityLabel={kind('搜索设置', 'Search settings')}
+        <OcButton variant="ghost" size="sm" icon="mdiMagnify" iconOnly accessibilityLabel={kind('搜索设置', 'Search settings')}
           style={{ opacity: headingHover() || search() ? 1 : 0 }}
           onPress={() => { search.set(!search()); query.set(''); }} />
       </View>}
@@ -181,15 +201,20 @@ export function SettingsDialog(props: SettingsDialogProps) {
           ))}
         </View>
       ) : null}
-      {!collapsed() && <View style={{ flexDirection: 'column', gap: 4 }}>
-        {CATEGORIES.map(c => (
-          <OcButton
-            testID={'settings-tab-' + c.key} variant="ghost" block active={page() === c.key} icon={c.icon}
-            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8, gap: 6, borderWidth: 0,
-              ...(page() === c.key ? { backgroundColor: theme.color('bg-selected') } : {}) }}
-            label={labelOf(c)} accessibilityLabel={labelOf(c)}
-            onPress={() => go(c.key)}
-          />
+      {!collapsed() && <View role="listbox" accessibilityLabel={t('settings.title')} style={{ gap: theme.number('space-2xs') }}>
+        {CATEGORIES.map((c, i) => (
+          <OcRow testID={'settings-tab-' + c.key} role="option" selected={page() === c.key}
+            ref={node => { if (node) tabs.set(c.key, node); else tabs.delete(c.key); }}
+            focusable={activeTab() === c.key} onFocus={() => activeTab.set(c.key)}
+            accessibilityLabel={labelOf(c)} leading={<OcIcon name={c.icon} />} title={<OcText truncate>{labelOf(c)}</OcText>}
+            onPress={() => { go(c.key); focusTab(i); }} captureKeys={['up', 'down', 'home', 'end', 'enter', 'space']}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown') focusTab(i + 1);
+              else if (event.key === 'ArrowUp') focusTab(i - 1);
+              else if (event.key === 'Home') focusTab(0);
+              else if (event.key === 'End') focusTab(CATEGORIES.length - 1);
+              else if (event.key === 'Enter' || event.key === ' ') go(c.key);
+            }} />
         ))}
       </View>}
     </View>
@@ -205,20 +230,25 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
   if (props.fullPage) {
     const category = () => CATEGORIES.find(c => c.key === page()) ?? CATEGORIES[0]!;
-    const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface'),
-      borderLeftWidth: 1, borderLeftColor: theme.staticColor('border-muted') }}>
-      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 5, gap: 6 }}>
-        <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
-        <OcText>{labelOf(category())}</OcText>
+    const inset = () => theme.number(windowSize().width <= 680 ? 'space-md' : 'space-lg');
+    // WorkbenchLayout owns the page surface and its single left border.
+    const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0,
+      backgroundColor: props.renderPage ? undefined : theme.color('bg-surface') }}>
+      <View style={{ minHeight: 32, flexDirection: 'row', alignItems: 'center', paddingVertical: 2,
+        paddingLeft: theme.number('space-md'), paddingRight: theme.number('space-sm'), gap: theme.number('space-xs') }}>
+        <View style={{ width: 2, height: 10, borderRadius: 1, backgroundColor: theme.color('border-accent', 0.75) }} />
+        <OcText style={{ fontWeight: '500', lineHeight: theme.number('text-base') }}>{labelOf(category())}</OcText>
         <View style={{ flex: 1 }} />
-        <OcButton variant="ghost" iconOnly icon="mdiContentSaveOutline" accessibilityLabel={t('settings.actions.save')}
+        <OcButton variant="ghost" size="sm" testID="settings-save" iconOnly icon="mdiContentSaveOutline"
+          accessibilityLabel={t('settings.actions.save')}
           disabled={!dirty() || !props.onSave} onPress={() => void save()} />
       </View>
       <View style={{ flex: 1, minHeight: 0 }}>
         <Scroll testID="settings-scroll" ref={node => { scrollRef = node; }} style={{ flex: 1, minWidth: 0, minHeight: 0 }}
           onScroll={event => { scrollTop = event.offset.y; scrollPosition.set(event.offset.y); }}>
           <View style={{ alignItems: 'center' }}>
-            <View style={{ padding: 16, paddingTop: page() === 'appearance' ? 376 : 16, maxWidth: 720, width: '100%' }}>
+            <View style={{ padding: inset(), paddingTop: page() === 'appearance' ? 376 : inset(),
+              maxWidth: theme.number('content-width-md'), width: '100%' }}>
               {body()}
             </View>
           </View>

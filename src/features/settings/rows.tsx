@@ -1,6 +1,6 @@
 /** Shared setting rows and page plumbing for the settings dialog. */
-import { context, linkedSignal, View } from 'nsh';
-import type { JSX, ViewRef } from 'nsh';
+import { context, linkedSignal, View, windowSize } from 'nsh';
+import type { InputRef, JSX, ViewRef } from 'nsh';
 import { getLocale } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { useOcEntryMotion } from '../../theme/OcMotion';
@@ -44,6 +44,8 @@ const FIELD_WIDTH = 220;
 interface RowProps {
   title: string;
   description?: string;
+  /** PagePropertyEditor uses two equal tracks, then stacks them on small windows. */
+  propertyGrid?: boolean;
   focusKey?: string;
   rowKey?: string;
   testID?: string;
@@ -63,27 +65,33 @@ export function SettingRow(props: RowProps) {
   const theme = useOcTheme();
   const register = SettingsRows();
   const focused = () => !!props.rowKey && props.rowKey === props.focusKey;
+  const stacked = () => props.propertyGrid && windowSize().width <= 680;
   return (
     <View
       ref={node => { if (props.rowKey) register(props.rowKey, node); }}
       testID={props.testID}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: theme.number('space-lg'),
+        display: props.propertyGrid ? 'grid' : 'flex',
+        gridTemplateColumns: props.propertyGrid ? stacked() ? 'minmax(0, 1fr)' : 'minmax(180px, 1fr) minmax(220px, 1fr)' : undefined,
+        flexDirection: 'row', alignItems: stacked() ? 'stretch' : 'center', gap: theme.number(stacked() ? 'space-xs' : 'space-lg'),
         minHeight: 54, justifyContent: 'space-between',
         borderRadius: theme.number('radius-control'),
         backgroundColor: 'transparent',
       }}
     >
       {focused() && <FocusPulse />}
-      <View style={{ flex: 1, minWidth: 0, maxWidth: '46%' }}>
+      <View style={props.propertyGrid ? { minWidth: 0 } : { flex: 1, minWidth: 0, maxWidth: '46%' }}>
         <OcText size="sm">{props.title}</OcText>
         {props.description ? (
           <View style={{ marginTop: theme.number('space-2xs') }}>
-            <OcText size="xs" tone="muted">{props.description}</OcText>
+            <OcText size="xs" tone="muted" style={props.propertyGrid ? { lineHeight: theme.number('text-xs') * 1.4 } : undefined}>
+              {props.description}
+            </OcText>
           </View>
         ) : null}
       </View>
-      {props.children}
+      {props.propertyGrid ? <View style={{ minWidth: 0, flexDirection: 'row', alignItems: 'center',
+        justifyContent: stacked() ? 'flex-start' : 'flex-end' }}>{props.children}</View> : props.children}
     </View>
   );
 }
@@ -141,7 +149,9 @@ export function TextRow(props: RowProps & {
   onChange: (value: string) => void;
   onSubmit?: () => void; commitOnBlur?: boolean;
 }) {
+  const theme = useOcTheme();
   const draft = linkedSignal(() => props.value);
+  let input: InputRef | null = null;
   const commit = () => {
     if (!props.commitOnBlur || draft() === props.value) return;
     props.onChange(draft());
@@ -149,10 +159,23 @@ export function TextRow(props: RowProps & {
   };
   return (
     <SettingRow {...props}>
-      <View style={{ width: FIELD_WIDTH }}>
+      <View style={{ width: FIELD_WIDTH, maxWidth: props.propertyGrid ? '100%' : undefined }}>
         <OcFieldInput
+          ref={node => { input = node; }}
+          testID={props.propertyGrid && props.rowKey ? 'settings-input-' + props.rowKey : undefined}
+          style={props.propertyGrid ? {
+            placeholderColor: theme.staticColor('fg-muted'), lineHeight: theme.number('text-base') * 1.4,
+            transitionProperty: 'border-color', transitionDuration: theme.duration(theme.number('duration-quick')),
+            transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+          } : undefined}
           value={props.commitOnBlur ? draft() : props.value} placeholder={props.placeholder} mono={props.mono}
           disabled={props.disabled} fullWidth accessibilityLabel={props.title}
+          captureKeys={props.commitOnBlur ? ['escape'] : undefined}
+          onKeyDown={event => {
+            if (!props.commitOnBlur || event.isComposing || event.key !== 'Escape') return;
+            draft.set(props.value);
+            input?.blur();
+          }}
           onBlur={commit} onSubmit={() => { commit(); props.onSubmit?.(); }}
           onChange={s => props.commitOnBlur ? draft.set(s) : props.onChange(s)}
         />
