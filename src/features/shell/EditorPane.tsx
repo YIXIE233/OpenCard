@@ -50,9 +50,7 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
     let node: ViewRef | null = null;
     const active = () => group()?.active === id;
     const dirty = () => shell.ports.session?.(id)?.dirty;
-    const select = () => {
-      if (store.workspace().activePane !== pane || !active()) store.tabs({ kind: 'activate', id }, pane);
-    };
+    const select = () => shell.activateTab(id, pane);
     const close = () => void shell.closeTab(id, pane);
     const options = () => [
       { key: 'close', title: t('sidebar.closeEditor'), icon: 'mdiClose' },

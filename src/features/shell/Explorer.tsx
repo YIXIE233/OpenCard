@@ -89,7 +89,8 @@ export function Explorer(props: FrameProps) {
     const path = relativeWorkspacePath(store.project(), activePath());
     return path && management().items.has(path) ? [path] : [];
   };
-  const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, store.state().settings.hideDotFiles));
+  const hideDotFiles = computed(() => store.state().settings.hideDotFiles);
+  const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, hideDotFiles()));
   const management = computed<OcNodeCollection>(() => {
     const names = ['project.json', 'locale.json', 'fonts/fonts.json', 'icons', 'blocks/blocks.json', 'packages'];
     const rootKeys = names.map(name => '.opencard/' + name);
@@ -100,7 +101,10 @@ export function Explorer(props: FrameProps) {
     }
     return { items, rootKeys, children: new Map() };
   });
-  const expanded = () => expandedDirectories(store.project(), store.workspace().expandedDirectories);
+  // A tab change clones workspace data. Keep the focused tree row alive for activation.
+  const expanded = computed(() => expandedDirectories(store.project(), store.workspace().expandedDirectories), {
+    equals: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]),
+  });
   const activeLists = () => store.project() ? lists : lists.slice(0, 1);
   const collapsed = (key: List) => !shell.highlights(anchors[key]) && !!store.workspace().sidebar?.collapsedLists.includes(key);
   let bodyRef: ViewRef | null = null;
@@ -201,9 +205,6 @@ export function Explorer(props: FrameProps) {
     store.updateWorkspace(ws => ({ ...ws, expandedDirectories: [...next] }));
     void shell.run(() => ports.expand?.(key, open));
   };
-  const openEntry = (key: string) => {
-    if (!directory(key) && key !== activePath()) void shell.openFile(key);
-  };
   let beginRename: ((key: string) => void) | undefined;
   return <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
     <OcButton block testID={store.project() ? 'new-open-card' : 'open-project'}
@@ -218,7 +219,9 @@ export function Explorer(props: FrameProps) {
       {!!project() && section('project-management', t('sidebar.projectManagement'), () =>
         <OcTree testID="project-management-tree" fill data={management()} selectedKeys={managementSelected()}
           selectionMode="single" activationMode="none"
-          onSelectionChange={({ selectedKeys: [key] }) => { if (key && management().items.has(key)) void shell.openFile(key); }} />)}
+          onSelectionChange={({ selectedKeys: [key] }) => {
+            if (key && management().items.has(key)) void shell.openPreviewFile(key);
+          }} />)}
       {!!project() && section('project-files', project().split('/').pop() || t('sidebar.files'), () =>
       <OcTree testID="project-tree" data={files()} fill virtualized filter={filter() ?? ''}
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
@@ -229,12 +232,13 @@ export function Explorer(props: FrameProps) {
         registerApi={api => { beginRename = api.beginRename; }}
         onSelectionChange={({ selectedKeys }) => {
           selected.set(selectedKeys);
-          if (selectedKeys.length === 1) openEntry(selectedKeys[0]!);
+          const [key] = selectedKeys;
+          if (selectedKeys.length === 1 && key && !directory(key)) void shell.openPreviewFile(key);
         }}
         onExpansionChange={({ key, expanded: open }) => expandDirectory(key, open)}
         onNodeActivate={({ key }) => {
           if (directory(key)) expandDirectory(key, !expanded().includes(key));
-          else openEntry(key);
+          else if (resolveEditorType(key, store.project()).fileTypeId !== 'font') void shell.openFile(key);
         }}
         onAction={({ actionKey, key }) => {
           const action = explorerAction(actionKey);

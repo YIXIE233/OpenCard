@@ -147,6 +147,11 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   const { store, bridge, tutorials, notifications, tips } = shell;
   const win = currentWindow();
   const settings = computed(() => store.state().settings);
+  // Observe after mounting the editor: native sessions are created lazily by the registry.
+  effect(() => {
+    const id = store.workspace().previewId;
+    if (id && shell.ports.session?.(id)?.dirty) untracked(() => shell.keepPreview(id));
+  });
   let disposed = false;
   // NSH draws the system caption and the native editor palette outside ThemeProvider.
   const material = () => settings().backdrop && shell.materialAvailable();
