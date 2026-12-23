@@ -200,6 +200,21 @@ test('registration from files submits deduped keys', async () => {
   await app.waitUntil(() => app.texts('log').join('').includes('cat-2'));
 });
 
+test('cancelling a picked icon batch does not submit and clears the selection on reopen', async () => {
+  const app = await start();
+  await app.press('role:button[Register]');
+  await app.press('Open registration');
+  await app.waitFor('role:dialog[New Icon Set]');
+  await app.press('role:button[Choose files]');
+  await app.waitFor('3 icons selected');
+  await app.press('role:button[Cancel]');
+  await app.waitUntil(() => !app.shows('role:dialog[New Icon Set]'));
+  expect(app.texts('log').join('').includes('register:')).toBe(false);
+  await app.press('Open registration');
+  await app.waitFor('role:button[Choose files]');
+  expect(app.shows('registration-submit')).toBe(false);
+});
+
 test('sprite registration guesses the cell and submits crops', async () => {
   const app = await start();
   await app.press('role:button[Register]');

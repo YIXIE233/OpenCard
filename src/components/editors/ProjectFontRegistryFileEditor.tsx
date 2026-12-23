@@ -26,13 +26,14 @@ export interface ProjectFontRegistryFileEditorProps extends OcViewProps {
   loadErrors?: readonly ProjectFontLoadErrorRow[];
   busy?: boolean;
   systemFamilies?: readonly ProjectFontSystemFamilySource[];
+  loadSystemFamilies?: ProjectFontRegistrationDialogProps['loadSystemFamilies'];
   renderSpecimen?: (selection: ProjectFontSelection | null, sample: string, size: number) => JSX.Element;
   codeEditor?: CodeEditorSlot;
   renderInspector?: (selection: ProjectFontSelection | null) => JSX.Element;
   renderRepair?: (rawText: string) => JSX.Element;
   onPickSlot?: ProjectFontRegistrationDialogProps['onPickSlot'];
   onPickFiles?: ProjectFontRegistrationDialogProps['onPickFiles'];
-  onSubmitRegistration?: (request: ProjectFontFamilyRegistrationRequest) => void;
+  onSubmitRegistration?: (request: ProjectFontFamilyRegistrationRequest) => void | Promise<void>;
   onSubmitComposition?: (request: ProjectFontCompositionRequest) => void;
   onRemoveFamily?: (key: string) => void;
   onRemoveComposition?: (key: string) => void;
@@ -42,6 +43,9 @@ export interface ProjectFontRegistryFileEditorProps extends OcViewProps {
 export function ProjectFontRegistryFileEditor(props: ProjectFontRegistryFileEditorProps) {
   const registrationOpen = signal(false);
   const registrationKey = signal<string | undefined>(undefined);
+  const registering = signal(false);
+  const importError = signal('');
+  const busy = () => !!props.busy || registering();
   const compositionOpen = signal(false);
   const compositionKey = signal<string | undefined>(undefined);
   const repairText = linkedSignal(() => props.rawText ?? '');
@@ -51,15 +55,26 @@ export function ProjectFontRegistryFileEditor(props: ProjectFontRegistryFileEdit
     ...(props.document?.compositions ?? []).map(item => item.key),
   ];
   const openRegistration = (key?: string) => {
+    if (busy()) return;
+    importError.set('');
     registrationKey.set(key); registrationOpen.set(true);
   };
   const openComposition = (key?: string) => {
     compositionKey.set(key); compositionOpen.set(true);
   };
-  const submitRegistration = (request: ProjectFontFamilyRegistrationRequest) => {
-    registrationOpen.set(false);
-    props.onSubmitRegistration?.(request);
-    emit({ type: 'submit-registration', request });
+  const submitRegistration = async (request: ProjectFontFamilyRegistrationRequest) => {
+    if (busy() || !request.families.length) return;
+    registering.set(true);
+    importError.set('');
+    try {
+      await props.onSubmitRegistration?.(request);
+      registrationOpen.set(false);
+      emit({ type: 'submit-registration', request });
+    } catch (error) {
+      importError.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      registering.set(false);
+    }
   };
   const submitComposition = (request: ProjectFontCompositionRequest) => {
     compositionOpen.set(false);
@@ -83,7 +98,7 @@ export function ProjectFontRegistryFileEditor(props: ProjectFontRegistryFileEdit
         preview={props.preview}
         error={props.error}
         loadErrors={props.loadErrors}
-        busy={props.busy}
+        busy={busy()}
         renderSpecimen={props.renderSpecimen}
         renderInspector={props.renderInspector}
         onRegisterFamily={() => openRegistration()}
@@ -99,12 +114,13 @@ export function ProjectFontRegistryFileEditor(props: ProjectFontRegistryFileEdit
         families={props.document?.families ?? []}
         takenKeys={takenKeys()}
         originalKey={registrationKey()}
-        busy={props.busy}
-        error={props.error}
+        busy={busy()}
+        error={importError() || props.error}
         systemFamilies={props.systemFamilies}
+        loadSystemFamilies={props.loadSystemFamilies}
         onPickSlot={props.onPickSlot}
         onPickFiles={props.onPickFiles}
-        onClose={() => registrationOpen.set(false)}
+        onClose={() => { if (!busy()) registrationOpen.set(false); }}
         onSubmit={submitRegistration}
       />
       <ProjectFontCompositionDialog

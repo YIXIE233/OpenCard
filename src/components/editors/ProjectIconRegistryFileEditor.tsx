@@ -51,7 +51,8 @@ export function ProjectIconRegistryFileEditor(props: ProjectIconRegistryFileEdit
   let lastIssuesJson = '';
 
   const emit = (intent: ProjectIconIntent) => props.onIntent?.(intent);
-  const registry = computed(() => parseProjectIconRegistryText(props.session.content));
+  const registry = computed(() => props.session.readRegistry
+    ? props.session.readRegistry() : parseProjectIconRegistryText(props.session.content));
   const seriesList = () => registry()?.iconSeries ?? [];
 
   effect(() => {
@@ -79,6 +80,7 @@ export function ProjectIconRegistryFileEditor(props: ProjectIconRegistryFileEdit
   });
 
   const commitSeriesList = (next: readonly ProjectIconSeries[]) => {
+    if (props.session.updateSeries) return props.session.updateSeries(next);
     const text = serializeProjectIconRegistry(
       next.length > 0 ? { iconSeries: next } : {});
     if (!parseProjectIconRegistryText(text)) throw new Error('Invalid project icon registry');
@@ -106,7 +108,8 @@ export function ProjectIconRegistryFileEditor(props: ProjectIconRegistryFileEdit
   };
   const registerIconSet = (request: ProjectIconRegistrationRequest) => execute(async () => {
     registrationOpen.set(false);
-    const append = !!targetSeries();
+    const append = targetSeriesKey() !== null;
+    if (append && targetSeries()?.key !== request.key) throw new Error('Icon set no longer available');
     const title = t(append ? 'projectConfig.icons.addingIcons' : 'projectConfig.icons.creatingSet', { name: request.name });
     const token = await port.register(request, append, (completed, total) => {
       progressText.set(title + ' · ' + completed + '/' + total);
@@ -120,7 +123,7 @@ export function ProjectIconRegistryFileEditor(props: ProjectIconRegistryFileEdit
     if (!seriesKey) emit({ type: 'create-collection-requested' });
   };
 
-  const leadingActions = (): OcActionDefinition[] => [{
+  const leadingActions = (): OcActionDefinition[] => props.session.singleSet ? [] : [{
     key: PROJECT_ICON_CREATE_COLLECTION_ACTION_KEY,
     icon: 'mdiFolderPlusOutline',
     title: t('projectConfig.icons.createCollection'),
@@ -156,7 +159,7 @@ export function ProjectIconRegistryFileEditor(props: ProjectIconRegistryFileEdit
           leadingActions={leadingActions()}
           navigationRequest={navigationRequest()}
           onUpdateSeries={list => commitSeriesList(list)}
-          onRemoveSeries={key => execute(() => port.confirmAndRemoveSeries(key))}
+          onRemoveSeries={props.session.singleSet ? undefined : key => execute(() => port.confirmAndRemoveSeries(key))}
           onAddIcons={key => openRegistration(key)}
           onLeadingAction={key => {
             if (key === PROJECT_ICON_CREATE_COLLECTION_ACTION_KEY) openRegistration(null);

@@ -73,6 +73,10 @@ export interface ProjectFontFamilyRegistrationDraft {
   key: string;
   name: string;
   slots: Partial<Record<ProjectFontSlotKey, ProjectFontSlotRequest>>;
+  /** Files whose faces are not known until the native import is confirmed. */
+  autoSources?: readonly string[];
+  useFamilyName?: boolean;
+  generateKey?: boolean;
 }
 export interface ProjectFontFamilyRegistrationRequest {
   families: ProjectFontFamilyRegistrationDraft[];
@@ -85,7 +89,7 @@ export interface ProjectFontCompositionRequest {
 }
 export interface ProjectFontSystemFamilySource {
   name: string;
-  slots: Partial<Record<ProjectFontSlotKey, string>>;
+  slots: Partial<Record<ProjectFontSlotKey, string | ProjectFontSlotRequest>>;
 }
 export type ProjectFontRegistryIntent =
   | { type: 'register-family' }
@@ -281,14 +285,15 @@ export function slotFallbackSource(
   return '';
 }
 export function validateFontFamilyDraft(draft: { key: string; name: string;
-  slots: Partial<Record<ProjectFontSlotKey, string>> }, takenKeys: readonly string[],
+  slots: Partial<Record<ProjectFontSlotKey, string>>; autoSources?: readonly string[] }, takenKeys: readonly string[],
   originalKey?: string): string {
-  if (!Object.values(draft.slots).some(Boolean)) return 'Choose at least one font file';
+  const sources = [...Object.values(draft.slots), ...(draft.autoSources ?? [])];
+  if (!sources.some(Boolean)) return 'Choose at least one font file';
   if (!draft.name.trim()) return 'Name is required';
   if (!PROJECT_FONT_KEY_PATTERN.test(draft.key)) return 'Invalid key';
   if (!isUniqueFontKey(draft.key, takenKeys, originalKey)) return 'Key already exists';
-  for (const source of Object.values(draft.slots)) {
-    if (source && !isValidFontSource(source)) return 'Invalid font file: ' + source;
+  for (const source of sources) {
+    if (source && !isValidFontSource(source) && !/\.[to]tc$/i.test(source)) return 'Invalid font file: ' + source;
   }
   return '';
 }
