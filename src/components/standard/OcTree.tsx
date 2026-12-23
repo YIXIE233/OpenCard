@@ -203,14 +203,14 @@ export function OcTree(props: OcTreeProps) {
       if ((props.activationMode ?? 'none') === 'double-click') props.onNodeActivate?.({ key });
       return;
     }
-    setActive(key); rowRefs.get(key)?.focus();
+    focusEntry(key);
     emitSelectionIntent(key, e.modifiers.control || e.modifiers.platform, 'left', e.modifiers.shift);
     if ((props.activationMode ?? 'none') === 'single-click') props.onNodeActivate?.({ key });
   };
   const handleIconPress = (e: Parameters<typeof handleRowPress>[0], key: OcNodeKey) => {
     if (!isExpandable(key)) { handleRowPress(e, key); return; }
     if (data().items.get(key)?.disabled) return;
-    setActive(key); rowRefs.get(key)?.focus();
+    focusEntry(key);
     toggleExpanded(key);
   };
   const onContextAction = (nodeKey: OcNodeKey, actionKey: string) =>
