@@ -1,0 +1,126 @@
+import { expect, open, test } from 'nsh/test';
+import { defaultSettings, normalizeHost, normalizeSettings, patchSettings } from './model';
+
+const start = () => open('./SettingsTestApp.tsx', { platform: 'windows', width: 1100, height: 800 });
+
+const has = (texts: string[], needle: string) => expect(texts.some((x) => x.includes(needle))).toBe(true);
+
+test('normalizeSettings clamps flat fields and maps the original nested shape', () => {
+  const d = defaultSettings();
+  expect(d.theme).toBe('system');
+  expect(d.glassIntensity).toBe(60);
+  expect(d.baseFontSize).toBe(13);
+  expect(d.networkMode).toBe('deny');
+  const clamped = normalizeSettings({ glassIntensity: 999, baseFontSize: 99, accentNeighborAngle: -999 });
+  expect(clamped.glassIntensity).toBe(100);
+  expect(clamped.baseFontSize).toBe(19);
+  expect(clamped.accentNeighborAngle).toBe(-180);
+  const nested = normalizeSettings({
+    appearance: { theme: 'light', locale: 'en-US', glassIntensity: 30, baseFontSize: 15, transitionSpeed: '2x', micaBackground: true },
+    workspace: { autoSave: false, autoSaveIntervalSeconds: 45 },
+    network: { mode: 'allowlist', allowedHosts: ['EXAMPLE.com.', '*.cdn.Example.com', 'bad host', 'example.com'] },
+    identity: { publisherKey: 'Publisher-One' },
+  });
+  expect(nested.theme).toBe('light');
+  expect(nested.language).toBe('en-US');
+  expect(nested.speed).toBe('2x');
+  expect(nested.backdrop).toBe(true);
+  expect(nested.autoSave).toBe(false);
+  expect(nested.publisherKey).toContain('publisher');
+  expect(nested.allowedHosts).toEqual(['example.com', '*.cdn.example.com']);
+  expect(normalizeHost(' *.Example.COM. ')).toBe('*.example.com');
+  expect(normalizeHost('not a host')).toBeNull();
+  const patched = patchSettings(nested, { glassIntensity: 500 });
+  expect(patched.glassIntensity).toBe(100);
+  expect(patched.publisherKey).toBe(nested.publisherKey);
+});
+
+test('dialog opens, sidebar switches pages and Escape closes it', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  expect(app.shows('语言')).toBe(true);
+  await app.press('外观');
+  await app.waitFor('settings-appearance-theme');
+  expect(app.shows('窗口材质')).toBe(true);
+  await app.keyboard.press('escape');
+  await app.waitFor('Open settings');
+  expect(app.shows('role:dialog[设置]')).toBe(false);
+});
+
+test('switches commit: tips toggle and backdrop toggle reach parent state', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('role:switch[显示小贴士]');
+  has(await app.texts('state'), 'tips=0');
+  await app.press('外观');
+  await app.waitFor('settings-appearance-theme');
+  await app.press('role:switch[窗口材质]');
+  has(await app.texts('state'), 'backdrop=1');
+});
+
+test('language select switches zh-CN/en-US immediately through setLocale', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('role:combobox[跟随系统]');
+  await app.waitFor('English (en-US)');
+  await app.press('English (en-US)');
+  has(await app.texts('state'), 'lang=en-US');
+  await app.waitFor('Appearance');
+  await app.press('Appearance');
+  await app.waitFor('Window material');
+});
+
+test('glass slider drag commits 100 and theme option group commits light', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('外观');
+  await app.waitFor('settings-appearance-theme');
+  await app.press('浅色');
+  has(await app.texts('state'), 'theme=light');
+  const slider = 'role:adjustable[玻璃效果强度]';
+  await app.drag(slider, { x: app.layout(slider)!.width + 40, y: 0 });
+  has(await app.texts('state'), 'glass=100');
+});
+
+test('search jumps to the appearance page and pulses the glass row', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.type('搜索设置', '玻璃');
+  await app.waitFor('玻璃效果强度');
+  await app.press('玻璃效果强度');
+  await app.waitFor('settings-appearance-theme');
+  expect(app.shows('role:adjustable[玻璃效果强度]')).toBe(true);
+});
+
+test('network allowlist adds a normalized host and removes it again', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('网络');
+  await app.waitFor('settings-network');
+  await app.press('仅白名单');
+  await app.type('允许的主机', ' *.Example.com. ');
+  await app.press('添加主机');
+  has(await app.texts('state'), 'hosts=*.example.com');
+  await app.press('移除 *.example.com');
+  has(await app.texts('state'), 'hosts= ');
+});
+
+test('storage clear and update check reach the ports', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('存储');
+  await app.waitFor('settings-storage');
+  await app.press('清理缓存');
+  has(await app.texts('ports'), 'cleared:1');
+  await app.press('更新');
+  await app.waitFor('检查更新');
+  await app.press('检查更新');
+  has(await app.texts('ports'), 'checked:1');
+});

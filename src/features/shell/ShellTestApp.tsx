@@ -1,0 +1,54 @@
+import { mount, signal, View } from 'nsh';
+import { OcText } from '../../components';
+import type { OcNodeCollection } from '../../components';
+import { createAppStateStore } from '../app-state';
+import type { EditorTab } from '../app-state';
+import { createShellController } from './controller';
+import { OpenCardShell } from './OpenCardShell';
+import type { EditorSlot } from './ports';
+import cover from '../../../assets/opencard-logo.png';
+
+function exampleTab(id: string): EditorTab {
+  return { id, path: 'cards/' + id + '.ocdocument', title: id + '.ocdocument', editorId: 'card-designer' };
+}
+function TestEditor(props: EditorSlot) {
+  return <View style={{ flex: 1 }}>
+    <OcText testID={'active:' + props.pane}>{props.tab.id}</OcText>
+  </View>;
+}
+function TestShell() {
+  const store = createAppStateStore(undefined, { settings: { language: 'en-US' } });
+  store.openProject('C:/Cards', { cover: cover.url });
+  for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
+  store.closeProject();
+  const dirty = signal(true);
+  const tree: OcNodeCollection = {
+    rootKeys: ['Three'], items: new Map([['Three', { label: 'Three.ocdocument' }]]), children: new Map(),
+  };
+  const shell = createShellController({
+    store,
+    bridge: {
+      chooseFolder: () => 'C:/Cards',
+      openExternal: uris => ({ tabs: uris.map(uri => exampleTab(uri.split('/').pop()!)) }),
+      workspace: {
+        files: () => tree, branch: () => 'main',
+        gitStatus: () => new Map([['Three', 'M']]),
+        session: id => ({ rev: '1', dirty: id === 'Two' && dirty(), line: 3, column: 7 }),
+        editorCommand(action, tab) {
+          if (tab.id === 'Two' && (action === 'save' || action === 'discard')) dirty.set(false);
+          return true;
+        },
+        openFile: id => exampleTab(id ?? 'Three'),
+      },
+      editors: { 'card-designer': TestEditor },
+    },
+  });
+  const value = () => store.state().settings;
+  return <View style={{ flex: 1 }}>
+    <OpenCardShell controller={shell} autoTutorial={false} reduceMotion />
+    <OcText testID="applied-settings">{[
+      value().overrides['--oc-accent'], value().overrides['--oc-bg-base'], value().overrides['--oc-fg-default'], value().speed,
+    ].join('/')}</OcText>
+  </View>;
+}
+mount(TestShell);

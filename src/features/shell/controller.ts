@@ -1,0 +1,244 @@
+import { computed, platform, signal } from 'nsh';
+import type { ViewRef } from 'nsh';
+import { createNotificationStore } from '../notifications';
+import { createTutorialStore } from '../tutorials';
+import { createTipStore } from '../tips';
+import { publishAppOutput } from '../logging';
+import { t } from '../../foundation';
+import { createAppStateStore, projectIdentity } from '../app-state';
+import type { EditorTab } from '../app-state';
+import type { EditorCommand, FileAction, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog } from './ports';
+
+type Review = { tabs: EditorTab[]; decide: (choices?: ReadonlyMap<string, 'save' | 'discard'>) => void };
+export function createShellController(options: ShellControllerOptions = {}) {
+  const bridge = options.bridge ?? {};
+  // NSH reports Windows 10 and 11 as 10.0; native host capability takes precedence.
+  const materialAvailable = () => bridge.materialAvailable?.() ?? (platform.os === 'windows' || platform.os === 'macos');
+  const store = options.store ?? createAppStateStore(bridge.persistence);
+  const ports = bridge.workspace ?? {};
+  const route = signal<'welcome' | 'workbench'>(store.project() ? 'workbench' : 'welcome');
+  const dialog = signal<ShellDialog | null>(null);
+  const review = signal<Review | null>(null);
+  const busy = signal(false);
+  const error = signal('');
+  const noticeOpen = signal(false);
+  const notifications = createNotificationStore();
+  const tutorials = createTutorialStore({ onSeen: store.markTutorialSeen });
+  const tips = createTipStore();
+  const targets: Record<string, ViewRef | undefined> = {};
+  const anchor = (key: string) => (node: ViewRef | null) => { targets[key] = node ?? undefined; };
+  const highlights = (key: string) => tutorials.session()?.step.targets.some(target => target.key === key);
+  const narrow = signal(false);
+  const expandedOnNarrow = signal(false);
+  const sidebarVisible = () => (!layout().sidebarCollapsed && (!narrow() || expandedOnNarrow())) || !!highlights('shell.sidebar')
+    || !!tutorials.session()?.step.targets.some(target => target.key.startsWith('workbench.'));
+  const previewBottom = signal(false);
+  const bottomVisible = () => previewBottom() || !layout().bottomCollapsed || !!highlights('shell.bottom-panel');
+  let collapseTimer: ReturnType<typeof setTimeout> | undefined;
+  const expandBottom = () => {
+    clearTimeout(collapseTimer);
+    if (layout().bottomCollapsed) previewBottom.set(true);
+  };
+  const leaveBottom = () => {
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(() => { if (!layout().bottomPinned) previewBottom.set(false); }, 180);
+  };
+  const dispose = () => {
+    clearTimeout(collapseTimer);
+    ++generation;
+    review()?.decide();
+    tutorials.exit();
+    tips.stop();
+    notifications.clear();
+  };
+  const fullscreen = signal(false);
+  const layout = () => store.state().layout;
+  const current = store.activeTab;
+  const allTabs = computed(() => {
+    const tabs = new Map<string, EditorTab>();
+    for (const pane of store.workspace().panes) for (const tab of pane.tabs) tabs.set(tab.id, tab);
+    return [...tabs.values()];
+  });
+  const snapshots = signal(new Map<string, { available: boolean; cover?: string; name?: string }>());
+  let generation = 0;
+  async function refreshRecent() {
+    if (!bridge.recentSnapshot) return;
+    const epoch = ++generation;
+    const snapshot = bridge.recentSnapshot;
+    const items = await Promise.all(store.recent().map(async ({ path }) => {
+      try { return [path, await snapshot(path)] as const; }
+      catch { return [path, { available: false }] as const; }
+    }));
+    if (epoch === generation) snapshots.set(new Map(items));
+  }
+  function fail(reason: unknown) {
+    const message = reason instanceof Error ? reason.message : String(reason);
+    error.set(message);
+    notifications.notifyError(message);
+    publishAppOutput({ severity: 'error', message });
+    bridge.reportError?.(message);
+  }
+  async function run(job: () => Result<unknown>) {
+    try { await job(); } catch (reason) { fail(reason); }
+  }
+  let running: Promise<void> | undefined;
+  async function exclusive(job: () => Result<unknown>, enqueue = false) {
+    if (busy() && !enqueue) return;
+    while (running) await running;
+    busy.set(true);
+    running = run(job);
+    try { await running; } finally { running = undefined; busy.set(false); }
+  }
+  async function editor(action: EditorCommand, tab = current()) {
+    if (!tab) return false;
+    const session = ports.session?.(tab.id);
+    if ((action === 'undo' || action === 'redo') && tab.mode === 'diff') return false;
+    if (action === 'undo' && session?.canUndo === false) return false;
+    if (action === 'redo' && session?.canRedo === false) return false;
+    return await ports.editorCommand?.(action, tab, session?.rev) ?? false;
+  }
+  async function approve(tabs: readonly EditorTab[]) {
+    const dirty = tabs.filter(tab => ports.session?.(tab.id)?.dirty);
+    if (!dirty.length) return true;
+    const choices = await new Promise<ReadonlyMap<string, 'save' | 'discard'> | undefined>(resolve => {
+      review.set({ tabs: dirty, decide: value => { review.set(null); resolve(value); } });
+    });
+    if (!choices || dirty.some(tab => !choices.has(tab.id))) return false;
+    // Saving can be cancelled. Do not discard the remaining sessions before all saves succeed.
+    const ordered = [...dirty].sort((a, b) => Number(choices.get(a.id) === 'discard') - Number(choices.get(b.id) === 'discard'));
+    for (const tab of ordered) {
+      const choice = choices.get(tab.id)!;
+      if (!await editor(choice, tab)) {
+        fail(t('app.unsavedEditors.errors.' + (choice === 'save' ? 'saveFailed' : 'closeFailed')));
+        return false;
+      }
+    }
+    return true;
+  }
+  function closeTab(id: string, pane: number, others = false) {
+    return exclusive(async () => {
+      const ws = store.workspace();
+      const group = ws.panes[pane];
+      if (!group?.tabs.some(tab => tab.id === id)) return;
+      const removing = group.tabs.filter(tab => others ? tab.id !== id && !tab.pinned : tab.id === id);
+      const released = removing.filter(tab => !ws.panes[1 - pane]?.tabs.some(other => other.id === tab.id));
+      if (!await approve(released)) return;
+      if (released.length) await ports.release?.(released.map(tab => tab.id));
+      store.tabs({ kind: others ? 'closeOthers' : 'close', id }, pane);
+    });
+  }
+  function acceptProject(project: ProjectSummary) {
+    const { path, ...details } = project;
+    if (tutorials.session()?.tutorialId === 'workbench') tutorials.exit();
+    store.openProject(path, details);
+    route.set('workbench');
+    dialog.set(null);
+  }
+  async function activate(project: ProjectSummary, relocate?: string) {
+    const selected = project.path;
+    if (projectIdentity(selected) === projectIdentity(store.project())) {
+      route.set('workbench');
+      return true;
+    }
+    if (bridge.canOpenProject && !await bridge.canOpenProject(selected)) return false;
+    if (!await approve(allTabs())) return false;
+    const result = bridge.openProject ? await bridge.openProject(selected) : project;
+    if (!result) return false;
+    if (relocate && projectIdentity(relocate) !== projectIdentity(result.path)) store.forgetRecentProject(relocate);
+    acceptProject({ ...project, ...result });
+    return true;
+  }
+  function openProject(path?: string, relocate?: string) {
+    return exclusive(async () => {
+      const selected = path ?? await bridge.chooseFolder?.(relocate);
+      if (selected) await activate({ path: selected }, relocate);
+    });
+  }
+  function closeProject() {
+    return exclusive(async () => {
+      if (!await approve(allTabs())) return;
+      await bridge.closeProject?.();
+      store.closeProject();
+      store.updateProjects({ lastProject: '' });
+      route.set('welcome');
+    });
+  }
+  function showTab(tab: EditorTab) {
+    store.tabs({ kind: 'open', tab });
+    route.set('workbench');
+  }
+  function openFile(path?: string) {
+    return exclusive(async () => {
+      const tab = await ports.openFile?.(path);
+      if (tab) showTab(tab);
+    });
+  }
+  function fileAction(action: FileAction, key = '', name?: string) {
+    return exclusive(async () => {
+      const tab = await ports.fileAction?.(action, key, name);
+      if (tab) showTab(tab);
+    });
+  }
+  function external(uris: readonly string[]) {
+    return exclusive(async () => {
+      if (!uris.length || !bridge.openExternal) return;
+      const opened = await bridge.openExternal(uris);
+      if (!opened || (opened.project && !await activate(opened.project))) return;
+      opened.tabs?.forEach(showTab);
+    }, true);
+  }
+  function command(action: ShellCommand) {
+    if (busy() || review()) return;
+    const tab = current();
+    switch (action) {
+      case 'open-project': return void openProject();
+      case 'close-project': return void closeProject();
+      case 'open-file': return void openFile();
+      case 'new-open-card': return void fileAction(action);
+      case 'welcome': route.set('welcome'); return;
+      case 'workbench': route.set('workbench'); return;
+      case 'collaboration': case 'export':
+        if (action === 'collaboration') tutorials.completeStep('workbench', 'collaboration');
+        return ports.navigate?.(action);
+      case 'sidebar': {
+        const next = !sidebarVisible();
+        expandedOnNarrow.set(narrow() && next);
+        return store.updateLayout({ sidebarCollapsed: !next });
+      }
+      case 'bottom': {
+        previewBottom.set(false);
+        return store.updateLayout({ bottomCollapsed: !layout().bottomCollapsed, bottomPinned: false });
+      }
+      case 'inspector': return store.updateLayout({ inspectorCollapsed: !layout().inspectorCollapsed });
+      case 'fullscreen': fullscreen.set(!fullscreen()); return;
+      case 'notifications': noticeOpen.set(!noticeOpen()); return;
+      case 'tutorial': tutorials.start(route() === 'welcome' ? 'overview' : 'workbench'); return;
+      case 'close-tab': if (tab) void closeTab(tab.id, store.workspace().activePane); return;
+      case 'split': if (tab) store.tabs({ kind: 'split', id: tab.id, direction: 'vertical' }); return;
+      case 'undo': case 'redo': case 'save': case 'save-as': return void run(() => editor(action));
+      case 'save-all': return void exclusive(async () => {
+        for (const item of allTabs()) if (ports.session?.(item.id)?.dirty && !await editor('save', item)) break;
+      });
+      case 'new': case 'templates':
+        tutorials.completeStep('overview', 'new-project');
+        dialog.set(action);
+        return;
+      default: dialog.set(action);
+    }
+  }
+  async function requestClose(close: () => void) {
+    await exclusive(async () => {
+      if (!await approve(allTabs())) return;
+      await store.flush();
+      close();
+    });
+  }
+  return {
+    bridge, ports, store, route, dialog, review, busy, error, noticeOpen, fullscreen, layout, current, materialAvailable,
+    notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
+    bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, dispose,
+    allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, acceptProject,
+    openProject, closeProject, openFile, fileAction, external, command, requestClose,
+  };
+}
+export type ShellController = ReturnType<typeof createShellController>;
