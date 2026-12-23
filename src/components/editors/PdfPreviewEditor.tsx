@@ -7,8 +7,8 @@ import { PdfErrorStrip } from './PdfErrorStrip';
  * intents (page, zoom, pan, search) are plain signals/callbacks here.
  * Zoom range 25..400 percent; the native document search spans every page.
  */
-import { cleanup, Clipboard, computed, effect, keymap, Scroll, signal, untracked, View } from 'nsh';
-import type { KeyEvent } from 'nsh';
+import { cleanup, Clipboard, computed, effect, keymap, linkedSignal, PanResponder, Scroll, signal, untracked, View } from 'nsh';
+import type { GestureResponderEvent, KeyEvent } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { t } from '../../foundation/i18n';
 import { OcButton } from '../base/OcButton';
@@ -59,12 +59,13 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   const selected = computed(() => pdfSelection(runs(), selection().start, selection().end));
   const rotation = signal(0);
   const drawer = signal(false);
-  const hits = signal<readonly PdfDocumentSearchHit[]>([]);
-  const active = signal(0);
   const error = signal<PdfErrorState | null>(null);
   const searchOpen = signal(false);
   const query = signal('');
-  const documentSearchCount = signal<number | null>(null);
+  const searchKey = computed(() => [props.source, searchOpen() ? query().trim() : ''] as const);
+  const hits = linkedSignal<readonly PdfDocumentSearchHit[]>(() => { searchKey(); return []; });
+  const active = linkedSignal(() => { searchKey(); return 0; });
+  const documentSearchCount = linkedSignal<number | null>(() => { searchKey(); return null; });
   const documentReady = signal(!props.ports.loadDocument);
   let initialFitDone = props.initialZoom != null;
   let lastPos: { x: number; y: number } | null = null;
@@ -182,14 +183,8 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   });
   effect(() => {
     const search = props.ports.searchDocument;
-    const source = props.source;
-    const needle = searchOpen() ? query().trim() : '';
-    hits.set([]);
-    active.set(0);
-    if (!search || !source || !needle) {
-      documentSearchCount.set(null);
-      return;
-    }
+    const [source, needle] = searchKey();
+    if (!search || !source || !needle) return;
     let stale = false;
     const timer = setTimeout(() => void search(source, needle).then((result) => {
       if (stale) return;
@@ -205,7 +200,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   effect(() => { props.onZoomChange?.(zoom()); });
 
   cleanup(keymap.bind('mod+f', () => searchOpen.set(true)));
-  cleanup(keymap.bind('escape', () => searchOpen.set(false), { when: 'always' }));
+  effect(() => searchOpen() ? keymap.bind('escape', () => searchOpen.set(false), { when: 'always' }) : undefined);
   effect(() => {
     const text = selected().map(r => r.text).join('');
     if (text) return keymap.bind('mod+c', () => {
@@ -249,6 +244,23 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     const v = [y, pageH() - x, pageH() - y, x][rotation() / 90]!;
     return pdfGlyphAt(runs(), u, v, tolerance);
   };
+  const drag = PanResponder.create({
+    onStartShouldSetPanResponder: (e: GestureResponderEvent) => e.locationY >= 40,
+    onPanResponderGrant: (e: GestureResponderEvent) => {
+      lastPos = { x: e.locationX, y: e.locationY };
+      const start = glyph(lastPos);
+      selection.set({ start, end: start });
+    },
+    onPanResponderMove: (e: GestureResponderEvent) => {
+      if (!lastPos) return;
+      const pos = { x: e.locationX, y: e.locationY };
+      if (selection().start >= 0) selection.set({ ...selection(), end: glyph(pos, Infinity) });
+      else applyPan(pos.x - lastPos.x, pos.y - lastPos.y);
+      lastPos = pos;
+    },
+    onPanResponderRelease: () => { lastPos = null; },
+    onPanResponderTerminate: () => { lastPos = null; },
+  });
   const highlight = (r: PdfPageTextRun, id: string, color: string) => <View testID={id}
     style={{ position: 'absolute', pointerEvents: 'none', backgroundColor: color,
       top: r.y * scaleK(), left: r.x * scaleK(), width: r.width * scaleK(), height: r.height * scaleK() }} />;
@@ -285,6 +297,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
       style={[{ flex: 1, overflow: 'hidden' }, props.style]}>
       <View
         testID="pdf-bed"
+        {...drag.panHandlers}
         focusable
         captureKeys={['pagedown', 'pageup', 'left', 'right', 'up', 'down', 'escape']}
         accessibilityLabel={t('editorUi.pdf.preview') + (props.fileName ? ': ' + props.fileName : '')}
@@ -294,18 +307,6 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
         }}
         onLayout={(e) => box.set(e.bounds.size)}
         onKeyDown={handleBedKey}
-        onPressDown={e => {
-          const start = glyph(e.position);
-          selection.set({ start, end: start });
-          lastPos = e.position;
-        }}
-        onMouseUp={() => { lastPos = null; }}
-        onMouseMove={(e) => {
-          if (e.pressedButton !== 'left' || !lastPos) return;
-          if (selection().start >= 0) { selection.set({ ...selection(), end: glyph(e.position, Infinity) }); return; }
-          applyPan(e.position.x - lastPos.x, e.position.y - lastPos.y);
-          lastPos = e.position;
-        }}
         onWheel={(e) => {
           const unit = e.deltaMode === 'lines' ? 16 : 1;
           const dy = Math.max(-240, Math.min(240, e.delta.y * unit));

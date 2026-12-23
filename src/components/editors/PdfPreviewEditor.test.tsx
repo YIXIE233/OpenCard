@@ -1,7 +1,7 @@
 import { expect, open, test } from 'nsh/test';
 import {
   clampPdfPage, clampPdfZoom, classifyPdfError, fitPdfZoom, formatPdfZoom, parsePdfPageInput,
-  searchPdfPage, zoomPdfByStep,
+  pdfGlyphAt, pdfSelection, searchPdfPage, zoomPdfByStep,
 } from './PdfViewerModel';
 import type { PdfPageTextRun } from './PdfViewerModel';
 
@@ -95,4 +95,49 @@ test('pdf encrypted strip offers system-default open', async () => {
   expect(get(app, 'pdf-error').includes('加密的 PDF')).toBe(true);
   await app.press('pdf-open-system');
   await waitText(app, 'pdf-system-opened', 'opened');
+});
+
+test('glyph selection keeps original line breaks in both drag directions', () => {
+  const runs = [run('A', 0, 0, 10), run('\n', 0, 0, 0), run('中', 0, 20, 10)];
+  const last = pdfGlyphAt(runs, 2, 22);
+  expect(last).toBe(2);
+  expect(pdfGlyphAt(runs, 99, 50)).toBe(-1);
+  expect(pdfSelection(runs, last, 0).map(r => r.text).join('')).toBe('A\n中');
+  expect(pdfSelection(runs, 0, last).map(r => r.text).join('')).toBe('A\n中');
+});
+
+test('document search jumps outside visible pages, wraps, rotates and dispatches OS operations', async () => {
+  const app = await open('./PdfDocumentTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
+  await waitText(app, 'pdf-page-label', '1 / 5');
+  await app.press('pdf-find');
+  await app.type('pdf-search-input', 'needle');
+  await waitText(app, 'pdf-page-label', '3 / 5');
+  expect(get(app, 'pdf-search-count')).toBe('2 处匹配');
+  await app.waitFor('pdf-search-highlight-0-0');
+  await app.press('pdf-hit-next');
+  await waitText(app, 'pdf-page-label', '5 / 5');
+  await app.waitFor('pdf-search-highlight-1-0');
+  await app.press('pdf-hit-next');
+  await waitText(app, 'pdf-page-label', '3 / 5');
+  await app.press('pdf-search-close');
+  expect(app.shows('pdf-search-highlight-0-0')).toBe(false);
+  await app.press('pdf-rotate');
+  await app.waitUntil(() => app.layout('pdf-sheet')?.width === 800);
+  await app.press('pdf-print');
+  await waitText(app, 'action', 'print');
+  await app.press('pdf-save-as');
+  await waitText(app, 'action', 'save');
+});
+
+test('drag-copy crosses lines; wheel exposes consecutive PDF pages simultaneously', async () => {
+  const app = await open('./PdfDocumentTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
+  await waitText(app, 'pdf-page-label', '1 / 5');
+  await app.waitFor('sheet-1');
+  await app.drag('pdf-bed', { x: 0, y: 66 });
+  await app.waitFor('pdf-selected-2');
+  await app.keyboard.press('ctrl+c');
+  await waitText(app, 'copied', '甲/乙');
+  await app.wheel('pdf-bed', { y: 240 });
+  await app.waitFor('sheet-2');
+  expect(app.shows('sheet-1')).toBe(true);
 });

@@ -24,6 +24,7 @@ export function CodeTestApp() {
       <View style={{ flex: 1, gap: 8, padding: 8 }}>
         <OcCodeEditor
           testID="oc-code-editor"
+          autoFocus
           defaultValue={before}
           language="typescript"
           filename="effects.ts"

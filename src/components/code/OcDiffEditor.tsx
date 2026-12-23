@@ -23,7 +23,6 @@ export interface OcDiffEditorProps {
 
 export function OcDiffEditor(props: OcDiffEditorProps) {
   const theme = useOcTheme();
-  const stats = signal<DiffStats | null>(null);
   const hunks = signal<OcCodeHunk[]>([]);
   const bounds = signal<DiffHunkBounds[]>([]);
   const diffRef = signal<DiffViewRef | null>(null);
@@ -76,25 +75,13 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
       onFocusIn={find.focus} onFocusOut={find.blur} onLayout={e => wide.set(e.bounds.size.width >= 640)}>
       {find.open() && <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 6 }}>
         <Input testID="oc-diff-needle" autoFocus placeholder={t('editorUi.code.find')} value={find.query()}
+          onFocus={find.focus} onBlur={find.blur} onKeyPress={e => { if (e.key === 'Escape') find.close(); }}
           style={{ flex: 1 }} onChange={e => { active.set(0); find.query.set(e.value); }} onSubmit={() => step(1)} />
         <OcText>{(results().length ? active() + 1 : 0) + '/' + results().length}</OcText>
         <OcButton size="sm" label={t('editorUi.code.previous')} onPress={() => step(-1)} />
         <OcButton size="sm" label={t('editorUi.code.next')} onPress={() => step(1)} />
         <OcButton size="sm" icon="mdiClose" iconOnly label={t('editorUi.pdf.closeSearch')} onPress={find.close} />
       </View>}
-      <View
-        style={{
-          flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10,
-          paddingVertical: 5, backgroundColor: theme.color('bg-raised'),
-        }}
-      >
-        <OcText size="sm">{props.title ?? '并排对比'}</OcText>
-        <OcText size="xs" tone="muted">{'只读 · ' + (props.language ?? 'text')}</OcText>
-        <View style={{ flex: 1 }} />
-        <OcText testID="oc-diff-stats" size="xs" tone="muted">
-          {stats() ? ('+' + stats()!.added + ' −' + stats()!.deleted + ' · ' + stats()!.hunks + ' 处变更') : ''}
-        </OcText>
-      </View>
       <View style={{ flex: 1, flexDirection: 'row', minHeight: 0, backgroundColor: theme.color('bg-raised') }}>
         <DiffView
           testID="oc-diff-view"
@@ -118,7 +105,6 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
             viewHeight: e.size.height, totalHeight: e.contentSize.height,
           })}
           onStatsChange={(e) => {
-            stats.set(e.stats);
             props.onStatsChange?.(e.stats);
             void refreshHunks(++generation, props.oldValue, props.newValue);
           }}
