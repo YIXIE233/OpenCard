@@ -6,9 +6,24 @@ license.workspace = true
 
 [dependencies]
 nsh-core = { git = "https://github.com/longbridge/nsh", rev = "d596c3c5da798b9abec6438bd854fea1f6b0d08e", default-features = false }
+oc-domain = { path = "../../crates/oc-domain" }
+oc-host = { path = "../../crates/oc-host" }
+oc-render = { path = "../../crates/oc-render" }
 oc-workspace = { path = "../../crates/oc-workspace" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["time"] }
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy", "dump-load"] }
+tiny-skia = "0.12"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
+
+[dependencies.nsh-base]
+git = "https://github.com/longbridge/nsh"
+rev = "d596c3c5da798b9abec6438bd854fea1f6b0d08e"
+default-features = false
+features = ["editor", "highlight"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

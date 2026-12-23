@@ -1,0 +1,145 @@
+//! Project lifecycle: open/close, file watching, directory pagination.
+
+use super::{OcWorkspaceSession, ProjectState};
+use oc_host::{
+    OcPackMmapVfs,
+    project_directory::DirectoryScans,
+    watcher::{ChangeKind, watch_directory},
+};
+use oc_workspace::{AddressAdapter, PathChangeKind, ProjectResourceEnv, is_project_contained};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+impl OcWorkspaceSession {
+    /// Borrow the open project state or explain why there is none.
+    pub(super) fn project_ref(&self) -> Result<&ProjectState, String> {
+        self.project.as_ref().ok_or_else(|| "no project is open".to_string())
+    }
+
+    /// Borrow the open project state mutably or explain why there is none.
+    pub(super) fn project_mut(&mut self) -> Result<&mut ProjectState, String> {
+        self.project.as_mut().ok_or_else(|| "no project is open".to_string())
+    }
+
+    /// Open a project root and start forwarding watcher batches to the lanes.
+    pub(super) fn open_project_sync(&mut self, root: &str) -> Result<String, String> {
+        self.flush_pending_reliable();
+        if self.project.is_some() {
+            let dirty = self.sessions.values().any(|s| s.is_dirty());
+            if dirty {
+                return Err("project has unsaved sessions; save or close them first".into());
+            }
+            self.close_project_sync()?;
+        }
+        let root_path = Path::new(root);
+        if !root_path.is_dir() {
+            return Err(format!("project root is not a directory: {root}"));
+        }
+        let root = std::fs::canonicalize(root_path).map_err(|e| format!("cannot canonicalize project root: {e}"))?;
+        let env = ProjectResourceEnv::open(root.clone()).map_err(|e| e.to_string())?;
+        let adapter = AddressAdapter::new(root.clone());
+        let events = self.events.clone();
+        let rescan_root = root.clone();
+        let watcher = watch_directory(&root, adapter.echoes(), move |batch| {
+            for change in batch.changes {
+                let kind = match change.kind {
+                    ChangeKind::Content => PathChangeKind::Content,
+                    _ => PathChangeKind::Structure,
+                };
+                let _ = events.publish_path(change.path, kind);
+                if let Some(old) = change.old_path {
+                    let _ = events.publish_path(old, PathChangeKind::Structure);
+                }
+            }
+            if batch.needs_full_rescan {
+                let _ = events.publish_path(rescan_root.clone(), PathChangeKind::Structure);
+            }
+        })
+        .map_err(|e| format!("cannot watch project directory: {e}"))?;
+        let epoch = self.next_epoch;
+        self.next_epoch += 1;
+        self.project = Some(ProjectState {
+            root: root.clone(),
+            epoch,
+            adapter,
+            env,
+            scans: DirectoryScans::default(),
+            _watcher: watcher,
+            packs: OcPackMmapVfs::new(),
+        });
+        Ok(json!({
+            "root": root.to_string_lossy(), "epoch": epoch
+        })
+        .to_string())
+    }
+
+    /// Close the project; dropping state stops the watcher via its Drop.
+    pub(super) fn close_project_sync(&mut self) -> Result<String, String> {
+        self.flush_pending_reliable();
+        self.project = None;
+        self.covers.clear();
+        self.sessions.clear();
+        Ok(json!({ "closed": true }).to_string())
+    }
+
+    /// Report open/root/epoch and the live session count.
+    pub(super) fn project_info_sync(&mut self) -> Result<String, String> {
+        self.flush_pending_reliable();
+        let (open, root, epoch) = match &self.project {
+            Some(p) => (true, Some(p.root.to_string_lossy().into_owned()), Some(p.epoch)),
+            None => (false, None, None),
+        };
+        Ok(json!({
+            "open": open,
+            "root": root,
+            "epoch": epoch,
+            "sessionCount": self.sessions.len(),
+        })
+        .to_string())
+    }
+
+    /// Read one directory page; relative paths resolve under the root.
+    pub(super) fn read_project_directory_sync(
+        &mut self,
+        path: &str,
+        request_id: &str,
+        include_child_counts: bool,
+    ) -> Result<String, String> {
+        self.flush_pending_reliable();
+        let root = self.project_ref()?.root.clone();
+        let candidate = resolve_directory(&root, path)?;
+        let batch = self
+            .project_mut()?
+            .scans
+            .read_project_directory(&candidate, request_id, include_child_counts)
+            .map_err(|e| e.to_string())?;
+        serde_json::to_string(&batch).map_err(|e| e.to_string())
+    }
+
+    /// Cancel a paged directory scan.
+    pub(super) fn cancel_project_directory_sync(&mut self, request_id: &str) -> Result<String, String> {
+        self.project_mut()?.scans.cancel_project_directory(request_id);
+        Ok(json!({ "cancelled": true }).to_string())
+    }
+}
+
+/// Resolve a directory path, refusing anything escaping the project root.
+fn resolve_directory(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let candidate = if Path::new(path).is_absolute() { PathBuf::from(path) } else { root.join(path) };
+    match std::fs::canonicalize(&candidate) {
+        Ok(resolved) => {
+            if is_project_contained(root, &resolved) {
+                Ok(resolved)
+            } else {
+                Err(format!("directory escapes the project root: {path}"))
+            }
+        }
+        Err(_) => {
+            if path.split('/').any(|part| part == "..") || path.contains(char::from(92u8)) {
+                Err(format!("directory escapes the project root: {path}"))
+            } else {
+                Ok(candidate)
+            }
+        }
+    }
+}

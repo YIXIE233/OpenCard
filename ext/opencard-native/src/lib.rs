@@ -1,16 +1,48 @@
 use nsh_core::prelude::*;
 
-mod event_stream;
+// Keep the tested consumer intact. The engine alone can clone its producer.
+mod event_stream {
+    include!("event_stream.rs");
+
+    pub(super) fn producer(stream: &OcEventStream) -> WorkspaceHandle {
+        stream.handle.clone()
+    }
+}
+mod frame;
+mod grid_git_export_bridge;
+mod media_bridge;
+mod richtext_bridge;
+mod viewport_bridge;
 #[cfg(windows)]
 mod windows;
+mod workspace_bridge;
 
 pub use event_stream::OcEventStream;
+use frame::{NativeFrame, OcNativeImage, OcNativeNearestImage};
+pub use grid_git_export_bridge::{OcExportHandle, OcGitHandle, OcTransposedGridHandle};
+pub use media_bridge::{OcCodeMinimapHandle, OcFontSpecimenHandle, OcPdfHandle};
+pub use richtext_bridge::OcRichTextHandle;
+pub use viewport_bridge::OcCardViewportHandle;
+pub use workspace_bridge::OcWorkspaceSession;
 
 #[native_module("opencard-native")]
 fn register(registry: &mut Registry) {
     #[cfg(windows)]
     windows::init();
-    registry.module::<OpenCardNative>().class::<OcEventStream>();
+    registry
+        .module::<OpenCardNative>()
+        .class::<OcEventStream>()
+        .class::<OcWorkspaceSession>()
+        .class::<OcCardViewportHandle>()
+        .class::<OcRichTextHandle>()
+        .class::<OcPdfHandle>()
+        .class::<OcFontSpecimenHandle>()
+        .class::<OcCodeMinimapHandle>()
+        .class::<OcTransposedGridHandle>()
+        .class::<OcGitHandle>()
+        .class::<OcExportHandle>()
+        .register::<OcNativeImage>()
+        .register::<OcNativeNearestImage>();
 }
 
 #[module]
@@ -29,7 +61,76 @@ impl OpenCardNative {
         Instance::new(OcEventStream::new())
     }
 
-    /// Start the bounded, finite Wave 0 diagnostic producer.
+    /// Bind a project/session owner to the application's event stream.
+    pub fn create_workspace(stream: Instance<OcEventStream>) -> Instance<OcWorkspaceSession> {
+        let mut workspace = OcWorkspaceSession::new(stream.with(event_stream::producer));
+        workspace.seed_external_from_process();
+        Instance::new(workspace)
+    }
+
+    /// Create a tile renderer for one card or board.
+    pub fn create_card_viewport() -> Instance<OcCardViewportHandle> {
+        Instance::new(OcCardViewportHandle::new())
+    }
+
+    /// Start a markup editor, with its own history, composition state and paint cache.
+    pub fn create_rich_text(source: String) -> Instance<OcRichTextHandle> {
+        Instance::new(OcRichTextHandle::new(source))
+    }
+
+    /// Allocate an independent syntax minimap cache.
+    pub fn create_code_minimap() -> Instance<OcCodeMinimapHandle> {
+        Instance::new(OcCodeMinimapHandle::new())
+    }
+
+    /// Open a PDF off the engine thread. Page indices start at zero.
+    pub async fn open_pdf(path: String) -> Result<Instance<OcPdfHandle>, String> {
+        let pdf = tokio::task::spawn_blocking(move || OcPdfHandle::open(std::fs::read(path).map_err(|e| e.to_string())?))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok(Instance::new(pdf))
+    }
+
+    /// Create a two-sided, byte-isolated specimen viewer.
+    pub fn create_font_specimen() -> Instance<OcFontSpecimenHandle> {
+        Instance::new(OcFontSpecimenHandle::new())
+    }
+
+    /// Parse Markdown, including project icons, into JSON events.
+    pub fn markdown_ast(source: String) -> String {
+        media_bridge::markdown_ast(&source)
+    }
+
+    /// Project a card or dictionary session for grid edits; publish via commitGrid.
+    pub fn create_grid(
+        workspace: Instance<OcWorkspaceSession>,
+        session_id: String,
+        selection: String,
+        column_width: f64,
+    ) -> Result<Instance<OcTransposedGridHandle>, String> {
+        let selected = serde_json::from_str(&selection).map_err(|e| e.to_string())?;
+        let session = workspace.with(|s| s.sessions.get(&session_id).cloned()).ok_or("unknown grid session")?;
+        OcTransposedGridHandle::from_session(session, selected, column_width).map(Instance::new)
+    }
+
+    /// Publish a batch only if the workspace still owns the revision it was based on.
+    pub fn commit_grid(
+        workspace: Instance<OcWorkspaceSession>,
+        grid: Instance<OcTransposedGridHandle>,
+    ) -> Result<String, String> {
+        grid.with_mut(|g| workspace.with_mut(|s| g.commit_to(s)))
+    }
+
+    /// Create an asynchronous Git command handle.
+    pub fn create_git() -> Instance<OcGitHandle> {
+        Instance::new(OcGitHandle::new())
+    }
+
+    /// Allocate a cancellable export worker.
+    pub fn create_export() -> Instance<OcExportHandle> {
+        Instance::new(OcExportHandle::new())
+    }
+
     /// Start the bounded, finite Wave 0 diagnostic producer.
     pub fn push_test_burst(stream: Instance<OcEventStream>) -> Result<(), String> {
         stream.with_mut(OcEventStream::start_probe)

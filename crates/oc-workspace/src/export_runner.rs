@@ -1,4 +1,5 @@
 mod planner;
+pub mod raster_bridge;
 mod sheets;
 use crate::{CommittedFreeze, LatestProgress, WorkspaceHandle};
 use oc_domain::{
