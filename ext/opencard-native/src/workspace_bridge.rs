@@ -103,6 +103,15 @@ impl OcWorkspaceSession {
             .await.map_err(|e| e.to_string())?
     }
 
+    /// Read the adaptation plan before activation, without creating files or opening a repository.
+    pub async fn inspect_project_adaptation(this: Instance<Self>, root: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        tokio::task::spawn_blocking(move || {
+            let plan = oc_host::project_adaptation::inspect(std::path::Path::new(&root)).map_err(|e| e.to_string())?;
+            serde_json::to_string(&plan).map_err(|e| e.to_string())
+        }).await.map_err(|e| e.to_string())?
+    }
+
     /// Index package archives off the UI thread before attaching the project watcher.
     pub async fn activate_project(this: Instance<Self>, root: String) -> Result<String, String> {
         let (path, env) = tokio::task::spawn_blocking(move || {
