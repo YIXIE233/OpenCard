@@ -44,8 +44,8 @@ export function VersionControlPage(props: SettingsPageProps) {
       </SectionCard>
       <SectionCard title={t('settings.cards.projectStructure')} icon="mdiFolderOpenOutline" testID="settings-vc-project"
         actions={[{ key: 'project.adapt', title: t('settings.actions.adaptProject'),
-          icon: 'mdiRefresh', disabled: !props.ports?.projectOpen }]}
-        onAction={() => props.ports?.onAdaptProject?.()} />
+          icon: 'mdiRefresh', disabled: !props.ports?.projectOpen || !props.ports.onAdaptProject }]}
+        onAction={() => { if (props.ports?.projectOpen) props.ports.onAdaptProject?.(); }} />
     </PageStack>
   );
 }

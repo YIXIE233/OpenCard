@@ -64,6 +64,97 @@ test('Keyboard and dirty close guard do not discard changes on cancel', async ()
   expect(app.texts('id:active:0')).toEqual(['One']);
 });
 
+test('Settings reset reloads only the tree, leaves dirty editors intact and preserves close cancellation', async () => {
+  const app = await open('./ShellTestApp.tsx', { ...desktop, host: { params: { testReset: true } } });
+  const reset = 'role:button[Reset this project’s interface state]';
+  await app.press('id:rail-settings');
+  expect(app.accessibility('role:button[Clear cache]')?.disabled).toBe(false);
+  await app.press('id:settings-tab-workspace');
+  expect(app.accessibility(reset)?.disabled).toBe(true);
+  await app.press('id:rail-welcome');
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:workbench');
+  expect(app.texts('id:reset-result')).toEqual(['0:cards,cards/art']);
+  await app.press('id:rail-settings');
+  expect(app.accessibility('role:button[Clear cache]')?.disabled).toBe(true);
+  await app.press('id:settings-tab-versionControl');
+  expect(app.accessibility('role:button[Adapt the open project to this version]')?.disabled).toBe(true);
+  await app.press('id:settings-tab-workspace');
+  expect(app.accessibility(reset)?.disabled).toBe(false);
+  await app.press(reset);
+  expect(app.texts('id:reset-result')).toEqual(['1:']);
+  expect(app.shows('id:settings-page')).toBe(true);
+  expect(app.shows('id:review-changes')).toBe(false);
+  await app.press('id:rail-workbench');
+  await app.waitFor('id:dirty:0:Two');
+  await app.press('id:close:0:Two');
+  await app.waitFor('id:cancel-close');
+  await app.press('id:cancel-close');
+  expect(app.shows('id:dirty:0:Two')).toBe(true);
+});
+
+test('project actions require both an open project and the corresponding host handler', async () => {
+  const app = await open('./ShellTestApp.tsx', { ...desktop, host: { params: { adaptOnly: true } } });
+  const adapt = 'role:button[Adapt the open project to this version]';
+  await app.press('id:rail-settings');
+  await app.press('id:settings-tab-versionControl');
+  expect(app.accessibility(adapt)?.disabled).toBe(true);
+  await app.press('id:rail-welcome');
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:workbench');
+  await app.press('id:rail-settings');
+  await app.press('id:settings-tab-workspace');
+  expect(app.accessibility('role:button[Reset this project’s interface state]')?.disabled).toBe(true);
+  await app.press('id:settings-tab-versionControl');
+  expect(app.accessibility(adapt)?.disabled).toBe(false);
+  await app.press(adapt);
+  expect(app.texts('id:adapt-result')).toEqual(['C:/Cards']);
+});
+
+test('reset supersedes pending expansion writes without changing other workspace data or projects', async () => {
+  const writes: string[][] = [];
+  const store = createAppStateStore({
+    load: async () => ({}),
+    save: async state => { writes.push(state.projects.workspaces['C:/Cards']?.expandedDirectories ?? []); },
+  });
+  await store.initialize();
+  let reads = 0;
+  const shell = createShellController({ store, bridge: { settings: { onResetProjectWorkspace() { reads++; } } } });
+  await shell.resetProjectWorkspace();
+  expect(reads).toBe(0);
+  store.openProject('C:/Other');
+  store.updateWorkspace(ws => ({ ...ws, expandedDirectories: ['other'] }));
+  const other = store.workspace();
+  store.openProject('C:/Cards');
+  store.tabs({ kind: 'open', tab: { id: 'a', title: 'A', editorId: 'monaco', path: 'a.txt', pinned: true } });
+  store.tabs({ kind: 'split', direction: 'horizontal', id: 'a' });
+  store.updateWorkspace(ws => ({
+    ...ws, expandedDirectories: ['deck'], ratio: 0.35, projectProfile: { collapsedSections: ['title'] },
+    sidebar: { collapsedLists: ['project-management'], listWeights: { 'opened-editors': 2 } },
+  }));
+  const before = store.workspace();
+  await Promise.all([shell.resetProjectWorkspace(), shell.resetProjectWorkspace()]);
+  expect(reads).toBe(1);
+  expect(writes.slice(-2)).toEqual([['deck'], []]);
+  expect(store.workspace()).toEqual({ ...before, expandedDirectories: [] });
+  expect(store.state().projects.workspaces['C:/Other']).toEqual(other);
+  shell.dispose();
+});
+
+test('reset reports a failed directory read and still saves the collapsed state', async () => {
+  const store = createAppStateStore();
+  store.openProject('C:/Cards');
+  store.updateWorkspace(ws => ({ ...ws, expandedDirectories: ['deck'] }));
+  const shell = createShellController({ store, bridge: { settings: {
+    onResetProjectWorkspace() { throw new Error('read failed'); },
+  } } });
+  await shell.resetProjectWorkspace();
+  expect(shell.error()).toBe('read failed');
+  expect(store.workspace().expandedDirectories).toEqual([]);
+  expect(shell.busy()).toBe(false);
+  shell.dispose();
+});
+
 test('titlebar progress uses finite positive task weights and clamps overshoot', () => {
   expect(taskProgress([{ key: 'a', title: '', progress: -1 }, { key: 'b', title: '', progress: 2, weight: 3 }])).toBe(0.75);
 });

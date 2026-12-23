@@ -116,6 +116,7 @@ export interface SettingsPorts {
   onCopyTheme?: (text: string) => void;
   onReadTheme?: () => string | null | Promise<string | null>;
   onAdaptProject?: () => void;
+  /** At the bridge boundary, invalidate the directory cache and reread the root. The shell persists the empty expansion. */
   onResetProjectWorkspace?: () => void;
   onOpenExternal?: (target: string) => void;
 }

@@ -170,6 +170,19 @@ export function createShellController(options: ShellControllerOptions = {}) {
       route.set('welcome');
     });
   }
+  function resetProjectWorkspace() {
+    return exclusive(async () => {
+      const root = store.project();
+      if (!root || review() || !bridge.settings?.onResetProjectWorkspace) return;
+      // The original reset only invalidates the directory index. Never reopen the
+      // project or review/release editors: even a failed root read leaves it collapsed.
+      await run(() => bridge.settings?.onResetProjectWorkspace?.());
+      if (store.project() !== root) return;
+      store.updateWorkspace(ws => ({ ...ws, expandedDirectories: [] }), root);
+      // Store writes are ordered, so the reset supersedes queued expansion saves.
+      await store.flush();
+    });
+  }
   function showTab(tab: EditorTab) {
     store.tabs({ kind: 'open', tab });
     route.set('workbench');
@@ -268,7 +281,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
     bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, dispose,
     allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, acceptProject,
-    openProject, closeProject, openFile, fileAction, external, command, requestClose,
+    openProject, closeProject, resetProjectWorkspace, openFile, fileAction, external, command, requestClose,
     fullscreenPending, returnRoute,
     closePage: () => {
       if (tutorials.session()?.tutorialId === 'welcome') tutorials.exit();

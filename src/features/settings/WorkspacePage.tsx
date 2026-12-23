@@ -29,8 +29,8 @@ export function WorkspacePage(props: SettingsPageProps) {
 
       <SectionCard title={t('settings.cards.fileTree')} icon="mdiFileTreeOutline" testID="settings-workspace-filetree"
         actions={[{ key: 'project-workspace.reset', title: t('settings.actions.resetProjectWorkspace'),
-          icon: 'mdiRestart', disabled: !props.ports?.projectOpen }]}
-        onAction={() => props.ports?.onResetProjectWorkspace?.()}>
+          icon: 'mdiRestart', disabled: !props.ports?.projectOpen || !props.ports.onResetProjectWorkspace }]}
+        onAction={() => { if (props.ports?.projectOpen) props.ports.onResetProjectWorkspace?.(); }}>
         <SelectRow
           title={t('settings.fields.structureTreeSelectionBehavior')}
           description={t('settings.descriptions.structureTreeSelectionBehavior')}
