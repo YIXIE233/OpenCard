@@ -1,4 +1,4 @@
-import { ShaderEffect, View, platform, shadersAvailable } from 'nsh';
+import { ShaderEffect, View, platform } from 'nsh';
 import type { JSX, ViewProps } from 'nsh';
 import { resolveGlassIntensity } from '../../foundation/theme';
 import { useOcTheme } from '../../theme/ThemeProvider';
@@ -57,7 +57,7 @@ export function OcGlassSurface(props: OcGlassSurfaceProps) {
     return { blur: g.blurPx, opacity: g.opacityPercent / 100, saturation: g.saturationPercent / 100 };
   };
   const linux = platform.os === 'linux';
-  const useShader = () => shadersAvailable() && (linux || platform.os === 'macos');
+  const useShader = () => theme.shaders() && (linux || platform.os === 'macos');
   const layer = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none' } as const;
   return <View testID={props.testID} ref={props.ref} accessibilityLabel={props.accessibilityLabel}
     style={[{ position: 'relative', overflow: 'hidden', borderRadius: props.radius ?? theme.number('radius-surface') },

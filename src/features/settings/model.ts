@@ -10,7 +10,7 @@ import { OC_EDITABLE_THEME_COLOR_KEYS } from '../../foundation/themeTokens';
 import type { OcThemeColorOverrides, OcThemeId } from '../../foundation/themeTokens';
 import type { OcTransitionSpeed } from '../../foundation/theme';
 import { normalizeAllowedHost } from '../network-resources/networkPolicy';
-import { BUILTIN_THEME_PRESETS, resolvePresetId } from './presets';
+import { BUILTIN_THEME_PRESETS, getThemePreset, matchingPreset } from './presets';
 
 export type SettingsThemePreference = OcThemeId | 'system';
 export type SettingsLanguage = 'system' | 'zh-CN' | 'en-US' | `${string}.json`;
@@ -257,13 +257,8 @@ function readTheme(id: OcThemeId, raw?: unknown): ThemeSettings {
     if (!name || presets.some(p => p.name === name)) continue;
     presets.push({ name, definition: definition(id, item.definition) });
   }
-  const selected = strOr(input.presetId, '');
-  const builtin = current.fontFamily === 'system' ? resolvePresetId(id, current.colors, current.accentNeighborAngle) : '';
-  const saved = presets.filter(({ definition: d }) => current.fontFamily === d.fontFamily
-    && current.accentNeighborAngle === d.accentNeighborAngle
-    && OC_EDITABLE_THEME_COLOR_KEYS.every(k => current.colors[k] === d.colors[k]));
-  const presetId = saved.some(p => 'user:' + p.name === selected) ? selected
-    : builtin || (saved.length ? 'user:' + saved[0]!.name : '');
+  const selected = typeof input.presetId === 'string' ? input.presetId.trim() : matchingPreset(id, current, presets);
+  const presetId = getThemePreset(id, selected) || presets.some(p => 'user:' + p.name === selected) ? selected : '';
   return { ...current, presets, presetId };
 }
 

@@ -1,4 +1,4 @@
-import { computed, createAnimatedValue, effect, Scroll, shadersAvailable, signal, View } from 'nsh';
+import { computed, createAnimatedValue, effect, Scroll, signal, View } from 'nsh';
 import type { ViewRef } from 'nsh';
 import {
   OcButton, OcContextMenu, OcIcon, OcPhaseImage, OcText, useOcContextMenu, WelcomeCoverWall, WelcomeGravityField,
@@ -79,7 +79,7 @@ function RecentProjects(props: FrameProps & { selection: WelcomeSelection }) {
   };
   const left = { justifyContent: 'flex-start' as const, height: 28, paddingHorizontal: 8 };
   return <View style={{ flex: 1, minHeight: 0, gap: 4 }}>
-    <OcButton block variant="ghost" style={left} icon="mdiPlus" label={t('app.menu.newProject')}
+    <OcButton block variant="ghost" style={left} icon="mdiFolderPlusOutline" label={t('app.menu.newProject')}
       onPress={() => shell.command('new')} />
     <OcButton block variant="ghost" style={left} icon="mdiFolderOpenOutline" label={t('sidebar.openProject')}
       onPress={() => shell.command('open-project')} />
@@ -128,7 +128,7 @@ export function WelcomeView(props: FrameProps) {
         <WelcomeCoverWall testID="welcome-covers" paused={!visible()} covers={covers()}
           highlightKeys={emphasized() ? [emphasized()!] : []} />
         <WelcomeGravityField paused={!visible()} testID="welcome-gravity" style={{
-          opacity: shadersAvailable() ? 1 : 0.75,
+          opacity: theme.shaders() ? 1 : 0.75,
         }} />
       </View>
       <View style={{ alignItems: 'center', gap: theme.number('space-xs'), maxWidth: '100%' }}>

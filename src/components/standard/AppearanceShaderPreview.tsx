@@ -1,4 +1,4 @@
-import { createAnimatedValue, Easing, effect, lifecycle, shadersAvailable, signal, View } from 'nsh';
+import { createAnimatedValue, Easing, effect, lifecycle, signal, View } from 'nsh';
 import type { ViewProps } from 'nsh';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { DotNoiseShader, WaterfallShader } from './shaders/shaderSources';
@@ -35,7 +35,7 @@ export function AppearanceShaderPreview(props: AppearanceShaderPreviewProps) {
     opacity: progress() > 0 ? 1 : 0,
     transitionProperty: 'opacity', transitionDuration: theme.reduced() ? 0 : 120, transitionTimingFunction: 'ease',
   }, props.style];
-  return <>{failed() || !shadersAvailable()
+  return <>{failed() || !theme.shaders()
     ? <View testID={props.testID} style={[style(), { backgroundColor: base() }]} />
     : variant() === 'dot-noise'
     ? <DotNoiseShader testID={props.testID} paused={isPaused()}

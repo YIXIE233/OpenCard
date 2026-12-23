@@ -284,7 +284,8 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
     void store.flush().catch(bridge.reportError ?? (() => {}));
   });
   const palette = () => settings().themes[resolvedTheme()];
-  return <ThemeProvider theme={resolvedTheme()}
+  const softwareRenderer = platform.os === 'linux' && bridge.linuxRenderer?.().toLowerCase() === 'cairo';
+  return <ThemeProvider theme={resolvedTheme()} softwareRenderer={softwareRenderer}
     overrides={palette().colors} accentNeighborAngle={palette().accentNeighborAngle}
     typography={{ baseFontSize: settings().baseFontSize, fontFamily: palette().fontFamily }}
     speed={settings().speed} reduceMotion={props.reduceMotion} glassIntensity={settings().glassIntensity}

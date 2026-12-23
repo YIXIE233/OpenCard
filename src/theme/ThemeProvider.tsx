@@ -1,4 +1,5 @@
-import { batch, cleanup, context, createAnimatedValue, effect, Easing, pixelRatio, reduceMotion, signal, untracked } from 'nsh';
+import { batch, cleanup, context, createAnimatedValue, effect, Easing, pixelRatio, reduceMotion, shadersAvailable, signal,
+  untracked } from 'nsh';
 import type { AnimatedNode, JSX } from 'nsh';
 import { resolveGlassIntensity, resolveMotionDuration, resolveOcThemeTokens, THEME_DURATIONS_MS } from '../foundation/theme';
 import type { OcThemeTypography, OcTransitionSpeed } from '../foundation/theme';
@@ -29,6 +30,7 @@ export interface OcTheme {
   veil(): OcColor;
   glass(): ReturnType<typeof resolveGlassIntensity>;
   phaseImageSpeed(): number;
+  shaders(): boolean;
 }
 
 function makeTheme(
@@ -55,6 +57,7 @@ function makeTheme(
     backdrop, veil: () => color('bg-base', backdrop() ? 0.75 : 1),
     glass: () => resolveGlassIntensity(props.glassIntensity ?? 50),
     phaseImageSpeed: () => Math.min(400, Math.max(25, props.phaseImageSpeed ?? 100)),
+    shaders: () => !props.softwareRenderer && shadersAvailable(),
   };
 }
 
@@ -69,6 +72,8 @@ export interface ThemeProviderProps {
   backdrop?: boolean;
   glassIntensity?: number;
   phaseImageSpeed?: number;
+  /** GTK Cairo may be active even when wgpu exposes a separate device. */
+  softwareRenderer?: boolean;
   children?: JSX.Element;
 }
 
@@ -137,6 +142,8 @@ export function ThemeProvider(props: ThemeProviderProps) {
       clock.set(0);
       nodes.clear();
       batch(() => { tracks.set(group); tokens.set(next); });
+      // colorTrack bakes --oc-ease into the continuous samples. Keep this timebase
+      // linear so the discrete tracks still switch at exactly 600/1200 ms.
       await clock.timing(1, { duration: changed ? duration : duration * (1 - t), easing: Easing.linear });
       if (active === request && generation === request) {
         active = 0;

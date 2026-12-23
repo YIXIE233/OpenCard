@@ -1,6 +1,8 @@
-import { computed, effect, gpuView, Image, lifecycle, ShaderEffect, shadersAvailable, signal } from 'nsh';
+import { computed, effect, gpuView, Image, lifecycle, ShaderEffect, signal } from 'nsh';
 import type { ViewProps } from 'nsh';
 import logoPhaseMap from '../../../assets/opencard-logo-phase-map.png';
+import staticLogo from '../../../assets/opencard-logo.png';
+import staticWordmark from '../../../assets/public/opencard-wordmark.png';
 import wordmarkBrightnessMap from '../../../assets/opencard-wordmark-brightness-map.png';
 import wordmarkPhaseMap from '../../../assets/opencard-wordmark-phase-map.png';
 import { useOcTheme } from '../../theme/ThemeProvider';
@@ -107,10 +109,11 @@ export function OcPhaseImage(props: OcPhaseImageProps) {
     if (!props.nativeRenderer && ready() && palette()) props.onReady?.({ logo: isLogo() });
   });
   if (!props.nativeRenderer) {
-    if (!shadersAvailable()) return <Image testID={props.testID} accessibilityLabel={props.alt}
-      src={light() || src()} onLoad={() => props.onReady?.({ logo: isLogo() })} onError={props.onError}
-      style={[{ width: '100%', aspectRatio: aspect(), objectFit: props.fit ?? 'contain' }, props.style]} />;
-    return <ShaderEffect source={phaseShader} paused={paused()} testID={props.testID} accessibilityLabel={props.alt}
+    return <>{!theme.shaders() ? <Image testID={props.testID} accessibilityLabel={props.alt}
+      src={props.src ?? (isLogo() ? staticLogo.url : staticWordmark.url)}
+      onLoad={() => props.onReady?.({ logo: isLogo() })} onError={props.onError}
+      style={[{ width: '100%', aspectRatio: aspect(), objectFit: props.fit ?? 'contain' }, props.style]} />
+      : <ShaderEffect source={phaseShader} paused={paused()} testID={props.testID} accessibilityLabel={props.alt}
       uniforms={{
         lut: packed(), ratio: ratio(), fit: props.fit === 'fill' ? 0 : props.fit === 'cover' ? -1 : 1,
         speed: (props.direction === 'reverse' ? -1000 : 1000) / duration(),
@@ -122,7 +125,7 @@ export function OcPhaseImage(props: OcPhaseImageProps) {
         style={{ flex: 1, height: '100%', objectFit: 'fill' }} />
       {!!light() && <Image src={light()} onLoad={() => brightness.set(light())} onError={props.onError}
         fadeDuration={0} style={{ flex: 1, height: '100%', objectFit: 'fill' }} />}
-    </ShaderEffect>;
+    </ShaderEffect>}</>;
   }
   return <PhaseView testID={props.testID}
     accessibilityLabel={props.alt || undefined}

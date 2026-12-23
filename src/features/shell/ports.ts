@@ -84,6 +84,7 @@ export interface ShellBridge {
   editors?: EditorRegistry;
   tasks?(): readonly ShellTask[];
   materialAvailable?(): boolean;
+  linuxRenderer?(): string;
   settingsChanged?(value: SettingsState): Result<void>;
   chooseFolder?(previousPath?: string): Result<string | undefined>;
   /** Read-only validation. A missing project must not cause an editor discard. */

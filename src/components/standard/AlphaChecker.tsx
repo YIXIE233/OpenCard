@@ -1,4 +1,4 @@
-import { Shader, shadersAvailable, View } from 'nsh';
+import { Shader, View } from 'nsh';
 import { useOcTheme } from '../../theme/ThemeProvider';
 
 export const checkerShader = `
@@ -18,7 +18,7 @@ fn shade(uv: vec2f) -> vec4f {
 export function AlphaChecker(props: { color: string; ramp?: boolean; tile?: number }) {
   const theme = useOcTheme();
   const layer = { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, pointerEvents: 'none' } as const;
-  if (!shadersAvailable()) return <View style={{
+  if (!theme.shaders()) return <View style={{
     ...layer, backgroundColor: props.ramp ? undefined : props.color,
     backgroundImage: props.ramp ? `linear-gradient(to right, transparent, ${props.color})` : undefined,
   }} />;

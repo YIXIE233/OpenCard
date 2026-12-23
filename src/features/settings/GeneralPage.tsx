@@ -63,6 +63,13 @@ export function GeneralPage(props: SettingsPageProps) {
         />
       </SectionCard>
 
+      <SectionCard title={t('settings.cards.updates')} icon="mdiDownload" testID="settings-general-updates">
+        <SwitchRow
+          title={t('settings.fields.showReleaseNotesAfterUpdate')}
+          rowKey="showReleaseNotesAfterUpdate" focusKey={props.focusKey} checked={props.value.showReleaseNotesAfterUpdate}
+          onChange={b => props.patch({ showReleaseNotesAfterUpdate: b })}
+        />
+      </SectionCard>
       {props.ports?.seenTutorials && <SectionCard title={t('settings.cards.tutorials')} icon="mdiSchoolOutline">
         <SettingRow title={t('settings.fields.seenTutorials')} description={t('settings.descriptions.seenTutorials')}
           rowKey="seenTutorials" focusKey={props.focusKey} />
@@ -71,13 +78,6 @@ export function GeneralPage(props: SettingsPageProps) {
             label={item.title} disabled={!props.ports?.forgetTutorial} onPress={() => props.ports?.forgetTutorial?.(item.id)} />)}
         </View>
       </SectionCard>}
-      <SectionCard title={t('settings.cards.updates')} icon="mdiDownload" testID="settings-general-updates">
-        <SwitchRow
-          title={t('settings.fields.showReleaseNotesAfterUpdate')}
-          rowKey="showReleaseNotesAfterUpdate" focusKey={props.focusKey} checked={props.value.showReleaseNotesAfterUpdate}
-          onChange={b => props.patch({ showReleaseNotesAfterUpdate: b })}
-        />
-      </SectionCard>
 
       <SectionCard title={t('settings.cards.exporting')} icon="mdiExport" testID="settings-general-exporting">
         <SwitchRow

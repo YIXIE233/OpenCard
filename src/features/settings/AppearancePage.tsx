@@ -7,7 +7,7 @@ import { OcCard } from '../../components/standard/OcCard';
 import { OcOptionGroup } from '../../components/standard/OcOptionGroup';
 import { deletePreset, parseTheme, savePreset, serializeTheme } from './model';
 import type { ThemeSettings } from './model';
-import { BUILTIN_THEME_PRESETS } from './presets';
+import { BUILTIN_THEME_PRESETS, importedPreset } from './presets';
 import { ColorRow, PageStack, SectionCard, SelectRow, SettingRow, SliderRow, SwitchRow } from './rows';
 import type { SettingsPageProps } from './rows';
 
@@ -25,7 +25,11 @@ function ThemeCard(props: SettingsPageProps & { id: OcThemeId }) {
   const name = linkedSignal(() => selected().startsWith('user:') ? selected().slice(5) : '');
   const message = signal('');
   const update = (patch: Partial<ThemeSettings>) => {
-    props.patch({ themes: { ...props.value.themes, [id]: { ...value(), ...patch } } });
+    const next = { ...value(), ...patch };
+    if (patch.presetId === undefined && (next.fontFamily !== value().fontFamily
+      || next.accentNeighborAngle !== value().accentNeighborAngle
+      || SEEDS.some(([key]) => next.colors[key] !== value().colors[key]))) next.presetId = '';
+    props.patch({ themes: { ...props.value.themes, [id]: next } });
   };
   const save = () => update(savePreset(value(), name()));
   const options = () => [
@@ -52,8 +56,9 @@ function ThemeCard(props: SettingsPageProps & { id: OcThemeId }) {
     if (!text) return message.set(t('settings.themeExchange.emptyClipboard'));
     const parsed = parseTheme(text);
     if (!parsed) return message.set(t('settings.errors.invalidThemeJson'));
-    update({ colors: { ...value().colors, ...parsed.overrides }, accentNeighborAngle: parsed.accentNeighborAngle,
-      fontFamily: parsed.fontFamily, presetId: '' });
+    update(importedPreset(id, { colors: { ...value().colors, ...parsed.overrides },
+      accentNeighborAngle: parsed.accentNeighborAngle!, fontFamily: parsed.fontFamily! },
+      value().presets, t('settings.values.importedTheme')));
     message.set(t('settings.themeExchange.imported'));
   }
   return <OcCard variant="plain" title={t('settings.fields.' + id + 'ThemeColors')} icon="mdiPaletteOutline"
@@ -73,6 +78,7 @@ function ThemeCard(props: SettingsPageProps & { id: OcThemeId }) {
       </View>
     </SettingRow>
     {SEEDS.map(([key, field]) => <ColorRow title={t(field)} rowKey={id + ':' + key} focusKey={props.focusKey}
+      label={t('settings.fields.' + id + 'ThemeColors') + ': ' + t(field)}
       value={value().colors[key]} onChange={color => update({ colors: { ...value().colors, [key]: color.toUpperCase() } })} />)}
     <SelectRow title={t('settings.fields.uiFont')} description={t('settings.descriptions.uiFont')}
       rowKey={id + ':font'} focusKey={props.focusKey} modelValue={value().fontFamily}

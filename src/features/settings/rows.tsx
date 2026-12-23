@@ -157,15 +157,15 @@ export function TextRow(props: RowProps & {
 }
 
 export function ColorRow(props: RowProps & {
-  value: string; disabled?: boolean; onChange: (value: string) => void;
+  value: string; label?: string; disabled?: boolean; onChange: (value: string) => void;
 }) {
   const theme = useOcTheme();
   return (
     <SettingRow {...props}>
       <View style={{ width: theme.number('resource-control-width') }}>
         <OcColorPicker
-          variant="field" allowAlpha={false} value={props.value} label={props.title}
-          disabled={props.disabled} accessibilityLabel={props.title}
+          variant="field" allowAlpha={false} value={props.value} label={props.label ?? props.title}
+          disabled={props.disabled} accessibilityLabel={props.label ?? props.title}
           onChange={props.onChange}
         />
       </View>

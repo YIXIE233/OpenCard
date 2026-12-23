@@ -1,5 +1,6 @@
 import { expect, open, test } from 'nsh/test';
 import { defaultSettings, deletePreset, normalizeHost, normalizeSettings, patchSettings, savePreset } from './model';
+import { importedPreset } from './presets';
 
 const start = () => open('./SettingsTestApp.tsx', { platform: 'windows', width: 1100, height: 800 });
 
@@ -50,6 +51,11 @@ test('nested themes persist independently, including user presets and locale fil
   const renamed = savePreset(reloaded.themes.dark, 'Night');
   expect(renamed.presets.map(p => p.name)).toEqual(['Night']);
   expect(deletePreset(renamed).presets.length).toBe(0);
+  expect(normalizeSettings({ themes: { dark: { presetId: 'user:missing' } } }).themes.dark.presetId).toBe('');
+  const duplicate = importedPreset('dark', dark, dark.presets, 'Midnight');
+  expect(duplicate.presets.length).toBe(1);
+  const another = importedPreset('dark', { ...dark, fontFamily: 'Mono' }, dark.presets, 'midnight');
+  expect(another.presetId).toBe('user:midnight 2');
   expect(patchSettings(reloaded, { theme: 'light' }).overrides['--oc-accent']).toBe('#AABBCC');
 });
 

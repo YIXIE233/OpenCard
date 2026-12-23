@@ -27,6 +27,7 @@ export interface SettingsDialogProps {
   /** Render inside the shell page stack instead of a modal. */
   fullPage?: boolean;
   renderPage?: (sidebar: JSX.Element, content: JSX.Element) => JSX.Element;
+  onSave?: () => Promise<void>;
 }
 
 interface CategoryDef {
@@ -91,6 +92,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const query = signal('');
   const search = signal(false);
   const collapsed = signal(false);
+  const headingHover = signal(false);
+  const dirty = signal(false);
   const focusKey = signal('');
   const scrollPosition = signal(0);
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -112,7 +115,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
     scrollRef.scrollTo({ y, animated: !theme.reduced() });
   }
 
-  const patch = (p: Partial<SettingsState>) => props.onChange(patchSettings(props.value, p));
+  const patch = (p: Partial<SettingsState>) => {
+    props.onChange(patchSettings(props.value, p));
+    dirty.set(true);
+  };
+  const save = async () => {
+    const value = props.value;
+    await props.onSave?.();
+    if (value === props.value) dirty.set(false);
+  };
   const kind = (zh: string, en: string) => langText(props.value, zh, en);
   const labelOf = (c: CategoryDef): string => {
     if (!c.labelKey) return kind(c.zh, c.en);
@@ -142,11 +153,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
   const sidebar = (
     <View style={{ flexDirection: 'column', gap: 4, minWidth: 0 }}>
-      {props.fullPage && <View style={{ flexDirection: 'row' }}>
+      {props.fullPage && <View style={{ flexDirection: 'row' }} onMouseEnter={() => headingHover.set(true)}
+        onMouseLeave={() => headingHover.set(false)} onFocusIn={() => headingHover.set(true)} onFocusOut={() => headingHover.set(false)}>
         <OcButton variant="ghost" icon={collapsed() ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right"
           label={t('settings.title')} onPress={() => collapsed.set(!collapsed())} />
         <View style={{ flex: 1 }} />
         <OcButton variant="ghost" icon="mdiMagnify" iconOnly accessibilityLabel={kind('搜索设置', 'Search settings')}
+          style={{ opacity: headingHover() || search() ? 1 : 0 }}
           onPress={() => { search.set(!search()); query.set(''); }} />
       </View>}
       {(!props.fullPage || search()) && <OcFieldInput
@@ -194,9 +207,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
       <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 }}>
         <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
         <OcText>{labelOf(category())}</OcText>
+        <View style={{ flex: 1 }} />
+        <OcButton variant="ghost" iconOnly icon="mdiContentSaveOutline" accessibilityLabel={t('settings.actions.save')}
+          disabled={!dirty() || !props.onSave} onPress={() => void save()} />
       </View>
       <View style={{ flex: 1, minHeight: 0 }}>
-        <Scroll ref={node => { scrollRef = node; }} style={{ flex: 1, minWidth: 0, minHeight: 0 }}
+        <Scroll testID="settings-scroll" ref={node => { scrollRef = node; }} style={{ flex: 1, minWidth: 0, minHeight: 0 }}
           onScroll={event => { scrollTop = event.offset.y; scrollPosition.set(event.offset.y); }}>
           <View style={{ alignItems: 'center' }}>
             <View style={{ padding: 16, paddingTop: page() === 'appearance' ? 376 : 16, maxWidth: 720, width: '100%' }}>

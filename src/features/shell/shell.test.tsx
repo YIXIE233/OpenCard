@@ -1,8 +1,9 @@
 import { expect, open, test } from 'nsh/test';
-import { taskProgress } from './ShellTitleBar';
+import { menuGroups, taskProgress } from './ShellTitleBar';
+import { actionChildren } from '../../components/standard/actionTypes';
 import { explorerAction, expandedDirectories } from './Explorer';
 import { createShellController } from './controller';
-import { createAppStateStore } from '../app-state';
+import { createAppStateStore, windowSizes } from '../app-state';
 import { DEFAULT_OC_THEME, OC_THEME_REGISTRY } from '../../foundation/themes';
 
 const desktop = { platform: 'windows', width: 1280, height: 800 } as const;
@@ -87,9 +88,10 @@ test('Shell commits the three seed overrides and transition speed from Settings'
   expect(app.shows('id:settings-theme-dark')).toBe(true);
   expect(app.shows('id:settings-theme-light')).toBe(true);
   for (const [label, hex] of [['Theme color', '#3D79E6'], ['Background', '#151621'], ['Foreground', '#D6D8EA']] as const) {
-    await app.clear(label);
-    await app.type(label, hex);
-    await app.submit(label);
+    const field = 'Dark theme: ' + label;
+    await app.clear(field);
+    await app.type(field, hex);
+    await app.submit(field);
   }
   await app.press('2x');
   await app.keyboard.press('escape');
@@ -127,4 +129,43 @@ test('mixed external batches continue after a failure; update and inspector comm
   shell.command('inspector');
   expect(shell.layout().inspectorCollapsed).toBe(!before);
   shell.dispose();
+});
+
+test('platform sizing and context-aware menu actions', () => {
+  expect(windowSizes('macos').minimum).toEqual({ width: 1280, height: 720 });
+  expect(windowSizes('windows').initial).toEqual({ width: 1440, height: 720 });
+  expect(windowSizes('linux').minimum).toEqual({ width: 960, height: 600 });
+  const shell = createShellController({ bridge: { feedbackUnreadCount: () => 3, settings: { downloadingUpdate: true } } });
+  const groups = menuGroups(shell);
+  const view = actionChildren(groups.find(group => group.key === 'view')!);
+  expect(view.filter(item => item.type !== 'divider').map(item => item.key)).toEqual(['sidebar', 'bottom', 'fullscreen']);
+  const help = groups.find(group => group.key === 'help')!;
+  expect(help.badge).toBe(3);
+  const update = actionChildren(help).find(item => item.key === 'updates');
+  expect(update?.type !== 'divider' && update?.disabled).toBe(true);
+  shell.dispose();
+});
+
+test('startup notes are acknowledged on close and export owns the profile sidebar', async () => {
+  const app = await open('./ShellTestApp.tsx', { ...desktop, host: { params: { unseen: true } } });
+  await app.waitFor('id:release-notes-dialog');
+  await app.keyboard.press('escape');
+  expect(app.texts('id:release-seen')).toEqual(['0.5.0']);
+  await app.press('id:open-recent:C:/Cards');
+  await app.press('id:rail-export');
+  await app.waitFor('id:profile-manager');
+  expect(app.shows('id:rail-settings')).toBe(true);
+  expect(app.shows('id:shell-sidebar')).toBe(false);
+});
+
+test('appearance preview shrinks with the full-page scroll and remains pinned', async () => {
+  const app = await open('./ShellTestApp.tsx', desktop);
+  await app.press('id:rail-settings');
+  await app.press('id:settings-tab-appearance');
+  const preview = 'id:settings-mock-window';
+  const start = app.layout(preview)!;
+  expect(start.height).toBe(360);
+  await app.scroll('id:settings-scroll', 280);
+  expect(app.layout(preview)?.height).toBe(240);
+  expect(app.layout(preview)?.y).toBe(start.y);
 });

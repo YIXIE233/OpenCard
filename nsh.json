@@ -17,28 +17,28 @@
     {
       "name": "OpenCard Card Document",
       "extensions": ["ocdocument"],
-      "mimeTypes": ["application/vnd.opencard.card"],
+      "mimeTypes": ["application/vnd.opencard.card+json"],
       "contentTypes": ["per.yiguwang.opencard.card"],
       "role": "editor"
     },
     {
       "name": "OpenCard Custom Block",
       "extensions": ["ocblock"],
-      "mimeTypes": ["application/vnd.opencard.custom-block"],
+      "mimeTypes": ["application/vnd.opencard.custom-block+json"],
       "contentTypes": ["per.yiguwang.opencard.custom-block"],
       "role": "editor"
     },
     {
       "name": "OpenCard Resource Package",
       "extensions": ["ocpack"],
-      "mimeTypes": ["application/vnd.opencard.resource-package"],
+      "mimeTypes": ["application/vnd.opencard.resource-package+zip"],
       "contentTypes": ["per.yiguwang.opencard.resource-package"],
       "role": "editor"
     },
     {
       "name": "OpenCard Project Template",
       "extensions": ["octemplate"],
-      "mimeTypes": ["application/vnd.opencard.project-template"],
+      "mimeTypes": ["application/vnd.opencard.project-template+zip"],
       "contentTypes": ["per.yiguwang.opencard.project-template"],
       "role": "editor"
     }
@@ -59,25 +59,37 @@
           "UTTypeIdentifier": "per.yiguwang.opencard.card",
           "UTTypeDescription": "OpenCard Card Document",
           "UTTypeConformsTo": ["public.json"],
-          "UTTypeTagSpecification": { "public.filename-extension": ["ocdocument"] }
+          "UTTypeTagSpecification": {
+            "public.filename-extension": ["ocdocument"],
+            "public.mime-type": ["application/vnd.opencard.card+json"]
+          }
         },
         {
           "UTTypeIdentifier": "per.yiguwang.opencard.custom-block",
           "UTTypeDescription": "OpenCard Custom Block",
           "UTTypeConformsTo": ["public.json"],
-          "UTTypeTagSpecification": { "public.filename-extension": ["ocblock"] }
+          "UTTypeTagSpecification": {
+            "public.filename-extension": ["ocblock"],
+            "public.mime-type": ["application/vnd.opencard.custom-block+json"]
+          }
         },
         {
           "UTTypeIdentifier": "per.yiguwang.opencard.resource-package",
           "UTTypeDescription": "OpenCard Resource Package",
-          "UTTypeConformsTo": ["public.data"],
-          "UTTypeTagSpecification": { "public.filename-extension": ["ocpack"] }
+          "UTTypeConformsTo": ["public.zip-archive"],
+          "UTTypeTagSpecification": {
+            "public.filename-extension": ["ocpack"],
+            "public.mime-type": ["application/vnd.opencard.resource-package+zip"]
+          }
         },
         {
           "UTTypeIdentifier": "per.yiguwang.opencard.project-template",
           "UTTypeDescription": "OpenCard Project Template",
-          "UTTypeConformsTo": ["public.json"],
-          "UTTypeTagSpecification": { "public.filename-extension": ["octemplate"] }
+          "UTTypeConformsTo": ["public.zip-archive"],
+          "UTTypeTagSpecification": {
+            "public.filename-extension": ["octemplate"],
+            "public.mime-type": ["application/vnd.opencard.project-template+zip"]
+          }
         }
       ]
     }
