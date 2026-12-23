@@ -16,6 +16,16 @@ export interface EditorPane {
   tabs: readonly EditorTab[];
   active: string;
 }
+// Blank cards and files saved outside the project belong to the running application.
+export function detachedCard(tab: EditorTab) {
+  return tab.editorId === 'card-designer' && tab.mode !== 'diff' && (!tab.path || /^(?:[a-z]:)?\//i.test(tab.path));
+}
+
+export function projectEditors(ws: WorkspaceState) {
+  if (!ws.panes.some(p => p.tabs.some(detachedCard))) return ws;
+  const panes = ws.panes.map(p => ({ ...p, tabs: p.tabs.filter(tab => !detachedCard(tab)) }));
+  return normalizeWorkspaceState({ ...ws, panes });
+}
 export interface ProjectWorkspaceSidebarState {
   collapsedLists: string[];
   listWeights: Record<string, number>;

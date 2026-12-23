@@ -2,7 +2,8 @@ import { computed, signal, Storage } from 'nsh';
 import { normalizeAppState, readLayout, readProjects, recentProjects, SIDEBAR_COLLAPSE_THRESHOLD, withRecent } from './appState';
 import type { AppState, RecentProject } from './appState';
 import {
-  changeTabs, closePreview, findProjectWorkspaceState, normalizeWorkspaceState, projectIdentity, projectKey, updateProjectWorkspaceState,
+  changeTabs, closePreview, detachedCard, findProjectWorkspaceState, normalizeWorkspaceState, projectEditors,
+  projectIdentity, projectKey, updateProjectWorkspaceState,
 } from './workspaceState';
 import type { TabAction, WorkspaceState } from './workspaceState';
 
@@ -45,8 +46,10 @@ export function createAppStateStore(persistence?: StatePersistence, initial?: un
 
   function write(snapshot: AppState) {
     if (!persistence) return;
+    const projects = snapshot.projects;
+    const workspaces = Object.fromEntries(Object.entries(projects.workspaces).map(([key, ws]) => [key, projectEditors(ws)]));
     writes = writes.catch(() => {}).then(async () => {
-      try { await persistence.save(snapshot); error.set(null); }
+      try { await persistence.save({ ...snapshot, projects: { ...projects, workspaces } }); error.set(null); }
       catch (cause) { error.set(String(cause)); throw cause; }
     });
     void writes.catch(() => {});
@@ -105,20 +108,41 @@ export function createAppStateStore(persistence?: StatePersistence, initial?: un
       return { ...current, projects: readProjects({ ...p, workspaces, recent, lastProject }) };
     });
   }
+  function detachCards() {
+    const ws = workspace();
+    const panes = ws.panes.map(p => ({ ...p, tabs: p.tabs.filter(detachedCard) }));
+    if (project() && panes.some(p => p.tabs.length)) updateWorkspace(projectEditors);
+    return normalizeWorkspaceState({ ...ws, panes });
+  }
+  function closeProject() {
+    standalone.set(detachCards());
+    project.set('');
+  }
   function openProject(path: string, details?: Partial<Omit<RecentProject, 'path'>>) {
     const key = projectKey(path);
     if (!key) return;
     const patch = { lastOpened: Date.now(), ...details };
     const restoring = projectIdentity(key) !== projectIdentity(project());
+    const detached = restoring ? detachCards() : empty;
     update(current => {
       const projects = withRecent(current.projects, key, patch, true);
       // Temporary views belong to the previous session, not the restored editor list.
       if (restoring && findProjectWorkspaceState(projects.workspaces, key)?.previewId) {
         projects.workspaces = updateProjectWorkspaceState(projects.workspaces, key, closePreview);
       }
+      if (detached.panes[0]?.tabs.length) {
+        projects.workspaces = updateProjectWorkspaceState(projects.workspaces, key, ws => {
+          const panes = [...ws.panes];
+          detached.panes.forEach((p, i) => {
+            panes[i] = { tabs: [...(panes[i]?.tabs ?? []), ...p.tabs], active: p.active };
+          });
+          return { ...ws, panes, activePane: detached.activePane };
+        });
+      }
       return { ...current, projects: { ...projects, lastProject: key } };
     });
     project.set(key);
+    standalone.set(empty);
   }
   function updateWorkspace(change: (current: WorkspaceState) => WorkspaceState, path = project()) {
     if (!path) {
@@ -136,7 +160,7 @@ export function createAppStateStore(persistence?: StatePersistence, initial?: un
   return {
     state, isReady: () => isReady(), error: () => error(), project: () => project(), workspace, activeTab, recent,
     initialize, flush, updateLayout, resizeSidebar, updateProjects, rememberRecentProject, pinRecentProject, forgetRecentProject,
-    openProject, closeProject: () => { standalone.set(empty); project.set(''); }, updateWorkspace, tabs,
+    openProject, closeProject, updateWorkspace, tabs,
     updateSettings: (settings: AppState['settings']) => update(s => ({ ...s, settings })),
     updateWindow: (windowState: AppState['windowState']) => update(s => ({ ...s, windowState })),
     markTutorialSeen: (id: string) => update(s => s.seenTutorials.includes(id) ? s : { ...s, seenTutorials: [...s.seenTutorials, id] }),

@@ -2,6 +2,7 @@ import { signal } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import type { OcWorkspaceSession } from 'opencard-native';
 import type { EditorTab } from '../features/app-state';
+import { detachedCard } from '../features/app-state';
 import type { EditorCommand, SessionSummary } from '../features/shell/ports';
 import { resolveWorkspacePath } from '../features/workspace/workspacePaths';
 import type { GitDiffSession } from '../features/version-control/gitPorts';
@@ -9,19 +10,21 @@ import type { ImageViewState } from '../components/editors/ImageViewerModel';
 
 interface Info extends SessionSummary {
   sessionId: string;
+  path: string;
   sessionEpoch: number;
   undoLen: number;
   redoLen: number;
 }
 
-export function sessions(ws: OcWorkspaceSession, root: () => string, home: string, historyLimit: () => number) {
+export function sessions(ws: OcWorkspaceSession, root: () => string, home: string, historyLimit: () => number,
+  renameDraft?: (id: string, title: string) => void) {
   const active = new Map<string, ReturnType<typeof create>>();
   const diffs = new Map<string, GitDiffSession>();
   const path = (tab: EditorTab) => resolveWorkspacePath(root(), tab.path);
-  function create(tab: EditorTab) {
+  function create(tab: EditorTab, initialDraft?: Info) {
     const native = ['card-designer', 'dictionary', 'ocstate-editor'].includes(tab.editorId);
     const absolute = path(tab);
-    const initial: Info | undefined = native ? JSON.parse(ws.openDocument(tab.path)) : undefined;
+    const initial: Info | undefined = initialDraft ?? (native ? JSON.parse(ws.openDocument(tab.path)) : undefined);
     const id = initial?.sessionId ?? '';
     const info = signal(initial);
     const version = signal(0);
@@ -36,7 +39,21 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     const back: string[] = [];
     const forward: string[] = [];
     let sequence = 0;
-    const refresh = () => { if (id) info.set(JSON.parse(ws.documentInfo(id))); };
+    const refresh = () => {
+      if (!id) return;
+      info.set(JSON.parse(ws.documentInfo(id)));
+      if (!tab.path && initialDraft) {
+        const value = field('name', true);
+        if (typeof value !== 'string') return;
+        const name = value.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/g, '');
+        if (!name) return;
+        const title = /\.ocdocument$/i.test(name) ? name : name + '.ocdocument';
+        if (title !== tab.title) {
+          tab = { ...tab, title };
+          renameDraft?.(tab.id, title);
+        }
+      }
+    };
     function text() {
       if (draft() === undefined) throw new Error('This editor does not own a text draft');
       return draft()!;
@@ -107,7 +124,22 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
     // A tab outlives its mounted editor. View-only changes never touch the document or undo stack.
     const view: { image?: ImageViewState } = {};
-    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command, view };
+    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command, view,
+      detached: () => detachedCard(tab), bind: (saved: EditorTab) => { tab = saved; refresh(); } };
+  }
+  function newDocument(title: string): EditorTab {
+    const info: Info = JSON.parse(ws.createCardDraft(title));
+    const tab: EditorTab = { id: info.path, path: '', title, editorId: 'card-designer' };
+    active.set(tab.id, create(tab, info));
+    return tab;
+  }
+  function bindCard(tab: EditorTab, saved: EditorTab) {
+    const doc = get(tab);
+    if (tab.id !== saved.id && active.has(saved.id)) throw new Error('Destination already open');
+    ws.saveCardAs(doc.id, saved.path);
+    active.delete(tab.id);
+    active.set(saved.id, doc);
+    doc.bind(saved);
   }
   function get(tab: EditorTab) {
     let doc = active.get(tab.id);
@@ -125,7 +157,8 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
   }
   return {
-    get, path, root, ws, home, diffs, release, clear: () => release([...active.keys(), ...diffs.keys()]),
+    get, path, root, ws, home, diffs, release, newDocument, bindCard,
+    clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
     session: (id: string) => active.get(id)?.status(),
     editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),
   };

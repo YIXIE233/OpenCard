@@ -61,6 +61,8 @@ export interface WorkspacePorts {
   session?(id: string): SessionSummary | undefined;
   expand?(key: string, expanded: boolean): Result<void>;
   openFile?(path?: string): Result<EditorTab | undefined>;
+  newDocument?(name: string): EditorTab;
+  saveCardAs?(tab: EditorTab, saveAs: boolean): Result<EditorTab | undefined>;
   fileAction?(action: WorkspaceFileAction, key: string, name?: string): Result<EditorTab | void>;
   editorCommand?(action: EditorCommand, tab: EditorTab, rev?: string): Result<boolean>;
   release?(ids: readonly string[]): Result<void>;

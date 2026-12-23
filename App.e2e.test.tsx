@@ -49,6 +49,31 @@ async function tutorial(staticSample = false) {
   return { app, press, ready, labels, capture };
 }
 
+test('Draft: standalone empty card, consecutive names, save and switch back', async () => {
+  const app = await open('./App.tsx', { width: 1440, height: 900, host: { params: { temporaryWorkspace: true } } });
+  await app.waitFor('id:welcome', { timeout: 15000 });
+  await app.keyboard.press('mod+shift+n');
+  await app.waitFor('id:card-design-editor', { timeout: 15000 });
+  await app.waitFor('id:stage-visible');
+  await app.waitFor('[草稿] UNTITLED');
+  expect(app.count('id:oc-card-stage-unavailable')).toBe(0);
+  expect(app.texts().join(' ').includes('四色数字牌')).toBe(false);
+  await app.keyboard.press('mod+shift+n');
+  await app.waitFor('[草稿] UNTITLED-2');
+  await app.keyboard.press('mod+s');
+  await app.waitFor('[外部] UNTITLED-2');
+  await app.press('[草稿] UNTITLED');
+  await app.waitFor('id:stage-visible');
+  await app.keyboard.press('mod+w');
+  await app.waitFor('id:review-changes');
+  await app.waitFor('此草稿尚未保存到本地。');
+  await app.press('id:cancel-close');
+  await app.waitFor('[草稿] UNTITLED');
+  await app.press('[外部] UNTITLED-2');
+  await app.waitFor('id:stage-visible');
+  expect(app.count('id:oc-card-stage-unavailable')).toBe(0);
+}, 90000);
+
 // Static diagnostic only. The separate live-motion test below remains mandatory.
 test('Repeatability: reduced motion grid and collaboration from the tutorial', async () => {
   const { app, press, ready, capture } = await tutorial(true);

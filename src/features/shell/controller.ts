@@ -5,7 +5,7 @@ import { createTutorialStore } from '../tutorials';
 import { createTipStore } from '../tips';
 import { publishAppOutput } from '../logging';
 import { t } from '../../foundation';
-import { changeTabs, closePreview, createAppStateStore, projectIdentity } from '../app-state';
+import { changeTabs, closePreview, createAppStateStore, detachedCard, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
 import { pathIdentity, resolveWorkspacePath } from '../workspace/workspacePaths';
 import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
@@ -110,10 +110,23 @@ export function createShellController(options: ShellControllerOptions = {}) {
     if ((action === 'undo' || action === 'redo') && tab.mode === 'diff') return false;
     if (action === 'undo' && session?.canUndo === false) return false;
     if (action === 'redo' && session?.canRedo === false) return false;
+    if (ports.saveCardAs && tab.mode !== 'diff' && tab.editorId === 'card-designer' &&
+      (!tab.path && action === 'save' || action === 'save-as' && (!tab.path || /\.ocdocument$/i.test(tab.path)))) {
+      const saved = await ports.saveCardAs(tab, action === 'save-as');
+      if (!saved) return false;
+      store.updateWorkspace(ws => ({
+        ...ws, previewId: ws.previewId === tab.id ? undefined : ws.previewId,
+        panes: ws.panes.map(p => ({
+          active: p.active === tab.id ? saved.id : p.active,
+          tabs: p.tabs.map(t => t.id === tab.id ? { ...t, ...saved, pinned: t.pinned } : t),
+        })),
+      }));
+      return true;
+    }
     return await ports.editorCommand?.(action, tab, session?.rev) ?? false;
   }
   async function approve(tabs: readonly EditorTab[]) {
-    const dirty = tabs.filter(tab => ports.session?.(tab.id)?.dirty);
+    const dirty = tabs.filter(tab => !tab.path && detachedCard(tab) || ports.session?.(tab.id)?.dirty);
     if (!dirty.length) return true;
     const choices = await new Promise<ReadonlyMap<string, 'save' | 'discard'> | undefined>(resolve => {
       review.set({ tabs: dirty, decide: value => { review.set(null); resolve(value); } });
@@ -156,7 +169,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
       return true;
     }
     if (bridge.canOpenProject && !await bridge.canOpenProject(selected)) return false;
-    if (!await approve(allTabs())) return false;
+    if (!await approve(allTabs().filter(tab => !detachedCard(tab)))) return false;
     const result = bridge.openProject ? await bridge.openProject(selected) : project;
     if (!result) return false;
     if (relocate && projectIdentity(relocate) !== projectIdentity(result.path)) store.forgetRecentProject(relocate);
@@ -171,11 +184,11 @@ export function createShellController(options: ShellControllerOptions = {}) {
   }
   function closeProject() {
     return exclusive(async () => {
-      if (!await approve(allTabs())) return;
+      if (!await approve(allTabs().filter(tab => !detachedCard(tab)))) return;
       await bridge.closeProject?.();
       store.closeProject();
       store.updateProjects({ lastProject: '' });
-      route.set('welcome');
+      route.set(current() ? 'workbench' : 'welcome');
     });
   }
   function resetProjectWorkspace() {
@@ -191,9 +204,23 @@ export function createShellController(options: ShellControllerOptions = {}) {
       await store.flush();
     });
   }
+  function existingFile(path: string) {
+    if (!path) return;
+    const project = store.project();
+    const target = pathIdentity(resolveWorkspacePath(project, path));
+    return allTabs().find(t => t.mode !== 'diff' && t.path && pathIdentity(resolveWorkspacePath(project, t.path)) === target);
+  }
   function showTab(tab: EditorTab) {
-    store.tabs({ kind: 'open', tab });
+    const existing = tab.mode !== 'diff' && existingFile(tab.path);
+    store.tabs({ kind: 'open', tab: existing || tab });
     route.set('workbench');
+  }
+  function newDocument() {
+    if (!ports.newDocument) return void fileAction('new-open-card');
+    const names = new Set(allTabs().map(t => t.title.toLowerCase()));
+    let name = 'UNTITLED.ocdocument';
+    for (let n = 2; names.has(name.toLowerCase()); ++n) name = 'UNTITLED-' + n + '.ocdocument';
+    showTab(ports.newDocument(name));
   }
   let selection = 0;
   function activateTab(id: string, pane: number) {
@@ -209,11 +236,9 @@ export function createShellController(options: ShellControllerOptions = {}) {
     // Serialize both intents and reuse the session instead of dropping the second click.
     return exclusive(async () => {
       if (stale()) return;
-      const target = path && project && pathIdentity(resolveWorkspacePath(project, path));
-      const existing = target ? allTabs().find(t => t.mode !== 'diff' && t.path
-        && pathIdentity(resolveWorkspacePath(project, t.path)) === target) : undefined;
-      const tab = existing ?? await ports.openFile?.(path);
-      if (!tab || stale()) return;
+      const opened = existingFile(path ?? '') ?? await ports.openFile?.(path);
+      if (!opened || stale()) return;
+      const tab = opened.mode === 'diff' ? opened : existingFile(opened.path) ?? opened;
       const ws = store.workspace();
       const views = ws.panes.filter(group => group.tabs.some(item => item.id === tab.id));
       const pane = views.length === 1 ? ws.panes.indexOf(views[0]!) : ws.activePane;
@@ -260,7 +285,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
       case 'open-project': return void openProject();
       case 'close-project': return void closeProject();
       case 'open-file': return void openFile();
-      case 'new-open-card': return void fileAction(action);
+      case 'new-open-card': return void run(newDocument);
       case 'welcome': route.set('welcome'); return;
       case 'workbench': route.set('workbench'); return;
       case 'market': case 'test': route.set(action); return;
@@ -294,7 +319,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
       case 'tutorial': tutorials.start(route() === 'welcome' ? 'overview' : 'workbench'); return;
       case 'close-tab': if (tab) void closeTab(tab.id, store.workspace().activePane); return;
       case 'split': if (tab) store.tabs({ kind: 'split', id: tab.id, direction: 'vertical' }); return;
-      case 'undo': case 'redo': case 'save': case 'save-as': return void run(() => editor(action));
+      case 'undo': case 'redo': return void run(() => editor(action));
+      case 'save': case 'save-as': return void exclusive(() => editor(action));
       case 'save-all': return void exclusive(async () => {
         for (const item of allTabs()) if (ports.session?.(item.id)?.dirty && !await editor('save', item)) break;
       });

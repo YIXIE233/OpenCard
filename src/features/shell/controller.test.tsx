@@ -7,6 +7,73 @@ function makeTab(id: string): EditorTab {
   return { id, editorId: 'monaco', path: id + '.md', title: id };
 }
 
+test('blank cards use available editor names, not tree creation, and survive project switches but not persisted state', async () => {
+  let persisted = '';
+  let files = 0;
+  let count = 0;
+  const shell = createShellController({ bridge: {
+    persistence: { load: async () => ({}), save: async snapshot => { persisted = JSON.stringify(snapshot); } },
+    workspace: {
+      newDocument: title => ({ id: 'draft-' + ++count, path: '', title, editorId: 'card-designer' }),
+      fileAction() { files++; },
+      session: id => ({ rev: '1', dirty: id === 'draft-1' }),
+    },
+  } });
+  await shell.store.initialize();
+  shell.command('new-open-card');
+  expect(shell.route()).toBe('workbench');
+  expect(shell.current()?.title).toBe('UNTITLED.ocdocument');
+  await shell.openProject('D:/cards');
+  expect(shell.current()?.id).toBe('draft-1');
+  shell.store.tabs({ kind: 'open', tab: { ...makeTab('existing'), title: 'untitled-2.ocdocument' } });
+  shell.command('new-open-card');
+  expect(shell.current()?.title).toBe('UNTITLED-3.ocdocument');
+  expect(shell.store.workspace().previewId).toBe(undefined);
+  expect(files).toBe(0);
+  await shell.store.flush();
+  expect(persisted.includes('draft-')).toBe(false);
+  expect(persisted.includes('existing')).toBe(true);
+  await shell.closeProject();
+  expect(shell.review()).toBe(null);
+  expect(shell.allTabs().map(t => t.id)).toEqual(['draft-1', 'draft-2']);
+  await shell.openProject('D:/cards');
+  expect(shell.allTabs().map(t => t.id)).toEqual(['existing', 'draft-1', 'draft-2']);
+  await shell.fileAction('new-open-card', 'D:/cards');
+  expect(files).toBe(1);
+  let closed = false;
+  const close = shell.requestClose(() => { closed = true; });
+  expect(shell.review()?.tabs.length).toBe(2);
+  shell.review()?.decide();
+  await close;
+  expect(closed).toBe(false);
+  shell.dispose();
+});
+
+test('cancelled draft stays untitled, first save binds both panes and subsequent saves use the same session', async () => {
+  let cancel = true;
+  let saves = 0;
+  const shell = createShellController({ bridge: { workspace: {
+    newDocument: title => ({ id: 'd', path: '', title, editorId: 'card-designer' }),
+    saveCardAs: tab => cancel ? undefined : { ...tab, title: 'A.ocdocument', path: 'cards/A.ocdocument' },
+    editorCommand: () => { saves++; return true; },
+  } } });
+  shell.acceptProject({ path: 'D:/project' });
+  shell.command('new-open-card');
+  shell.command('split');
+  expect(await shell.editor('save')).toBe(false);
+  expect(shell.current()?.path).toBe('');
+  cancel = false;
+  expect(await shell.editor('save')).toBe(true);
+  expect(shell.store.workspace().panes.map(p => p.tabs[0]?.path)).toEqual(['cards/A.ocdocument', 'cards/A.ocdocument']);
+  await shell.openFile('D:/project/cards/A.ocdocument');
+  expect(shell.allTabs()).toHaveLength(1);
+  expect(await shell.editor('save')).toBe(true);
+  expect(saves).toBe(1);
+  await shell.closeProject();
+  expect(shell.allTabs()).toHaveLength(0);
+  shell.dispose();
+});
+
 test('file selection replaces only the previous preview; activation during open keeps the same session', async () => {
   const opened: string[] = [];
   const released: string[] = [];

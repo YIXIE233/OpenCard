@@ -30,7 +30,8 @@ function ReviewChanges(props: FrameProps) {
   const cancel = () => review.decide();
   return <OcDialog open testID="review-changes" onRequestClose={cancel}
     title={single ? t('app.unsavedEditors.singleTitle', { name: review.tabs[0]!.title }) : t('app.unsavedEditors.titles.sessions')}
-    description={t(single ? 'app.unsavedEditors.singleDirtyDescription' : 'app.unsavedEditors.description')}
+    description={t(!single ? 'app.unsavedEditors.description' :
+      review.tabs[0]!.path ? 'app.unsavedEditors.singleDirtyDescription' : 'app.unsavedEditors.singleDraftDescription')}
     footer={<View style={{ flexDirection: 'row', gap: theme.number('space-xs') }}>
       <OcButton testID="cancel-close" label={t('app.unsavedEditors.cancel')} onPress={cancel} />
       {!single && <OcButton variant="solid" label={t('app.unsavedEditors.confirm')}

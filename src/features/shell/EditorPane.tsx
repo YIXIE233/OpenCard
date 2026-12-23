@@ -4,6 +4,7 @@ import { createFilterMatcher, OcButton, OcContextMenu, OcIcon, OcRow, OcText, us
 import { t } from '../../foundation';
 import { hairline, useOcTheme } from '../../theme';
 import type { EditorTab } from '../app-state';
+import { detachedCard } from '../app-state';
 import { resolveEditorType } from '../workspace';
 import type { EditorSlot } from './ports';
 import { shellText } from './WorkbenchLayout';
@@ -12,7 +13,9 @@ import type { FrameProps } from './WorkbenchLayout';
 interface PaneProps extends FrameProps { pane: number }
 
 function editorTitle(tab: EditorTab) {
-  return tab.editorId === 'card-designer' ? tab.title.replace(/\.ocdocument$/i, '') : tab.title;
+  const name = tab.editorId === 'card-designer' ? tab.title.replace(/\.ocdocument$/i, '') : tab.title;
+  if (!detachedCard(tab)) return name;
+  return t(tab.path ? 'sidebar.editorTitles.external' : 'sidebar.editorTitles.draft', { name });
 }
 
 // One set of editor actions: the sidebar lists sessions, split bars list the copies in each pane.
@@ -71,7 +74,7 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
       if (!value || typeof value !== 'object' || !('tab' in value) || !('pane' in value) || value.pane !== pane) return;
       return store.workspace().panes[pane]?.tabs.find(item => item.id === value.tab && item.id !== id && !!item.pinned === !!pinned);
     };
-    const { icon, iconTone } = resolveEditorType(tab.path, store.project());
+    const { icon, iconTone } = resolveEditorType(tab.path || tab.title, store.project());
     const closeButton = () => <OcButton iconOnly icon="mdiClose" size="sm" accessibilityLabel={t('sidebar.closeEditor')}
       testID={'close:' + suffix} onPress={close} />;
     return <View testID={sidebar ? 'opened:' + id : 'tab:' + suffix} ref={r => { node = r; }}
@@ -115,12 +118,12 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
           {(active() || hover() === id || focus() === id) && closeButton()}
         </>} /> : <>
         <View testID={'activate:' + suffix} focusable role="button"
-          accessibilityLabel={tab.title} accessibilityState={{ selected: active() }}
+          accessibilityLabel={detachedCard(tab) ? editorTitle(tab) : tab.title} accessibilityState={{ selected: active() }}
           onPress={select} captureKeys={['enter', 'space', 'shift+f10']}
           onKeyDown={event => { if (event.key === 'F10') menu.triggerAt(node, options, action); else select(); }}
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 1, height: 32 }}>
           {pinned && <OcIcon name="mdiPin" size="sm" />}
-          <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{tab.title}</OcText>
+          <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{detachedCard(tab) ? editorTitle(tab) : tab.title}</OcText>
           {dirty() && <OcText testID={'dirty:' + suffix} tone="accent">●</OcText>}
         </View>
         {closeButton()}

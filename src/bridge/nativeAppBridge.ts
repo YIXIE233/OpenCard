@@ -7,7 +7,7 @@ import { createShellController } from '../features/shell/controller';
 import type { ShellBridge } from '../features/shell/ports';
 import { createFeedbackReceiptStore } from '../features/feedback/feedbackReceipts';
 import type { FeedbackReceiptRecord } from '../features/feedback/feedbackReceipts';
-import { resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
+import { pathIdentity, resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
 import { resolveEditorType } from '../features/workspace/editorResolver';
 import { t } from '../foundation/i18n';
 import { createUserLocales } from './nativeLocales';
@@ -31,7 +31,11 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
   const home = normalize(desktop.home);
   const root = signal('');
   const settings = (): SettingsState => shell.store.state().settings;
-  const docs = sessions(ws, root, home, () => settings().historyEntryLimit);
+  const docs = sessions(ws, root, home, () => settings().historyEntryLimit, (id, title) => {
+    shell.store.updateWorkspace(state => ({
+      ...state, panes: state.panes.map(p => ({ ...p, tabs: p.tabs.map(tab => tab.id === id ? { ...tab, title } : tab) })),
+    }));
+  });
   const tree = explorer(ws, root, () => settings().hideDotFiles);
   const resourceMenu = computed(() => {
     tree.files();
@@ -68,6 +72,26 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     workspace: {
       files: tree.files, expand: tree.expand, fileAction: tree.fileAction,
       session: docs.session, editorCommand: docs.editorCommand, release: docs.release,
+      newDocument: docs.newDocument,
+      async saveCardAs(tab, saveAs) {
+        const destination = temporary ? join(root() || home, tab.title) : await FileDialog.saveFile({
+          title: t(saveAs ? 'app.dialogs.saveFileAs' : 'app.dialogs.saveFile'),
+          directory: root() || undefined, fileName: tab.title, filters: [{ name: 'OpenCard', extensions: ['ocdocument'] }],
+        });
+        if (!destination || !live) return;
+        const saved = tabFor(root(), destination);
+        const tabs = shell.allTabs();
+        if (!tabs.some(t => t.id === tab.id)) return;
+        const key = pathIdentity(docs.path(saved));
+        if (tabs.some(t => t.id !== tab.id && t.mode !== 'diff' && t.path && pathIdentity(docs.path(t)) === key)) {
+          throw new Error('Destination already has an open editor');
+        }
+        // Keep the draft's unique id through close review and across split views.
+        if (!tab.path || tab.id !== tab.path) saved.id = tab.id;
+        docs.bindCard(tab, saved);
+        if (root()) void shell.run(tree.refresh);
+        return saved;
+      },
       gitPanel: git.Panel, gitVisible: git.showing, gitStatus: git.gitStatus, branch: git.branch,
       exportPage: exports.Page, hasActiveExportProfile: () => !!exports.selected(),
       needsGitInitialization: git.needsInitialization, importFiles: tree.importFiles,
@@ -106,7 +130,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     async chooseFolder(directory) { return (await FileDialog.openFolder({ directory })) ?? undefined; },
     canOpenProject: path => ws.fileKind(path) === 'directory',
     async openProject(path) {
-      await docs.clear();
+      await docs.clear(true);
       await ws.activateProject(path);
       root.set(normalize(path));
       exports.selected.set('');
@@ -121,7 +145,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       return { path: root(), name };
     },
     async closeProject() {
-      await docs.clear();
+      await docs.clear(true);
       ws.closeProject();
       root.set('');
       git.showing.set(false);
