@@ -154,9 +154,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
   return (
     <OcDialog
       open={props.open} title={t('settings.title')} size="xl"
-      heightMode="fixed" height="lg" sidebar sidebarTitle={t('settings.title')}
-      sidebarTooltip={t('settings.title')} sidebarContent={sidebar}
-      footer={<OcButton testID="settings-close" variant="soft" label={kind('关闭', 'Close')} onPress={() => props.onClose()} />}
+      heightMode="fixed" height="workspace" sidebar sidebarTitle={t('settings.title')}
+      sidebarTooltip={t('editorUi.settingsNav')} sidebarContent={sidebar}
+      footer={<OcButton testID="settings-close" variant="soft" label={t('app.shell.close')} onPress={() => props.onClose()} />}
       onRequestClose={() => props.onClose()}
     >
       {body()}

@@ -1,8 +1,8 @@
-import { cleanup, PanResponder, Scroll, signal, View } from 'nsh';
+import { cleanup, PanResponder, Scroll, signal, View, windowSize } from 'nsh';
 import type { GestureResponderEvent, JSX, KeyEvent, ViewRef } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import type { OcToken } from '../../theme/ThemeProvider';
-import { OcText } from '../base/OcText';
+import { OcButton } from '../base/OcButton';
 import type { OcViewProps } from '../base/control';
 
 export type OcDialogSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -13,6 +13,7 @@ export interface OcDialogLayoutProps extends OcViewProps {
   label: string;
   tooltip?: string;
   sidebarContent?: JSX.Element;
+  header?: JSX.Element;
   initialOpen?: boolean;
   onSidebarOpenChange?: (open: boolean) => void;
   children?: JSX.Element;
@@ -34,9 +35,9 @@ export function OcDialogLayout(props: OcDialogLayoutProps) {
   const showSidebar = () => props.sidebar !== false && !!props.sidebarContent;
   const expanded = () => showSidebar() && open();
   const mainW = () => theme.number(('dialog-width-' + (props.size ?? 'md')) as OcToken);
-  const sidebarW = () => theme.number('dialog-sidebar-width');
+  const sidebarW = () => Math.min(232, windowSize().width * 0.31);
   const handleW = () => theme.number('dialog-sidebar-handle-width');
-  const totalW = () => mainW() + (expanded() ? sidebarW() + handleW() : 0);
+  const totalW = () => mainW() + (expanded() ? sidebarW() : 0);
 
   const setOpen = (v: boolean) => {
     if (open() === v) return;
@@ -79,20 +80,29 @@ export function OcDialogLayout(props: OcDialogLayoutProps) {
     if (e.key === 'Escape' && dragging) finishDrag(false);
   };
 
-  const radius = () => theme.number('radius-control');
-  const handleRight = () => (open() ? sidebarW() : 0) - (pull() ?? 0);
+  const extent = () => (expanded() ? sidebarW() : 0) + (pull() ?? 0);
 
   return (
     <View
       testID={props.testID} accessibilityLabel={props.accessibilityLabel} ref={props.ref}
       style={[{
-        position: 'relative', width: totalW(), maxWidth: '100%',
+        width: totalW(), maxWidth: '100%', overflow: 'hidden',
+        backgroundColor: theme.color('bg-surface'),
+        borderWidth: hairline(), borderColor: theme.color('border-default'),
+        borderRadius: theme.number('radius-surface'), boxShadow: theme.token('shadow-lg'),
         minWidth: 0, minHeight: 0,
       }, props.style]}
     >
-      <View style={{ width: mainW(), maxWidth: '100%', zIndex: 2, minWidth: 0 }}>
-        {props.children}
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0,
+        paddingHorizontal: showSidebar() ? theme.number('space-md') : 0,
+        paddingVertical: showSidebar() ? theme.number('space-sm') : 0,
+        borderBottomWidth: showSidebar() ? 1 : 0, borderColor: theme.color('border-default') }}>
+        {showSidebar() && <OcButton testID="dialog-sidebar-toggle" iconOnly
+          icon={open() ? 'mdiArrowCollapseLeft' : 'mdiArrowExpandRight'}
+          accessibilityLabel={props.tooltip ?? props.label} onPress={toggle} />}
+        <View style={{ flex: 1, minWidth: 0 }}>{props.header}</View>
       </View>
+      <View style={{ flexDirection: 'row', flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
       {showSidebar() ? (
         <>
           <View
@@ -100,22 +110,11 @@ export function OcDialogLayout(props: OcDialogLayoutProps) {
             accessibilityElementsHidden={!open()}
             style={{
               pointerEvents: open() ? 'auto' : 'none',
-              position: 'absolute', top: radius(), bottom: radius(), right: 0,
-              width: sidebarW(), zIndex: 0, overflow: 'hidden',
-              backgroundColor: theme.color('bg-surface'),
-              borderWidth: hairline(), borderColor: theme.color('border-default'),
-              borderRadius: radius(),
-              transform: pull() !== null ? [{ translateX: pull() ?? 0 }] : undefined,
-              opacity: open() || pull() !== null ? 1 : 0,
+              width: extent(), flexShrink: 0, overflow: 'hidden', backgroundColor: theme.color('bg-raised'),
+              borderRightWidth: extent() ? 1 : 0, borderColor: theme.color('border-default'),
             }}
           >
-            <View style={{
-              paddingHorizontal: theme.number('space-md'), paddingVertical: theme.number('space-sm'),
-              borderBottomWidth: hairline(), borderBottomColor: theme.staticColor('border-muted'),
-            }}>
-              <OcText size="base" bold>{props.label}</OcText>
-            </View>
-            <Scroll style={{ flex: 1 }} contentStyle={{ padding: theme.number('space-md') }}>
+            <Scroll style={{ flex: 1, width: sidebarW() - 1 }} contentStyle={{ padding: theme.number('space-md') }}>
               {props.sidebarContent}
             </Scroll>
           </View>
@@ -132,8 +131,8 @@ export function OcDialogLayout(props: OcDialogLayoutProps) {
             captureKeys={['escape']}
             {...pan.panHandlers}
             style={{
-              position: 'absolute', top: radius(), bottom: radius(),
-              right: handleRight(), width: handleW(), zIndex: 3,
+              position: 'absolute', top: 0, bottom: 0,
+              left: Math.max(0, extent() - handleW() / 2), width: handleW(), zIndex: 3,
               alignItems: 'center', justifyContent: 'center',
             }}
           >
@@ -145,6 +144,8 @@ export function OcDialogLayout(props: OcDialogLayoutProps) {
           </View>
         </>
       ) : null}
+        <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{props.children}</View>
+      </View>
     </View>
   );
 }

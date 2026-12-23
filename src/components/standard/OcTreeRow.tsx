@@ -91,7 +91,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
   const visualStyle = (): ViewProps['style'] => {
     const v = item().visual;
     const base: Record<string, unknown> = {};
-    if (v?.type === 'icon' && expandedIcon()) base.rotate = 45;
+    if (v?.type === 'icon' && v.icon === 'mdiChevronRight' && expandedIcon()) base.rotate = 90;
     if (v?.type === 'image') {
       base.width = theme.number('icon-size-md'); base.height = theme.number('icon-size-md');
       base.objectFit = 'contain';
@@ -104,26 +104,32 @@ export function OcTreeRow(props: OcTreeRowProps) {
     cursor: props.expandable ? 'pointer' : 'auto',
   }} onPress={props.onIconPress}
     onMouseEnter={() => iconHovered.set(true)} onMouseLeave={() => iconHovered.set(false)}>
-    {item().visual
+    {item().badge ? <View style={{ width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: theme.color(`icon-${item().badge!.tone}`, 0.14) }}>
+      <OcText size="xs" mono bold color={theme.color(`icon-${item().badge!.tone}`)}>{item().badge!.text}</OcText>
+    </View> : item().visual
       ? <OcVisual visual={baseVisual(item().visual!)} label={item().label} size="md" style={visualStyle()} />
       : <OcIcon name="mdiCircleMedium" size="md" style={expandedIcon() ? { rotate: 45 } : undefined} />}
-    {props.expandable && props.childCount > 0 ? <View style={{ pointerEvents: 'none',
-      position: 'absolute', top: -6, right: -9, zIndex: 1, minWidth: theme.number('size-sm'),
+  </View>;
+  const count = () => props.expandable && props.childCount > 0 ? <View style={{ pointerEvents: 'none',
+      flexShrink: 0, minWidth: theme.number('size-sm'),
       height: theme.number('size-sm'), alignItems: 'center', justifyContent: 'center',
       paddingHorizontal: theme.number('space-2xs'), borderRadius: theme.number('radius-pill'),
       borderWidth: hairline(),
       borderColor: theme.color(badgeStyle() ? 'border-accent' : 'border-default'),
       backgroundColor: badgeStyle() ? theme.color('bg-raised') : 'transparent',
-    }}><OcText size="xs" tone={badgeStyle() ? 'accent' : 'muted'}>{formatChildCount(props.childCount)}</OcText></View> : null}
-  </View>;
+    }}><OcText size="xs" tone={badgeStyle() ? 'accent' : 'muted'}>{formatChildCount(props.childCount)}</OcText></View> : null;
   const title = () => props.renaming
     ? <OcFieldInput ref={onRenameMounted} value={props.renameDraft} fullWidth
         onChange={v => props.onRenameChange?.(v)} onKeyDown={props.onRenameKeyDown}
         onBlur={() => props.onRenameBlur?.()}
         style={{ height: theme.number('size-md') - theme.number('space-2xs') }} />
     : item().loading ? <OcSkeleton width="sm" height="sm" />
-      : <OcText truncate tone={item().tone} style={item().labelFont ? { fontFamily: item().labelFont, minWidth: 0 } : { minWidth: 0 }}>
-        {item().label}</OcText>;
+      : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <OcText truncate tone={item().tone} style={{ fontFamily: item().labelFont, minWidth: 0, flexShrink: 1 }}>
+          {item().label}</OcText>
+        {count()}
+      </View>;
   const drag = () => props.dragVisual ?? null;
   const lineLeft = () => theme.number('space-sm') + indent();
   return <View testID={props.testID ?? `tree-row:${entry().key}`}
@@ -145,7 +151,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
     }} /> : null}
     {entry().parentKey !== null ? <View style={{ pointerEvents: 'none',
       position: 'absolute', zIndex: 1, top: theme.number('size-md') * 0.5,
-      left: theme.number('space-sm') + indent() - 5, width: 12, height: hairline(),
+      left: theme.number('space-sm') + indent() - 5, width: 5, height: hairline(),
       backgroundColor: theme.color('border-muted'),
     }} /> : null}
     {drag()?.before ? <View style={{ pointerEvents: 'none',

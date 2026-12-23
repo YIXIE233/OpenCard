@@ -139,12 +139,6 @@ export function clampPdfPan(pan: PdfPan, bounds: PdfPanBounds): PdfPan {
   };
 }
 
-export const pdfErrorTitles: Record<PdfViewerErrorKind, string> = {
-  encrypted: 'Encrypted PDF',
-  corrupt: 'Damaged PDF',
-  unsupported: 'PDF viewer unavailable',
-  unknown: 'Cannot open this PDF',
-};
 
 /** Classify a native load failure for the diagnostic-strip copy selection. */
 export function classifyPdfError(message: string, code?: string): PdfViewerErrorKind {

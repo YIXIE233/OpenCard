@@ -1,7 +1,7 @@
 import { cleanup, computed, Image, platform, signal, View, windowSize } from 'nsh';
-import { titleBar } from 'nsh/desktop';
+import { currentWindow, titleBar } from 'nsh/desktop';
 import logo from '../../../assets/opencard-logo-ui.svg';
-import { AppearanceShaderPreview, OcActionBar, OcButton, OcPhaseImage, OcText } from '../../components';
+import { AppearanceShaderPreview, OcActionBar, OcButton, OcIcon, OcPhaseImage, OcText } from '../../components';
 import type { OcActionDefinition, OcActionMenuEntry } from '../../components';
 import { t } from '../../foundation';
 import { hairline, useOcTheme } from '../../theme';
@@ -75,6 +75,31 @@ function owns(entries: readonly OcActionMenuEntry[], key: string): boolean {
   return entries.some(item => item.key === key || (item.type !== 'divider' && !!item.children
     && owns(typeof item.children === 'function' ? item.children() : item.children, key)));
 }
+// Keep native hit testing (including Snap Layouts) but draw with the active OpenCard foreground.
+function WindowsCaption() {
+  const theme = useOcTheme();
+  const win = currentWindow();
+  const paths = {
+    minimize: 'M2 11h20v2H2z',
+    maximize: 'M2 2h20v20H2zM4 4v16h16V4z',
+    restore: 'M6 2h16v16h-4v4H2V6h4zM8 4v2h10v10h2V4zM4 8v12h12V8z',
+    close: 'M2 3.5 3.5 2 12 10.5 20.5 2 22 3.5 13.5 12 22 20.5 20.5 22 12 13.5 3.5 22 2 20.5 10.5 12z',
+  };
+  return <View style={{ flexDirection: 'row', flexShrink: 0 }}>
+    {(['minimize', 'maximize', 'close'] as const).map(control => {
+      const action = () => control === 'maximize' && win.state()?.mode === 'maximized' ? 'restore' : control;
+      const hover = signal(false);
+      const closing = () => hover() && control === 'close';
+      return <View desktop={{ windowControl: control }} accessibilityLabel={t('app.shell.' + action())}
+        onMouseEnter={() => hover.set(true)} onMouseLeave={() => hover.set(false)}
+        style={{ width: 46, height: 40, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: closing() ? theme.color('danger') : hover() ? theme.color('bg-hover') : 'transparent' }}>
+        <OcIcon path={paths[action()]} size={12} color={closing() ? '#ffffff' : theme.color('fg-default')} />
+      </View>;
+    })}
+  </View>;
+}
+
 export function ShellTitleBar(props: FrameProps) {
   const { shell } = props;
   const theme = useOcTheme();
@@ -100,7 +125,9 @@ export function ShellTitleBar(props: FrameProps) {
   const latest = () => shell.notifications.latest();
   return <View testID="shell-titlebar" style={{
     height: 40, flexDirection: 'row', alignItems: 'center', gap: theme.number('space-xs'),
-    paddingLeft: titleBar().left + theme.number('space-xs'), paddingRight: titleBar().right + theme.number('space-xs'),
+    backgroundColor: theme.id() === 'light' ? theme.color('bg-base', 0.86) : 'transparent',
+    paddingLeft: titleBar().left + theme.number('space-xs'),
+    paddingRight: platform.os === 'windows' ? 0 : titleBar().right + theme.number('space-xs'),
     borderBottomWidth: hairline(), borderColor: theme.color('border-muted'), zIndex: theme.number('z-shell-floating-control'),
   }}>
     {tasks().length > 0 && <AppearanceShaderPreview progress={taskProgress(tasks())}
@@ -143,6 +170,7 @@ export function ShellTitleBar(props: FrameProps) {
     <OcButton iconOnly icon={shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen'}
       accessibilityLabel={t(shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen')}
       onPress={() => shell.command('fullscreen')} />
+    {platform.os === 'windows' && !shell.fullscreen() && <WindowsCaption />}
     {taskOpen() && tasks().length > 0 && <View onMouseEnter={showTasks} onMouseLeave={hideTasks}
       style={{ position: 'absolute', top: 40, alignSelf: 'center', left: '35%', padding: theme.number('space-sm'),
         borderRadius: theme.number('radius-surface'), backgroundColor: theme.color('bg-raised'), boxShadow: theme.token('shadow-lg') }}>

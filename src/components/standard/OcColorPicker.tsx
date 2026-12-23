@@ -249,7 +249,7 @@ export function OcColorPicker(props: OcColorPickerProps) {
           style={{
             width: theme.number('size-md'), height: theme.number('size-md'),
             padding: 4, alignItems: 'center', justifyContent: 'center',
-            borderWidth: hairline(), borderColor: theme.color('border-default'),
+            borderWidth: 1, borderColor: theme.color('border-default'),
             borderRadius: theme.number('radius-control'),
             backgroundColor: theme.color('bg-input'),
             cursor: props.disabled ? 'not-allowed' : 'pointer',
@@ -259,8 +259,7 @@ export function OcColorPicker(props: OcColorPickerProps) {
         >
           <View style={{
             flex: 1, width: '100%', borderRadius: 2,
-            overflow: 'hidden',
-            boxShadow: `inset 0 0 0 1px ${theme.staticColor('border-strong', 0.55)}`,
+            overflow: 'hidden', borderWidth: 1, borderColor: theme.color('border-default'),
           }}>{!mixedIdle() && <AlphaChecker color={displayColor()} />}</View>
         </View>
       )}

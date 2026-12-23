@@ -18,7 +18,7 @@ separate temporary workspace and skip file-type registration.
     cargo run -p check-arch -- .
     nsh test --target windows --headless App.e2e.test.tsx
     python tools/windows_qa.py artifacts/qa
-    nsh package --target windows -o artifacts/win5 -v
+    nsh package --target windows -o artifacts/win5-final -v
     cargo run -p verify-release-clean -- audit-app .
 
 The generated `.nsh` tree is transient and gitignored. A package-tree audit is
@@ -38,15 +38,22 @@ Before the Windows E2E test, stage both DLLs in the Cargo target's `debug`
 directory. The interactive test needs a Windows 11 desktop even with
 `--headless`. It captures the 1440 × 900 logical window at desktop DPI,
 including a live export to PDF and a Git repository initialized in the
-temporary project. The PNGs in `artifacts/qa` are not source assets.
+temporary project. The ten PNGs in `artifacts/qa` are not source assets.
+The font comparison also requires Windows' Microsoft YaHei regular and
+bold files (`msyh.ttc` and `msyhbd.ttc` in `C:/Windows/Fonts`). It uses
+separate native font identities; no system font is copied into the package.
 
 Windows packaging writes a directory and ZIP by default (NSH 0.10 does
 not accept `--format zip`). Stage the DLL pair in that directory, then
 rebuild the ZIP and audit every packaged PE import table, including delay
 imports. The Python checks require Pillow and pefile.
 
-    cargo run -p verify-release-clean -- stage-dxc "<SDK x64 dir>" artifacts/win5/OpenCard
-    python tools/windows_qa.py artifacts/win5/OpenCard --sdk "<SDK x64 dir>"
+    cargo run -p verify-release-clean -- stage-dxc "<SDK x64 dir>" artifacts/win5-final/OpenCard
+    python tools/windows_qa.py artifacts/win5-final/OpenCard --sdk "<SDK x64 dir>"
+
+After staging, recompile the generated Inno Setup script so the installer
+contains the same DLLs as the ZIP. From the output directory, run
+`ISCC.exe /O. OpenCard.iss` with Inno Setup 6 on PATH.
 
 Also check the exact feature set printed by the verbose package build,
 not Cargo's development defaults. For the Windows runner here:

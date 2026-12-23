@@ -2,6 +2,7 @@ import { cleanup, signal, View } from 'nsh';
 import { Editor, Input } from 'nsh/base';
 import type { EditorFoldRange, EditorRef } from 'nsh/base';
 import { useOcTheme } from '../../theme/ThemeProvider';
+import { t } from '../../foundation/i18n';
 import { OcButton } from '../base/OcButton';
 import { OcText } from '../base/OcText';
 import { OcMinimapScrollSync, formatCursor } from './codeModel';
@@ -21,6 +22,7 @@ export interface OcCodeEditorProps {
 
 export function OcCodeEditor(props: OcCodeEditorProps) {
   const theme = useOcTheme();
+  const ink = () => theme.id() === 'dark' ? theme.staticColor('fg-default') : '#383A42';
   const controlled = () => props.value !== undefined;
   const internal = signal(props.defaultValue ?? '');
   const text = () => controlled() ? props.value ?? '' : internal();
@@ -58,16 +60,16 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
           paddingVertical: 4, backgroundColor: theme.color('bg-raised'),
         }}
       >
-        <OcButton testID="oc-code-fold" size="sm" label="折叠" disabled={!editorRef()}
+        <OcButton testID="oc-code-fold" size="sm" label={t('editorUi.code.fold')} disabled={!editorRef()}
           onPress={() => editorRef()?.fold(cursor().line)} />
-        <OcButton testID="oc-code-unfold" size="sm" label="展开全部" disabled={!editorRef()}
+        <OcButton testID="oc-code-unfold" size="sm" label={t('editorUi.code.unfold')} disabled={!editorRef()}
           onPress={() => editorRef()?.run('unfoldAll')} />
-        <OcButton testID="oc-code-find-toggle" size="sm" label="查找" active={findOpen()}
+        <OcButton testID="oc-code-find-toggle" size="sm" label={t('editorUi.code.find')} active={findOpen()}
           onPress={() => findOpen.set(!findOpen())} />
         <View style={{ flex: 1 }} />
         {replaced() != null && (
           <OcText testID="oc-code-replaced" size="xs" tone="muted">
-            {'已替换 ' + replaced()}
+            {t('editorUi.code.replaced', { count: replaced() ?? 0 })}
           </OcText>
         )}
       </View>
@@ -75,7 +77,7 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
         <View style={{ backgroundColor: theme.color('bg-raised'), gap: 4, paddingHorizontal: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Input testID="oc-code-needle" value={query()} autoFocus style={{ flex: 1, minWidth: 0 }}
-              placeholder="查找"
+              placeholder={t('editorUi.code.find')}
               onChange={(e) => query.set(e.value)}
               onSubmit={() => editorRef()?.run('findNext')} />
             <OcText testID="oc-code-match-count" size="xs" tone="muted">
@@ -83,17 +85,18 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
                 ? String((matchInfo().current ?? 0) + 1) + '/' + String(matchInfo().count)
                 : String(matchInfo().count)}
             </OcText>
-            <OcButton testID="oc-code-find-prev" size="sm" label="上一处"
+            <OcButton testID="oc-code-find-prev" size="sm" label={t('editorUi.code.previous')}
               onPress={() => editorRef()?.run('findPrevious')} />
-            <OcButton testID="oc-code-find-next" size="sm" label="下一处"
+            <OcButton testID="oc-code-find-next" size="sm" label={t('editorUi.code.next')}
               onPress={() => editorRef()?.run('findNext')} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Input testID="oc-code-replacement" value={replacement()} placeholder="替换为" style={{ flex: 1, minWidth: 0 }}
+            <Input testID="oc-code-replacement" value={replacement()} placeholder={t('editorUi.code.replaceWith')}
+              style={{ flex: 1, minWidth: 0 }}
               onChange={(e) => replacement.set(e.value)} />
-            <OcButton testID="oc-code-replace" size="sm" label="替换" disabled={props.readOnly || !query()}
+            <OcButton testID="oc-code-replace" size="sm" label={t('editorUi.code.replace')} disabled={props.readOnly || !query()}
               onPress={() => editorRef()?.replace(replacement())} />
-            <OcButton testID="oc-code-replace-all" size="sm" label="全部替换" disabled={props.readOnly || !query()}
+            <OcButton testID="oc-code-replace-all" size="sm" label={t('editorUi.code.replaceAll')} disabled={props.readOnly || !query()}
               onPress={() => { void replaceAll(); }} />
           </View>
         </View>
@@ -134,9 +137,9 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
           }}
           styles={{
             gutter: { backgroundColor: theme.color('bg-raised') },
-            lineNumber: { color: theme.color('fg-subtle') },
-            content: { paddingTop: 8, paddingBottom: 8, backgroundColor: theme.color('bg-raised') },
-            line: { color: theme.color('fg-default') },
+            lineNumber: { color: theme.color('fg-muted') },
+            content: { paddingTop: 8, paddingBottom: 8, backgroundColor: theme.color('bg-raised'), color: ink() },
+            line: { color: ink() },
             activeLine: { backgroundColor: theme.color('bg-hover') },
             selection: { backgroundColor: theme.color('bg-active') },
             caret: { backgroundColor: theme.color('accent') },
@@ -165,10 +168,10 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
           {formatCursor(cursor().line, cursor().column)}
         </OcText>
         <OcText testID="oc-code-fold-count" size="xs" tone="muted">
-          {'折叠 ' + folds().length}
+          {t('editorUi.code.fold') + ' ' + folds().length}
         </OcText>
         <OcText testID="oc-code-scroll" size="xs" tone="muted">
-          {scrollTick() >= 0 ? ('视口 ' + Math.round(sync.state.y) + ' / ' +
+          {scrollTick() >= 0 ? (t('editorUi.code.viewport') + ' ' + Math.round(sync.state.y) + ' / ' +
             Math.max(0, Math.round(sync.state.totalHeight - sync.state.viewHeight)))
           : ''}
         </OcText>

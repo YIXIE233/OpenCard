@@ -7,7 +7,8 @@ const start = () => open('./ControlsTestApp.tsx', { platform: 'windows', width: 
 test('scale bar chooses a 1/2/5 decade and uses the numeric face', async () => {
   const app = await start();
   expect(app.layout('scale')?.width).toBe(100);
-  expect(app.spanStyle('text:50mm').fontFamily).toBe('OpenCard Numeric');
+  expect(app.layout('scale')?.height).toBe(25);
+  expect(app.spanStyle('text:50 mm').fontFamily).toBe('OpenCard Numeric');
   for (const scale of [0.32, 0.8, 1, 3, 6, 50, 120, 500]) {
     const bar = resolveScaleBar(scale);
     expect(bar.width).toBeLessThanOrEqual(120);

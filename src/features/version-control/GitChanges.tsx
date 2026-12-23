@@ -26,6 +26,7 @@ export function GitChanges(props: { git: GitController }) {
   const hidden = signal<string[]>([]);
   const key = signal('');
   const selected = () => props.git.tree().leaves.get(key());
+  const selectedFile = () => selected() && !selected()!.path.endsWith('/');
   const paths = () => {
     const change = selected();
     if (change) return [change.path];
@@ -37,7 +38,7 @@ export function GitChanges(props: { git: GitController }) {
     hidden.set(open ? hidden().filter(item => item !== folder) : [...hidden(), folder]);
   const open = (id: string) => {
     const item = props.git.tree().leaves.get(id);
-    if (item) void props.git.openChange(item);
+    if (item && !item.path.endsWith('/')) void props.git.openChange(item);
   };
   const hasSelection = () => props.git.tree().data.items.has(key());
   return <View style={{ flex: 1, gap: 8 }}>
@@ -63,8 +64,8 @@ export function GitChanges(props: { git: GitController }) {
         disabled={props.git.busy()} onPress={() => props.git.mutate(mode(), { paths: paths() })} />
       <OcButton size="sm" label={t('versionControl.changesDiscard')} disabled={props.git.busy()}
         onPress={() => props.git.mutate('git_discard', { paths: paths() }, paths().join('\n'))} />
-      {selected() ? <OcButton size="sm" label={label('打开', 'Open')} onPress={() => open(key())} /> : null}
-      {selected() ? <OcButton size="sm" label={t('versionControl.timeline')}
+      {selectedFile() ? <OcButton size="sm" label={label('打开', 'Open')} onPress={() => open(key())} /> : null}
+      {selectedFile() ? <OcButton size="sm" label={t('versionControl.timeline')}
         onPress={() => props.git.history(selected()!.path)} /> : null}
     </View> : null}
     <OcFieldInput as="textarea" testID="git-message" style={{ height: 72 }} value={props.git.message()}

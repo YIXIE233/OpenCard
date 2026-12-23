@@ -3,13 +3,14 @@ import { FileDialog } from 'nsh/desktop';
 import { OpenCardNative } from 'opencard-native';
 import type { OcTransposedGridHandle } from 'opencard-native';
 import { OcButton, OcDialog } from '../components';
+import { t } from '../foundation/i18n';
 import { CardDesignEditor } from '../features/card-designer/CardDesignEditor';
 import type { CardDesignerPorts, DesignerProjection, DesignerIntent } from '../features/card-designer/designerPorts';
 import { BLUEPRINT_CARD_ID as master } from '../features/card-designer/gridModel';
 import type { CardFace, CellAddress, GridColumn, GridRow, GridField } from '../features/card-designer/gridModel';
 import { OcCardStage } from '../features/card-rendering/OcCardStage';
 import { OcRichTextEditor } from '../features/card-rendering/OcRichTextEditor';
-import { getFieldDefinitions, resolveUnknownFieldDefinitions } from '../features/card-properties/fieldDefinitions';
+import { fieldTitle, getFieldDefinitions, optionTitle, resolveUnknownFieldDefinitions } from '../features/card-properties/fieldDefinitions';
 import type { CardFieldProjection, RichTextSlotProps } from '../features/card-properties/types';
 import type { EditorSlot } from '../features/shell/ports';
 import type { ShellController } from '../features/shell/controller';
@@ -24,9 +25,9 @@ function RichSheet(props: RichTextSlotProps & { root: string }) {
   return <View style={{ padding: 16, gap: 16 }}>
     <OcRichTextEditor source={value} testID="markup-editor" projectRoot={props.root}
       widthMm={148} heightMm={76} fontSizeMm={7} onChange={next => { value = next; }} />
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      <OcButton testID="rich-cancel" label="Cancel" onPress={props.onCancel} />
-      <OcButton testID="rich-apply" variant="solid" label="Save" onPress={() => props.onSave(value)} />
+    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+      <OcButton testID="rich-cancel" label={t('propertyEditor.richText.cancel')} onPress={props.onCancel} />
+      <OcButton testID="rich-apply" variant="solid" label={t('propertyEditor.richText.save')} onPress={() => props.onSave(value)} />
     </View>
   </View>;
 }
@@ -77,7 +78,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       case 'extends': {
         const h = grid();
         if (intent.type === 'extends') h.setCombination(intent.id, JSON.stringify(intent.parents));
-        else if (intent.type !== 'rename') h.addInstance('Card ' + (summary().instances.length + 1));
+        else if (intent.type !== 'rename') h.addInstance(t('propertyEditor.sources.instance') + ' ' + (summary().instances.length + 1));
         else if (intent.target === 'block') h.renameBlock(intent.id, intent.name);
         else h.renameInstance(intent.id, intent.name);
         return commit(h);
@@ -103,17 +104,17 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
     const raw: Row[] = JSON.parse(grid().rows());
     const labels = new Map(summary().layers.map(l => [l.id, l.label]));
     return raw.map((r): GridRow => {
-      if (r.kind === 'faceHeader') return { kind: 'face-header', face: r.faceId, label: r.faceId };
+      if (r.kind === 'faceHeader') return { kind: 'face-header', face: r.faceId, label: t('cardDesigner.info.' + r.faceId) };
       const { blockId, fieldKey } = r;
       if (r.kind === 'blockHeader') return { kind: 'block-header', blockId, label: labels.get(blockId) ?? blockId };
       const control: GridField['control'] = fieldKey === 'content' ? 'richText' :
         /color|fill|background/i.test(fieldKey) ? 'color' : 'string';
-      return { kind: 'field-row', blockId, fieldKey, label: fieldKey, control, multiline: r.multiline };
+      return { kind: 'field-row', blockId, fieldKey, label: fieldTitle(fieldKey), control, multiline: r.multiline };
     });
   });
   const columns = computed(() => {
     const list: GridColumn[] = JSON.parse(grid().columns());
-    return list.map(c => ({ ...c, label: c.cardId === master ? 'Blueprint'
+    return list.map(c => ({ ...c, label: c.cardId === master ? t('cardDesigner.dataTable.blueprint')
       : summary().instances.find(i => i.id === c.cardId)?.name ?? c.cardId }));
   });
   const ports: CardDesignerPorts = {
@@ -132,7 +133,8 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       rows, columns,
       readCell(c) {
         const v = cell(c);
-        return { value: String(v.value ?? ''), origin: c.cardId === master ? 'blueprint' : v.value === null ? 'cleared'
+        const value = String(v.value ?? '');
+        return { value, preview: optionTitle(c.fieldKey, value), origin: c.cardId === master ? 'blueprint' : v.value === null ? 'cleared'
           : v.state === 'overridden' ? 'overridden' : 'inherited', readonly: v.state === 'readonly',
           resettable: c.cardId !== master && v.state === 'overridden' };
       },
@@ -196,7 +198,9 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       if (!id) return null;
       const keys = s.fields[id] ?? [];
       if (kind === 'additional') return { additional: { mode: 'create', reservedKeys: keys,
-        fieldTypes: ['string', 'richText', 'boolean', 'color', 'number'].map(value => ({ value, label: value })),
+        fieldTypes: ['string', 'richText', 'boolean', 'color', 'number'].map(value => ({
+          value, label: t('propertyEditor.fieldTypes.' + value),
+        })),
         onSubmit({ fieldKey, definition }) { update({ cardId: card(), blockId: id, fieldKey }, definition.defaultValue ?? ''); },
       } };
       return { customBlock: { fields: keys.map(key => ({ key })), onSubmit: req => void shell.run(async () => {

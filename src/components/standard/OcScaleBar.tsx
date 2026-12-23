@@ -20,7 +20,7 @@ export interface OcScaleBarProps extends OcViewProps {
 export function OcScaleBar(props: OcScaleBarProps) {
   const theme = useOcTheme();
   const bar = () => resolveScaleBar(props.pixelsPerMm);
-  const label = () => `${bar().lengthMm}mm`;
+  const label = () => `${bar().lengthMm} mm`;
   return (
     <View
       testID={props.testID}
@@ -31,11 +31,15 @@ export function OcScaleBar(props: OcScaleBarProps) {
         pointerEvents: 'none', position: 'absolute', zIndex: 2, width: bar().width,
         left: (props.insets?.left ?? 0) + theme.number('space-sm'),
         bottom: (props.insets?.bottom ?? 0) + theme.number('space-sm'),
-        borderLeftWidth: hairline(), borderRightWidth: hairline(), borderBottomWidth: hairline(),
-        borderColor: theme.color('fg-muted'), alignItems: 'center', userSelect: 'none',
+        height: 25, alignItems: 'center', userSelect: 'none',
       }, props.style]}
     >
-      <OcText numeric size="xs" color={theme.color('fg-muted')} style={{ lineHeight: 1.4 }}>{label()}</OcText>
+      <View style={{ height: 19, justifyContent: 'center', paddingHorizontal: 5,
+        borderRadius: theme.number('radius-pill'), backgroundColor: theme.color('bg-surface', 0.94) }}>
+        <OcText numeric style={{ fontSize: 11, lineHeight: 14, numberOfLines: 1 }}>{label()}</OcText>
+      </View>
+      <View style={{ width: '100%', height: 6, borderLeftWidth: hairline(), borderRightWidth: hairline(),
+        borderBottomWidth: hairline(), borderColor: theme.color('fg-default') }} />
     </View>
   );
 }

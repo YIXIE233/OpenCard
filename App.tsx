@@ -1,7 +1,7 @@
 import { host, mount, signal, untracked, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import numeric from './assets/fonts/JetBrainsMono-numeric.ttf';
-import { OpenCardShell } from './src/features/shell/OpenCardShell';
+import { OpenCardShell, shellTitleBar } from './src/features/shell/OpenCardShell';
 import { nativeAppBridge } from './src/bridge/nativeAppBridge';
 
 function App() {
@@ -16,7 +16,7 @@ function App() {
 }
 
 mount(() => <Window id="main" title="OpenCard" backdrop="sidebar" closeOnPress={false}
-  titleBar={{ style: 'hidden', height: 40, controls: 'system' }}
+  titleBar={shellTitleBar}
   defaultSize={{ width: 1440, height: 900 }} minSize={{ width: 640, height: 420 }}>
   <App />
 </Window>);

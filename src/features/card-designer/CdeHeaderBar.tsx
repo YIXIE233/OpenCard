@@ -25,7 +25,8 @@ export function CdeHeaderBar(props: HeaderProps) {
   return <View testID="cde-header" style={{ flexDirection: 'row', height: 42, alignItems: 'center',
     paddingHorizontal: 10, gap: 6, backgroundColor: theme.color('bg-raised') }}>
     <OcText bold truncate style={{ flex: 1 }}>{props.state.title}</OcText>
-    {props.editText && <OcButton size="sm" testID="cde-text" label="Rich Text" onPress={() => props.editText?.()} />}
+    {props.editText && <OcButton size="sm" testID="cde-text" label={t('propertyEditor.fieldTypes.richText')}
+      onPress={() => props.editText?.()} />}
     <OcButton size="sm" testID="cde-dimensions" disabled={props.frozen} onPress={() => props.open('dimensions')}>
       <OcText size="sm" numeric style={motion.style()}>{dimensions()}</OcText>
     </OcButton>

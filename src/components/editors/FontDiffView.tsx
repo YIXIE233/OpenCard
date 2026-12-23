@@ -65,13 +65,13 @@ export function FontDiffView(props: FontDiffViewProps) {
   const swapped = signal(false);
   const beforeSide = () => swapped() ? props.after : props.before;
   const afterSide = () => swapped() ? props.before : props.after;
-  return <View testID={props.testID} style={{ gap: theme.number('space-md') }}>
+  return <View testID={props.testID} style={{ gap: theme.number('space-md'), padding: theme.number('space-lg') }}>
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: theme.number('space-sm'),
     }}>
       <OcText size="sm">{t('fontPreview.tryLabel')}</OcText>
-      <OcButton testID="swap" variant="soft" label="Swap"
-        accessibilityLabel="Swap"
+      <OcButton testID="swap" variant="soft" label={t('editorUi.swap')}
+        accessibilityLabel={t('editorUi.swap')}
         onPress={() => swapped.set(!swapped())} />
     </View>
     <OcFieldInput

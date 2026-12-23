@@ -65,7 +65,7 @@ test('uninitialized project requires a local identity', async () => {
 test('a resolved conflict may be staged individually before continuing the rebase', async () => {
   const app = await start();
   await app.press('Conflict');
-  await app.press('!   cover.png');
+  await app.press('cover.png');
   await app.press('git-toggle-stage');
   expect(app.enabled('git-continue')).toBe(true);
   await app.press('git-continue');
@@ -94,6 +94,18 @@ test('identity reads and saves repository-local configuration', async () => {
   expect(app.value('git-email')).toBe('sam@example.org');
   await app.press('git-save-identity');
   await app.waitFor('git_write_config');
+});
+
+test('a collapsed untracked directory stays one actionable leaf, with no blank child', () => {
+  const tree = changeTree([{
+    path: '.opencard/', indexModified: false, indexNew: false, indexDeleted: false,
+    worktreeModified: false, worktreeDeleted: false, worktreeNew: true, ignored: false, conflicted: false,
+  }]);
+  expect(tree.data.children.get('untracked')).toEqual(['untracked/.opencard']);
+  expect(tree.leaves.get('untracked/.opencard')?.path).toBe('.opencard/');
+  expect(tree.data.items.get('untracked/.opencard')?.badge?.text).toBe('U');
+  expect(tree.data.items.get('untracked/.opencard')?.label).toBe('.opencard/');
+  expect(tree.data.items.size).toBe(2);
 });
 
 test('partial staging is shown in two groups, and merge lanes rejoin at the common parent', () => {

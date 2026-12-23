@@ -12,7 +12,8 @@ import { OcSelect } from '../../components/standard/OcSelect';
 import { OcSlider } from '../../components/standard/OcSlider';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { applyBindingCandidate, filterBindingCandidates, findBindingContext } from './binding';
-import { createDefaultValueForType } from './fieldDefinitions';
+import { t } from '../../foundation/i18n';
+import { createDefaultValueForType, optionTitle } from './fieldDefinitions';
 import { PositionField } from './positionFields';
 import { RichTextField } from './RichTextSlot';
 import type {
@@ -60,7 +61,7 @@ function optionList(projection: CardFieldProjection) {
   const labels = projection.definition.optionLabels;
   return (projection.definition.options ?? []).map((value) => ({
     value,
-    label: labels?.[value] ?? value,
+    label: labels?.[value] ?? optionTitle(projection.definition.key, value),
   }));
 }
 
@@ -69,24 +70,24 @@ function StringControl(props: FieldControlProps) {
   const def = props.projection.definition;
   const text = () => toText(props.projection.value);
   const draft = linkedSignal(() => text());
-  const options = optionList(props.projection);
+  const options = () => optionList(props.projection);
   if (def.options && def.options.length > 0) {
     if (def.presentation === 'stepper') {
       return (
         <OcEnumStepper
-          accessibilityLabel={def.title} modelValue={text()} options={options}
+          accessibilityLabel={def.title} modelValue={text()} options={options()}
           disabled={props.disabled} onChange={(v) => props.onSet(v)} />
       );
     }
     if (def.presentation === 'option-group') {
       return (
-        <OcOptionGroup options={options} value={text()} fill
-          columns={Math.min(4, options.length)} disabled={props.disabled}
+        <OcOptionGroup options={options()} value={text()} fill
+          columns={Math.min(4, options().length)} disabled={props.disabled}
           onChange={(v) => props.onSet(v)} />
       );
     }
     return (
-      <OcSelect accessibilityLabel={def.title} modelValue={text()} options={options}
+      <OcSelect accessibilityLabel={def.title} modelValue={text()} options={options()}
         fullWidth disabled={props.disabled} onChange={(v) => props.onSet(v)} />
     );
   }
@@ -106,7 +107,8 @@ function StringControl(props: FieldControlProps) {
   };
   return (
     <View style={{ gap: theme.number('space-2xs'), minWidth: 0 }}>
-      <OcFieldFrame fullWidth disabled={props.disabled} invalid={props.projection.invalid}>
+      <OcFieldFrame fullWidth wrap={def.multiline} disabled={props.disabled} invalid={props.projection.invalid}
+        suffix={def.suffix ? <OcText size="xs" tone="subtle">{def.suffix}</OcText> : undefined}>
         <OcFieldInput
           variant="plain"
           fullWidth
@@ -114,7 +116,7 @@ function StringControl(props: FieldControlProps) {
           as={def.multiline ? 'textarea' : 'input'}
           accessibilityLabel={def.title}
           value={draft()}
-          placeholder={def.placeholder ?? (def.defaultUnit ? 'Value (' + def.defaultUnit + ')' : undefined)}
+          placeholder={def.placeholder ?? (def.defaultUnit ? t('editorUi.value') + ' (' + def.defaultUnit + ')' : undefined)}
           disabled={props.disabled}
           readonly={def.readonly}
           invalid={props.projection.invalid}
@@ -123,9 +125,6 @@ function StringControl(props: FieldControlProps) {
             props.onSet(v);
           }}
         />
-        {def.suffix || def.defaultUnit ? (
-          <OcText size="xs" tone="subtle">{def.suffix ?? def.defaultUnit}</OcText>
-        ) : null}
       </OcFieldFrame>
       {filtered().length > 0 ? (
         <OcAutocompleteList
@@ -190,7 +189,7 @@ function BooleanControl(props: FieldControlProps) {
         disabled={props.disabled || def.readonly}
         onChange={(checked) => props.onSet(typeof props.projection.value === 'boolean' ? checked : String(checked))}
       />
-      {mixed() ? <OcText size="xs" tone="muted">{props.mixedLabel ?? 'Mixed'}</OcText> : null}
+      {mixed() ? <OcText size="xs" tone="muted">{props.mixedLabel ?? t('propertyEditor.richText.mixed')}</OcText> : null}
     </View>
   );
 }
@@ -235,8 +234,8 @@ function SourceControl(props: FieldControlProps) {
         />
       )}
       <OcButton
-        variant="soft" label={props.browseLabel ?? 'Browse'}
-        accessibilityLabel={(props.browseLabel ?? 'Browse') + ' ' + def.title}
+        variant="soft" label={props.browseLabel ?? t('projectTemplates.actions.browse')}
+        accessibilityLabel={(props.browseLabel ?? t('projectTemplates.actions.browse')) + ' ' + def.title}
         disabled={props.disabled}
         onPress={() => props.onRequestPicker?.(kind)}
       />
@@ -322,18 +321,18 @@ function ArrayControl(props: FieldControlProps) {
                 />
               </View>
               <OcButton variant="ghost" iconOnly icon="mdiArrowUp" disabled={props.disabled || i === 0}
-                accessibilityLabel={'Move ' + def.title + ' ' + String(i + 1) + ' up'} onPress={() => move(i, -1)} />
+                accessibilityLabel={t('propertyEditor.arrays.moveUp') + ' ' + sub().definition.title} onPress={() => move(i, -1)} />
               <OcButton variant="ghost" iconOnly icon="mdiArrowDown" disabled={props.disabled || i >= items().length - 1}
-                accessibilityLabel={'Move ' + def.title + ' ' + String(i + 1) + ' down'} onPress={() => move(i, 1)} />
+                accessibilityLabel={t('propertyEditor.arrays.moveDown') + ' ' + sub().definition.title} onPress={() => move(i, 1)} />
               <OcButton variant="ghost" iconOnly icon="mdiTrashCanOutline" disabled={props.disabled}
-                accessibilityLabel={'Remove ' + def.title + ' ' + String(i + 1)} onPress={() => removeAt(i)} />
+                accessibilityLabel={t('propertyEditor.arrays.delete') + ' ' + sub().definition.title} onPress={() => removeAt(i)} />
             </View>
           );
         }}
       </Each>
       <OcButton
-        variant="soft" icon="mdiPlus" label={'Add ' + def.title}
-        accessibilityLabel={'Add ' + def.title} disabled={props.disabled}
+        variant="soft" icon="mdiPlus" label={t('propertyEditor.arrays.add') + ' ' + def.title}
+        accessibilityLabel={t('propertyEditor.arrays.add') + ' ' + def.title} disabled={props.disabled}
         onPress={() => setItems([...items(), createDefaultValueForType(innerType, {
           options: def.options, min: def.min,
         })])}

@@ -9,6 +9,7 @@
 import { cleanup, computed, effect, keymap, signal, untracked, View } from 'nsh';
 import type { KeyEvent } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import { t } from '../../foundation/i18n';
 import { OcButton } from '../base/OcButton';
 import type { OcViewProps } from '../base/control';
 import { OcFieldInput } from '../base/OcFieldInput';
@@ -16,7 +17,7 @@ import { OcPanel } from '../base/OcPanel';
 import { OcText } from '../base/OcText';
 import {
   clampPdfPage, clampPdfPan, clampPdfZoom, classifyPdfError, fitPdfZoom, formatPdfZoom, parsePdfPageInput,
-  pdfErrorTitles, searchPdfPage, zoomPdfByStep,
+  searchPdfPage, zoomPdfByStep,
   PDF_DEFAULT_PAGE_HEIGHT_PT, PDF_DEFAULT_PAGE_WIDTH_PT,
 } from './PdfViewerModel';
 import type {
@@ -96,14 +97,14 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   }));
   const searchStatus = () => {
     const result = found();
-    if (!result.hasText) return 'No text layer';
-    if (!query().trim()) return 'Type to search';
-    return result.count === 1 ? '1 match' : String(result.count) + ' matches';
+    if (!result.hasText) return t('editorUi.pdf.noText');
+    if (!query().trim()) return t('editorUi.pdf.prompt');
+    return t('editorUi.pdf.matches', { count: result.count });
   };
   const effectiveError = (): PdfErrorState | null => {
     const current = error();
     if (current) return current;
-    if (!NativePage) return { kind: 'unsupported', message: 'Native PDF viewer is not available.' };
+    if (!NativePage) return { kind: 'unsupported', message: '' };
     return null;
   };
 
@@ -171,7 +172,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
         testID="pdf-bed"
         focusable
         captureKeys={['pagedown', 'pageup', 'left', 'right', 'up', 'down', 'escape']}
-        accessibilityLabel={props.fileName ? 'PDF preview: ' + props.fileName : 'PDF preview'}
+        accessibilityLabel={t('editorUi.pdf.preview') + (props.fileName ? ': ' + props.fileName : '')}
         style={{
           flex: 1, overflow: 'hidden', position: 'relative',
           backgroundColor: theme.color('bg-base'),
@@ -250,12 +251,12 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
             }}
           >
             <OcText testID="pdf-error" size="sm" tone="danger">
-              {pdfErrorTitles[effectiveError()!.kind] + ': ' + effectiveError()!.message}
+              {t('editorUi.pdf.' + effectiveError()!.kind) + (effectiveError()!.message ? ': ' + effectiveError()!.message : '')}
             </OcText>
             {props.ports.openWithSystem ? (
               <OcButton
                 testID="pdf-open-system"
-                label="Open in system viewer"
+                label={t('unsupportedFile.openWithSystem')}
                 variant="soft"
                 size="sm"
                 onPress={async () => {
@@ -284,7 +285,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
               testID="pdf-search-input"
               onKeyPress={e => { if (e.key === 'Escape') searchOpen.set(false); }}
               autoFocus
-              placeholder="Find on this page"
+              placeholder={t('editorUi.pdf.search')}
               value={query()}
               size="sm"
               onChange={(value) => query.set(value)}
@@ -295,7 +296,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
               testID="pdf-search-close"
               icon="mdiClose"
               iconOnly
-              label="Close search"
+              label={t('editorUi.pdf.closeSearch')}
               variant="ghost"
               size="sm"
               onPress={() => searchOpen.set(false)}
@@ -316,7 +317,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
           {pillButton('pdf-prev', '<', () => goPage(page() - 1), page() <= 1)}
           <OcFieldInput
             testID="pdf-page-input"
-            placeholder="Page"
+            placeholder={t('editorUi.pdf.page')}
             value={draft()}
             size="sm"
             onChange={(value) => draft.set(value)}
@@ -334,11 +335,11 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
           </OcText>
           {pillButton('pdf-zoom-in', '+', () => setZoomPct(zoomPdfByStep(zoom(), 1)))}
           {divider()}
-          {pillButton('pdf-fit-width', 'Fit width', () => fitZoom('width'))}
-          {pillButton('pdf-fit-page', 'Fit page', () => fitZoom('page'))}
+          {pillButton('pdf-fit-width', t('editorUi.pdf.width'), () => fitZoom('width'))}
+          {pillButton('pdf-fit-page', t('editorUi.pdf.fit'), () => fitZoom('page'))}
           {pillButton('pdf-zoom-200', '200%', () => setZoomPct(200))}
           {divider()}
-          {pillButton('pdf-find', 'Find', () => searchOpen.set(!searchOpen()))}
+          {pillButton('pdf-find', t('editorUi.code.find'), () => searchOpen.set(!searchOpen()))}
         </View>
       </View>
     </View>

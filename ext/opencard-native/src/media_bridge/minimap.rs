@@ -78,7 +78,7 @@ fn token_colour(scopes: &ScopeStack, dark: bool) -> Color {
         Some(Attr) => [0x001080, 0x9cdcfe],
         Some(Built) => [0x267f99, 0x4ec9b0],
         Some(Deletion) => [0xb31d28, 0xf48771],
-        None => [0x1f2430, 0xcccccc],
+        None => [0x383a42, 0xcccccc],
     };
     let [_, r, g, b] = pair[dark as usize].to_be_bytes();
     Color::from_rgba8(r, g, b, 230)
@@ -181,9 +181,9 @@ pub(crate) fn draw(req: &Request) -> Result<Frame, String> {
     let height = (total_rows * 2).clamp(1, MAX_HEIGHT);
     let mut pixmap =
         Pixmap::new(MINIMAP_WIDTH, height as u32).ok_or_else(|| "minimap pixmap allocation failed".to_string())?;
-    if let Some(bg) = parse_hex(&req.background) {
-        pixmap.fill(bg);
-    }
+    let fallback = if req.dark { [45, 45, 45] } else { [248, 249, 253] };
+    let [r, g, b] = fallback;
+    pixmap.fill(parse_hex(&req.background).unwrap_or_else(|| Color::from_rgba8(r, g, b, 255)));
     let line_row: std::collections::HashMap<usize, usize> = rows
         .iter()
         .enumerate()
@@ -196,7 +196,7 @@ pub(crate) fn draw(req: &Request) -> Result<Frame, String> {
     for row_pos in &deleted_rows {
         let (y, h) = row_geometry(*row_pos, total_rows, height);
         fill(&mut pixmap, 0, y, MINIMAP_WIDTH as i32, h, Color::from_rgba8(244, 94, 119, 42));
-        fill(&mut pixmap, 3, y, 14, h, token_colour(&ScopeStack::new(), req.dark));
+        fill(&mut pixmap, 3, y, 14, h, Color::from_rgba8(222, 70, 89, 255));
     }
     let ext = normalize_ext(&req.language);
     let syntax = SYNTAX.find_syntax_by_extension(&ext).unwrap_or_else(|| SYNTAX.find_syntax_plain_text());
@@ -343,6 +343,14 @@ fn draw_json(request: &str) -> Result<Frame, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_surface_follows_editor_scheme() {
+        for (dark, expected) in [(false, [248, 249, 253, 255]), (true, [45, 45, 45, 255])] {
+            let frame = draw(&Request { text: "{}".into(), dark, ..Default::default() }).unwrap();
+            assert_eq!(&frame.pixels[frame.pixels.len() - 4..], &expected);
+        }
+    }
 
     #[test]
     fn syntax_has_colours() {

@@ -59,14 +59,14 @@ test('pdf editor paginates, jumps, zooms, fits and searches current page', async
   await waitText(app, 'pdf-page-label', '2 / 3');
   await app.press('pdf-find');
   await app.waitFor('pdf-search-count');
-  expect(get(app, 'pdf-search-count')).toBe('No text layer');
+  expect(get(app, 'pdf-search-count')).toBe('无文本层');
   await app.press('pdf-search-close');
   await app.press('pdf-prev');
   await waitText(app, 'pdf-page-label', '1 / 3');
   await app.keyboard.press('ctrl+f');
   await app.waitFor('pdf-search-input');
   await app.type('pdf-search-input', 'atlas');
-  await waitText(app, 'pdf-search-count', '2 matches');
+  await waitText(app, 'pdf-search-count', '2 处匹配');
   expect(app.shows('pdf-search-highlight-0')).toBe(true);
   await app.keyboard.press('escape');
   await app.wait(300);
@@ -92,7 +92,7 @@ test('pdf editor paginates, jumps, zooms, fits and searches current page', async
 test('pdf encrypted strip offers system-default open', async () => {
   const app = await open('./PdfCorruptTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
   await app.waitFor('pdf-error-strip');
-  expect(get(app, 'pdf-error').includes('Encrypted PDF')).toBe(true);
+  expect(get(app, 'pdf-error').includes('加密的 PDF')).toBe(true);
   await app.press('pdf-open-system');
   await waitText(app, 'pdf-system-opened', 'opened');
 });

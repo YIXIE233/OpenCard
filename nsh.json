@@ -32,7 +32,7 @@
     "titleBar": {
       "style": "hidden",
       "height": 40,
-      "controls": "system"
+      "controls": "app"
     },
     "backdrop": "sidebar"
   }

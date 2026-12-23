@@ -9,7 +9,7 @@ export interface Change { group: Group; path: string; code: string }
 export function changeTree(entries: readonly GitStatusEntry[]) {
   const groups: Record<Group, Change[]> = { conflicts: [], staged: [], unstaged: [], untracked: [] };
   for (const file of entries) {
-    if (file.ignored) continue;
+    if (file.ignored || !file.path.split('/').some(Boolean)) continue;
     const path = file.path;
     if (file.conflicted) {
       groups.conflicts.push({ group: 'conflicts', path, code: '!' });
@@ -18,7 +18,7 @@ export function changeTree(entries: readonly GitStatusEntry[]) {
     if (file.indexNew || file.indexModified || file.indexDeleted) {
       groups.staged.push({ group: 'staged', path, code: file.indexNew ? 'A' : file.indexDeleted ? 'D' : 'M' });
     }
-    if (file.worktreeNew) groups.untracked.push({ group: 'untracked', path, code: '?' });
+    if (file.worktreeNew) groups.untracked.push({ group: 'untracked', path, code: 'U' });
     if (file.worktreeModified || file.worktreeDeleted) {
       groups.unstaged.push({ group: 'unstaged', path, code: file.worktreeDeleted ? 'D' : 'M' });
     }
@@ -35,22 +35,26 @@ export function changeTree(entries: readonly GitStatusEntry[]) {
     const changes = groups[group];
     if (!changes.length) continue;
     rootKeys.push(group);
-    items.set(group, { label: titles[group] + '  ' + changes.length, tone: group === 'conflicts' ? 'danger' : 'accent' });
+    items.set(group, { label: titles[group], tone: group === 'conflicts' ? 'danger' : 'accent',
+      visual: { type: 'icon', icon: 'mdiChevronRight', iconTone: 'muted' } });
     children.set(group, []);
     for (const change of changes) {
       let parent: string = group;
-      const parts = change.path.split('/');
+      // libgit2 reports an untracked directory as a single entry with a trailing slash.
+      const parts = change.path.split('/').filter(Boolean);
       parts.forEach((part, index) => {
         const key = parent + '/' + part;
         if (!items.has(key)) {
           children.get(parent)!.push(key);
           if (index < parts.length - 1) {
-            items.set(key, { label: part });
+            items.set(key, { label: part, visual: { type: 'icon', icon: 'mdiFolder', iconTone: 'folder' } });
             children.set(key, []);
           } else {
             leaves.set(key, change);
-            items.set(key, { label: change.code + '   ' + part, searchText: change.path,
-              tone: change.code === '!' || change.code === 'D' ? 'danger' : group === 'staged' ? 'success' : 'default' });
+            const tone = change.code === '!' || change.code === 'D' ? 'danger' : change.code === 'M' ? 'warning'
+              : change.code === 'A' ? 'success' : 'accent';
+            items.set(key, { label: part + (change.path.endsWith('/') ? '/' : ''), searchText: change.path,
+              badge: { text: change.code, tone } });
           }
         }
         parent = key;

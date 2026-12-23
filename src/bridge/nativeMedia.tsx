@@ -4,6 +4,7 @@ import type { OcPdfHandle } from 'opencard-native';
 import { PdfPreviewEditor } from '../components/editors/PdfPreviewEditor';
 import type { PdfNativePageProps } from '../components/editors/PdfViewerModel';
 import { FontPreviewEditor } from '../components/editors/FontPreviewEditor';
+import { t } from '../foundation/i18n';
 import { fontPhysicalKey } from '../components/editors/FontSpecimenModel';
 import type { FontFaceIdentity } from '../components/editors/FontSpecimenModel';
 import type { FontSpecimenPort } from '../components/editors/FontSpecimenPort';
@@ -103,8 +104,8 @@ export function NativeFont(props: { path: string; before?: string; diff?: boolea
   const { face, specimen } = specimenPort();
   const current = props.path ? face(props.path, 1) : null;
   const diff = props.diff ? {
-    before: { label: 'Before', identity: props.before ? face(props.before) : null },
-    after: { label: 'After', identity: current },
+    before: { label: t('editorUi.before'), identity: props.before ? face(props.before) : null },
+    after: { label: t('editorUi.after'), identity: current },
   } : null;
   return <FontPreviewEditor identity={current} source={props.path} displayName={basename(props.path)} ports={{ specimen }} diff={diff} />;
 }

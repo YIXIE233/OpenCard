@@ -1,4 +1,4 @@
-import { effect, Scroll, View } from 'nsh';
+import { effect, Scroll, View, windowSize } from 'nsh';
 import { Dialog } from 'nsh/base';
 import type { JSX, KeyEvent } from 'nsh';
 import { registerDialogRoot } from '../../foundation/overlayScope';
@@ -59,6 +59,7 @@ export function OcDialog(props: OcDialogProps) {
 
   const padded = props.padded !== false;
   const pad = padded ? theme.number('space-lg') : 0;
+  const maxHeight = () => Math.min(theme.number('dialog-max-height'), windowSize().height - 2 * theme.number('space-lg'));
   const heightStyle = () => {
     if ((props.heightMode ?? 'content') === 'fixed') {
       return { height: theme.number(('dialog-height-' + (props.height ?? 'md')) as OcToken) };
@@ -72,21 +73,8 @@ export function OcDialog(props: OcDialogProps) {
     if (props.as === 'form' && e.key === 'Enter') props.onSubmit?.();
   };
 
-  const panel = () => (
-    <View
-      ref={props.ref}
-      onKeyDown={onPanelKeyDown}
-      style={[{
-        width: '100%', flexDirection: 'column', overflow: 'hidden',
-        backgroundColor: theme.color('bg-surface'),
-        borderWidth: hairline(), borderColor: theme.color('border-default'),
-        borderRadius: theme.number('radius-surface'),
-        boxShadow: theme.token('shadow-lg'),
-        maxHeight: theme.number('dialog-max-height'),
-        ...heightStyle(),
-      }, props.style]}
-    >
-      <View style={{ paddingHorizontal: pad, paddingTop: pad }}>
+  const header = () => (
+      <View style={{ paddingHorizontal: props.sidebar ? theme.number('space-xs') : pad, paddingTop: props.sidebar ? 0 : pad }}>
         {props.header ?? (
           <View>
             <OcText size="lg" bold>{props.title}</OcText>
@@ -98,8 +86,11 @@ export function OcDialog(props: OcDialogProps) {
           </View>
         )}
       </View>
+  );
+  const panel = () => (
+    <View onKeyDown={onPanelKeyDown} style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}>
       {props.scrollable !== false ? (
-        <Scroll style={{ flexShrink: 1, minHeight: 0 }} contentStyle={{ padding: pad }}>
+        <Scroll style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }} contentStyle={{ padding: pad }}>
           {props.children}
         </Scroll>
       ) : (
@@ -110,7 +101,7 @@ export function OcDialog(props: OcDialogProps) {
           flexDirection: 'row', alignItems: 'center',
           justifyContent: props.footerStart ? 'space-between' : 'flex-end',
           gap: theme.number('space-sm'),
-          padding: pad,
+          paddingHorizontal: pad, paddingVertical: props.sidebar ? theme.number('space-sm') : pad, flexShrink: 0,
           borderTopWidth: hairline(), borderTopColor: theme.staticColor('border-muted'),
         }}>
           {props.footerStart ? <View>{props.footerStart}</View> : null}
@@ -128,9 +119,13 @@ export function OcDialog(props: OcDialogProps) {
       closeOnBackdropPress={props.dismissible !== false && !!props.closeOnBackdrop}
       closeOnSwipe={false} onOpenChange={event => { if (!event.open) requestClose(); }}
       backdropStyle={{ backgroundColor: theme.color('bg-modal-backdrop') }}
-      style={{ alignSelf: 'center', maxWidth: '100%', padding: theme.number('space-lg'), zIndex: theme.number('z-modal') }}
+      style={{ alignSelf: 'center', maxWidth: '100%', padding: theme.number('space-lg'), zIndex: theme.number('z-modal'),
+        marginTop: props.heightMode === 'fixed'
+          ? Math.max(0, (windowSize().height - (heightStyle().height ?? 0)) / 2 - theme.number('space-lg')) : 0 }}
     >
         <OcDialogLayout
+          ref={props.ref} header={header()}
+          style={[{ maxHeight: maxHeight(), ...heightStyle() }, props.style]}
           size={props.size ?? 'md'}
           sidebar={props.sidebar}
           label={props.sidebarTitle || props.title}

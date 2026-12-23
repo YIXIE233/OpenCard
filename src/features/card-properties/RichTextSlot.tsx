@@ -1,4 +1,5 @@
 import { linkedSignal, signal, View } from 'nsh';
+import { t } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcFieldFrame } from '../../components/base/OcFieldFrame';
 import { OcFieldInput } from '../../components/base/OcFieldInput';
@@ -35,7 +36,7 @@ export function RichTextField(props: RichTextFieldProps) {
     <View style={{ gap: theme.number('space-2xs') }}>
       <View
         role="button" focusable={!props.disabled}
-        accessibilityLabel={'Edit rich text ' + props.title}
+        accessibilityLabel={t('editorUi.editRich') + ' ' + props.title}
         disabled={props.disabled}
         onPress={() => {
           if (!props.disabled) open.set(true);
@@ -60,8 +61,8 @@ export function RichTextField(props: RichTextFieldProps) {
             flexDirection: 'row', justifyContent: 'flex-end',
             gap: theme.number('space-xs'), padding: theme.number('space-xs'),
           }}>
-            <OcButton variant="soft" label="Cancel" onPress={close} />
-            <OcButton variant="solid" label="Save" onPress={save} />
+            <OcButton variant="soft" label={t('propertyEditor.richText.cancel')} onPress={close} />
+            <OcButton variant="solid" label={t('propertyEditor.richText.save')} onPress={save} />
           </View>
         }
       >
@@ -82,16 +83,16 @@ export function RichTextField(props: RichTextFieldProps) {
               mono
               fullWidth
               disabled={props.disabled}
-              accessibilityLabel={props.title + ' source'}
+              accessibilityLabel={props.title + ' ' + t('propertyEditor.richText.sourceMode')}
               value={draft()}
-              placeholder="Rich text source"
+              placeholder={t('editorUi.richSource')}
               onChange={(v) => draft.set(v)}
             />
             <OcText size="xs" tone="subtle">
               {draft() ? draft() : '-'}
             </OcText>
             <OcText size="xs" tone="subtle">
-              Bindings use {'{{name}}'} syntax.
+              {t('editorUi.bindingHint', { example: '{{name}}' })}
             </OcText>
           </View>
         )}

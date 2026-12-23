@@ -68,12 +68,12 @@ test('diff keeps same-name fonts isolated and syncs one live sample', async () =
 test('swap exchanges the physical fonts between sides', async () => {
   const app = await open('./FontDiffTestApp.tsx', { width: 1160, height: 860 });
   await app.waitFor('side-before-caption');
-  await app.press('role:button[Swap]');
+  await app.press('role:button[交换]');
   await app.waitUntil(() =>
     app.texts('side-before-caption').join(' ').includes('bbbbbbbb'));
   expect(app.texts('side-before-caption').join(' ')).toContain('bbbbbbbb');
   expect(app.texts('side-after-caption').join(' ')).toContain('aaaaaaaa');
-  await app.press('role:button[Swap]');
+  await app.press('role:button[交换]');
   await app.waitUntil(() =>
     app.texts('side-before-caption').join(' ').includes('aaaaaaaa'));
   expect(app.texts('side-before-caption').join(' ')).toContain('aaaaaaaa');

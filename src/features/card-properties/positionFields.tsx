@@ -1,3 +1,4 @@
+import { t } from '../../foundation/i18n';
 import { OcFieldFrame } from '../../components/base/OcFieldFrame';
 import { OcOptionGroup } from '../../components/standard/OcOptionGroup';
 import type { OcOption } from '../../components/standard/OcOptionGroup';
@@ -19,15 +20,15 @@ export function isPositionFieldType(fieldType: string): boolean {
 
 // 3x3 anchor grid, row-major: lt ct rt / lc cc rc / lb cb rb.
 const ANCHOR_OPTIONS: readonly OcOption[] = [
-  { value: 'lt', label: 'Left Top', icon: 'mdiArrowTopLeftThin' },
-  { value: 'ct', label: 'Center Top', icon: 'mdiArrowUpThin' },
-  { value: 'rt', label: 'Right Top', icon: 'mdiArrowTopRightThin' },
-  { value: 'lc', label: 'Left Center', icon: 'mdiArrowLeftThin' },
-  { value: 'cc', label: 'Center', icon: 'mdiCircleMedium' },
-  { value: 'rc', label: 'Right Center', icon: 'mdiArrowRightThin' },
-  { value: 'lb', label: 'Left Bottom', icon: 'mdiArrowBottomLeftThin' },
-  { value: 'cb', label: 'Center Bottom', icon: 'mdiArrowDownThin' },
-  { value: 'rb', label: 'Right Bottom', icon: 'mdiArrowBottomRightThin' },
+  { value: 'lt', get label() { return t('editorUi.position.lt'); }, icon: 'mdiArrowTopLeftThin' },
+  { value: 'ct', get label() { return t('editorUi.position.ct'); }, icon: 'mdiArrowUpThin' },
+  { value: 'rt', get label() { return t('editorUi.position.rt'); }, icon: 'mdiArrowTopRightThin' },
+  { value: 'lc', get label() { return t('editorUi.position.lc'); }, icon: 'mdiArrowLeftThin' },
+  { value: 'cc', get label() { return t('editorUi.position.cc'); }, icon: 'mdiCircleMedium' },
+  { value: 'rc', get label() { return t('editorUi.position.rc'); }, icon: 'mdiArrowRightThin' },
+  { value: 'lb', get label() { return t('editorUi.position.lb'); }, icon: 'mdiArrowBottomLeftThin' },
+  { value: 'cb', get label() { return t('editorUi.position.cb'); }, icon: 'mdiArrowDownThin' },
+  { value: 'rb', get label() { return t('editorUi.position.rb'); }, icon: 'mdiArrowBottomRightThin' },
 ];
 
 export function normalizeAnchorValue(value: unknown): string {
@@ -54,10 +55,10 @@ export function AnchorField(props: PositionFieldProps) {
 }
 
 const ALIGN_OPTIONS: readonly OcOption[] = [
-  { value: 'start', label: 'Start', icon: 'mdiFormatAlignLeft' },
-  { value: 'center', label: 'Center', icon: 'mdiFormatAlignCenter' },
-  { value: 'end', label: 'End', icon: 'mdiFormatAlignRight' },
-  { value: 'justify', label: 'Justify', icon: 'mdiFormatAlignJustify' },
+  { value: 'start', get label() { return t('editorUi.position.start'); }, icon: 'mdiFormatAlignLeft' },
+  { value: 'center', get label() { return t('editorUi.position.center'); }, icon: 'mdiFormatAlignCenter' },
+  { value: 'end', get label() { return t('editorUi.position.end'); }, icon: 'mdiFormatAlignRight' },
+  { value: 'justify', get label() { return t('editorUi.position.justify'); }, icon: 'mdiFormatAlignJustify' },
 ];
 
 export function normalizeAlignValue(value: unknown): string {
@@ -83,9 +84,9 @@ export function AlignField(props: PositionFieldProps) {
 }
 
 const VERTICAL_ALIGN_OPTIONS: readonly OcOption[] = [
-  { value: 'top', label: 'Top', icon: 'mdiFormatVerticalAlignTop' },
-  { value: 'center', label: 'Center', icon: 'mdiFormatVerticalAlignCenter' },
-  { value: 'bottom', label: 'Bottom', icon: 'mdiFormatVerticalAlignBottom' },
+  { value: 'top', get label() { return t('editorUi.position.top'); }, icon: 'mdiFormatVerticalAlignTop' },
+  { value: 'center', get label() { return t('editorUi.position.center'); }, icon: 'mdiFormatVerticalAlignCenter' },
+  { value: 'bottom', get label() { return t('editorUi.position.bottom'); }, icon: 'mdiFormatVerticalAlignBottom' },
 ];
 
 export function normalizeVerticalAlignValue(value: unknown): string {
@@ -111,10 +112,10 @@ export function VerticalAlignField(props: PositionFieldProps) {
 }
 
 const FLOW_OPTIONS: readonly OcOption[] = [
-  { value: 'lr', label: 'Left to Right', icon: 'mdiArrowRight' },
-  { value: 'rl', label: 'Right to Left', icon: 'mdiArrowLeft' },
-  { value: 'tb', label: 'Top to Bottom', icon: 'mdiArrowDown' },
-  { value: 'bt', label: 'Bottom to Top', icon: 'mdiArrowUp' },
+  { value: 'lr', get label() { return t('editorUi.position.lr'); }, icon: 'mdiArrowRight' },
+  { value: 'rl', get label() { return t('editorUi.position.rl'); }, icon: 'mdiArrowLeft' },
+  { value: 'tb', get label() { return t('editorUi.position.tb'); }, icon: 'mdiArrowDown' },
+  { value: 'bt', get label() { return t('editorUi.position.bt'); }, icon: 'mdiArrowUp' },
 ];
 
 export function normalizeFlowValue(value: unknown): string {

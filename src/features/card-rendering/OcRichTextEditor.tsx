@@ -5,6 +5,7 @@ import { OcNativeImage } from 'opencard-native';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import { t } from '../../foundation/i18n';
 import { BindingInlineInput } from './BindingInlineInput';
 import { OcScaleBar } from './OcScaleBar';
 import { RichTextToolbar } from './RichTextToolbar';
@@ -312,7 +313,7 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
       <Input
         testID="richtext-sink" ref={(el) => { sinkRef = el ?? undefined; }}
         value={sinkBufS()} caret={false} autoFocus multiline autoCorrect={false}
-        autoCapitalize="none" accessibilityLabel="Card text"
+        autoCapitalize="none" accessibilityLabel={t('propertyEditor.fields.content')}
         style={{
           pointerEvents: 'none', position: 'absolute',
           left: caretPt()?.x ?? 0, top: caretPt()?.y ?? 0, width: 1, height: Math.max(1, caretPt()?.cross ?? 16),
@@ -335,7 +336,7 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
             backgroundColor: theme.color('bg-active'), borderWidth: hairline(),
             borderColor: theme.color('border-accent'),
           }}>
-          <OcText size="sm" color={theme.color('fg-accent')}>{(bubbleText() ?? '') + '  Enter'}</OcText>
+          <OcText size="sm" color={theme.color('fg-accent')}>{(bubbleText() ?? '') + '  ↵'}</OcText>
         </View>
       ) : null}
       {bindingS() ? (
@@ -350,7 +351,7 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
   const sourceView = () => (
     <View style={{ width: canvasW() }}>
       <Input testID="richtext-source" multiline value={sourceDraftS()}
-        accessibilityLabel="Card markup source"
+        accessibilityLabel={t('editorUi.richSource')}
         style={{
           height: canvasH(), padding: theme.number('space-sm'),
           color: theme.color('fg-default'), backgroundColor: theme.color('bg-raised'),
@@ -373,9 +374,10 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
         onCommitPreview={() => act((h) => h.commitPreview())} />
       <View style={{ flexDirection: 'row', gap: theme.number('space-xs'), alignItems: 'center' }}>
         <OcButton testID="richtext-mode-rich" size="sm"
-          variant={s()?.mode === 'rich' ? 'soft' : 'ghost'} onPress={() => toRich()}>Rich</OcButton>
+          variant={s()?.mode === 'rich' ? 'soft' : 'ghost'} label={t('propertyEditor.richText.richTextMode')} onPress={() => toRich()} />
         <OcButton testID="richtext-mode-source" size="sm"
-          variant={s()?.mode === 'source' ? 'soft' : 'ghost'} onPress={() => requestFlush()}>Source</OcButton>
+          variant={s()?.mode === 'source' ? 'soft' : 'ghost'} label={t('propertyEditor.richText.sourceMode')}
+          onPress={() => requestFlush()} />
         {error() || s()?.layoutError ? <OcText size="xs" tone="danger">{error() || s()?.layoutError}</OcText> : null}
       </View>
       {sourceMode() ? sourceView() : richView()}

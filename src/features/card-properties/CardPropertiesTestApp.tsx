@@ -1,4 +1,5 @@
 import { mount, Scroll, signal, View } from 'nsh';
+import { setLocale } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -32,6 +33,7 @@ function TestRichSlot(props: RichTextSlotProps) {
 }
 
 function TestApp() {
+  setLocale('en-US');
   const inherited = getBlockDefaults('flow-container-block');
   const record = signal<Record<string, unknown>>({
     width: '40%',

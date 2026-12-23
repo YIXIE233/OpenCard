@@ -4,6 +4,8 @@ import { iconPathsPart3 } from './iconPaths_part3';
 import { iconPathsPart4 } from './iconPaths_part4';
 
 export const iconPaths: Record<string, string> = {
+  mdiLockOutline: 'M6 9V7a6 6 0 1 1 12 0v2h2v13H4V9zM8 9h8V7a4 4 0 1 0-8 0zM6 11v9h12v-9zM11 14h2v4h-2z',
+  mdiLockOpenOutline: 'M6 9V7a6 6 0 0 1 12 0h-2a4 4 0 1 0-8 0v2h12v13H4V9zM6 11v9h12v-9zM11 14h2v4h-2z',
   ...iconPathsPart1, ...iconPathsPart2, ...iconPathsPart3, ...iconPathsPart4,
   mdiWeatherSunny: 'M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4 3l3 3-1 1-3-3zM17 18l1-1 3 3-1 1z' +
     'M3 20l3-3 1 1-3 3zM17 6l3-3 1 1-3 3zM6 12a6 6 0 1 1 12 0a6 6 0 1 1-12 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0',

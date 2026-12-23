@@ -28,6 +28,7 @@ export interface OcNode {
   loading?: boolean;
   labelFont?: string;
   visual?: OcNodeVisual;
+  badge?: { text: string; tone: 'accent' | 'success' | 'warning' | 'danger' };
   cover?: OcNodeVisual;
   tone?: OcNodeTone;
   tail?: OcNodeTailPart | readonly OcNodeTailPart[];

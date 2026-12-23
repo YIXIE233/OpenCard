@@ -1,5 +1,5 @@
 import { t } from '../../foundation/i18n';
-import type { OcNode, OcNodeAction, OcNodeCollection, OcNodeDropRule } from '../../components/standard/ocNode';
+import type { OcNode, OcNodeAction, OcNodeCollection, OcNodeDropRule, OcNodeVisual } from '../../components/standard/ocNode';
 import { CARD_BLOCK_TYPES } from '../card-properties/types';
 import type { InstanceSummary, LayerSummary } from './designerPorts';
 import { BLUEPRINT_CARD_ID } from './gridModel';
@@ -24,10 +24,12 @@ export function availableParents(instances: readonly InstanceSummary[], active: 
 
 export function instanceTree(instances: readonly InstanceSummary[], frozen: boolean): OcNodeCollection {
   const items = new Map<string, OcNode>();
-  items.set(BLUEPRINT_CARD_ID, { label: t('cardDesigner.dataTable.blueprint'), tone: 'accent' });
+  items.set(BLUEPRINT_CARD_ID, { label: t('cardDesigner.dataTable.blueprint'), tone: 'accent',
+    visual: { type: 'icon', icon: 'mdiCardsOutline', iconTone: 'accent' } });
   for (const item of instances) {
     items.set(item.id, {
       label: item.name || item.id, tone: item.excludeFromExport ? 'muted' : undefined,
+      visual: { type: 'icon', icon: 'mdiCardTextOutline', iconTone: item.excludeFromExport ? 'muted' : 'file-opencard' },
       renamable: !frozen, searchText: item.name + ' ' + item.id, tail: '×' + item.amount,
       contextActions: frozen ? [] : ['rename', 'duplicate', 'delete'].map(key => ({
         key, title: t('cardDesigner.treeActions.' + key),
@@ -39,6 +41,16 @@ export function instanceTree(instances: readonly InstanceSummary[], frozen: bool
 
 const button = (key: string, title: string, icon: string): OcNodeAction => ({ key, title, icon, alwaysVisible: true });
 const tree = (key: string) => t('cardDesigner.treeActions.' + key);
+const layerVisuals: Record<LayerSummary['type'], OcNodeVisual> = {
+  'text-block': { type: 'icon', icon: 'mdiFormatText', iconTone: 'block-text' },
+  'shape-block': { type: 'icon', icon: 'mdiShapeOutline', iconTone: 'block-shape' },
+  'image-block': { type: 'icon', icon: 'mdiImageOutline', iconTone: 'block-image' },
+  'qrcode-block': { type: 'icon', icon: 'mdiQrcode', iconTone: 'block-qrcode' },
+  'simple-container-block': { type: 'icon', icon: 'mdiLayersOutline', iconTone: 'block-simple-container' },
+  'flow-container-block': { type: 'icon', icon: 'mdiViewSequentialOutline', iconTone: 'block-flow-container' },
+  'slot-block': { type: 'icon', icon: 'mdiViewGridOutline', iconTone: 'block-simple-container' },
+  'custom-block': { type: 'icon', icon: 'mdiPackageVariantClosed', iconTone: 'block-markdown' },
+};
 export function layerTree(layers: readonly LayerSummary[], frozen: boolean): OcNodeCollection {
   const rootKeys: string[] = [];
   const items = new Map<string, OcNode>();
@@ -66,11 +78,13 @@ export function layerTree(layers: readonly LayerSummary[], frozen: boolean): OcN
           ['bring-forward', 'bringForward'], ['send-backward', 'sendBackward'], ['delete', 'delete'],
         ]) menu.push({ key, title: tree(name) });
       }
-      toggles.push(button('lock', layer.locked ? 'Unlock' : 'Lock', layer.locked ? 'mdiLockOutline' : 'mdiLockOpenOutline'));
+      toggles.push(button('lock', t(layer.locked ? 'editorUi.unlock' : 'editorUi.lock'),
+        layer.locked ? 'mdiLockOutline' : 'mdiLockOpenOutline'));
       menu.push({ key: 'customBlock', title: tree('exportCustomBlock') });
     }
     items.set(layer.id, {
       label: layer.label || t('cardDesigner.blockNames.' + layer.type),
+      visual: layerVisuals[layer.type],
       draggable: !frozen && !layer.locked, renamable: !frozen && !layer.locked,
       tone: layer.change === 'added' ? 'success' : layer.change === 'removed' ? 'danger'
         : layer.change === 'changed' ? 'warning' : layer.hidden ? 'muted' : undefined,

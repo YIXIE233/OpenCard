@@ -1,4 +1,5 @@
 import { expect, open, test } from 'nsh/test';
+import { getLocale, setLocale } from '../../foundation/i18n';
 import {
   applyBindingCandidate,
   filterBindingCandidates,
@@ -6,12 +7,32 @@ import {
 } from './binding';
 import {
   createDefaultValueForType,
+  fieldTitle,
   getFieldDefinitions,
+  optionTitle,
   parseAdditionalFieldDefinitions,
   validateAdditionalFieldKey,
 } from './fieldDefinitions';
 
 const APP = './CardPropertiesTestApp.tsx';
+
+test('locale changes translate schema labels and enum previews without rewriting user data', () => {
+  const previous = getLocale();
+  try {
+    setLocale('zh-CN');
+    const width = getFieldDefinitions('text-block').find(field => field.key === 'width');
+    expect(width?.title).toBe('宽度');
+    expect(optionTitle('shape', 'rectangle')).toBe('矩形');
+    expect(optionTitle('content', 'rectangle')).toBe('rectangle');
+    expect(fieldTitle('customScore', 'My score')).toBe('My score');
+    setLocale('en-US');
+    expect(width?.title).toBe('Width');
+    expect(optionTitle('shape', 'rectangle')).toBe('Rectangle');
+    expect(width?.key).toBe('width');
+  } finally {
+    setLocale(previous);
+  }
+});
 
 test('anchor 9-grid commits the picked cell', async () => {
   const app = await open(APP);

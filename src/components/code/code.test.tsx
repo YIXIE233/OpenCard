@@ -19,6 +19,7 @@ test('minimap language and theme colour normalise for the native side', () => {
   expect(normalizeMinimapLanguage('.rs')).toBe('rs');
   expect(normalizeMinimapLanguage('')).toBe('text');
   expect(toHex6('#ABC')).toBe('#aabbcc');
+  expect(toHex6('#F8F9FDff')).toBe('#f8f9fd');
   expect(toHex6('rgba(45, 45, 45, 1)')).toBe('#2d2d2d');
   expect(toHex6('junk')).toBe('#000000');
 });

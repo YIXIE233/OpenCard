@@ -107,6 +107,12 @@ export function AppearancePage(props: SettingsPageProps) {
           ]}
           onChange={s => props.patch({ fontFamily: s })}
         />
+        <SliderRow
+          title={t('settings.fields.baseFontSize')} rowKey="baseFontSize" focusKey={props.focusKey}
+          value={props.value.baseFontSize} min={13} max={19} ticks={[13, 16, 19]}
+          valueText={String(props.value.baseFontSize) + 'pt'}
+          onChange={n => props.patch({ baseFontSize: n })}
+        />
         <View style={{
           flexDirection: 'row', gap: theme.number('space-xs'), paddingTop: theme.number('space-sm'),
         }}>
@@ -180,12 +186,6 @@ export function AppearancePage(props: SettingsPageProps) {
           rowKey="backdrop" focusKey={props.focusKey} checked={props.value.backdrop && props.ports?.materialAvailable !== false}
           disabled={props.ports?.materialAvailable === false}
           onChange={b => props.patch({ backdrop: b })}
-        />
-        <SliderRow
-          title={t('settings.fields.baseFontSize')} rowKey="baseFontSize" focusKey={props.focusKey}
-          value={props.value.baseFontSize} min={13} max={19} ticks={[13, 16, 19]}
-          valueText={String(props.value.baseFontSize) + 'pt'}
-          onChange={n => props.patch({ baseFontSize: n })}
         />
         <SliderRow
           title={t('settings.fields.phaseImageSpeed')} rowKey="phaseImageSpeed" focusKey={props.focusKey}

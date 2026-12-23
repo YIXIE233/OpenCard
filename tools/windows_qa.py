@@ -20,7 +20,8 @@ def images(folder):
 
     seen = set()
     for n, label in enumerate(("welcome-dark", "welcome-light", "card-designer", "transposed-grid",
-                               "richtext-editor", "pdf-preview", "settings-appearance", "code-minimap-git"), 1):
+                               "richtext-editor", "pdf-preview", "settings-appearance", "code-minimap-git",
+                               "font-diff", "card-designer-dark"), 1):
         path = folder / f"{n:02}-{label}.png"
         with Image.open(path) as raw:
             require(raw.format == "PNG", f"Not a PNG: {path}")
@@ -33,6 +34,10 @@ def images(folder):
             require(stats.mean[0] < 125, "Expected a dark welcome screen")
         elif n == 2:
             require(stats.mean[0] > 135, "Theme switch did not produce a light welcome screen")
+        elif n == 8:
+            require(stats.mean[0] > 135, "Expected light code and minimap")
+        elif n == 10:
+            require(stats.mean[0] < 125, "Expected dark card designer and grid")
         key = digest(rgb.tobytes())
         require(key not in seen, f"Duplicate capture: {path}")
         seen.add(key)

@@ -1,4 +1,5 @@
 import { signal, View } from 'nsh';
+import { t } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcIcon } from '../../components/base/OcIcon';
 import type { IconToken } from '../../components/base/OcIcon';
@@ -30,13 +31,13 @@ function originBadge(
 ): { text: string; tone: 'subtle' | 'accent' | 'warning' | 'muted' } | null {
   switch (projection.origin) {
     case 'inherited':
-      return { text: labels?.inherited ?? 'Inherited', tone: 'subtle' };
+      return { text: labels?.inherited ?? t('propertyEditor.richText.inherited'), tone: 'subtle' };
     case 'overridden':
-      return { text: labels?.overridden ?? 'Overridden', tone: 'accent' };
+      return { text: labels?.overridden ?? t('editorUi.override'), tone: 'accent' };
     case 'null-cleared':
-      return { text: labels?.nullCleared ?? 'Null Cleared', tone: 'warning' };
+      return { text: labels?.nullCleared ?? t('editorUi.cleared'), tone: 'warning' };
     case 'mixed':
-      return { text: labels?.mixed ?? 'Mixed', tone: 'muted' };
+      return { text: labels?.mixed ?? t('propertyEditor.richText.mixed'), tone: 'muted' };
     default:
       return null;
   }
@@ -81,14 +82,14 @@ function FieldRow(props: {
         {badge() ? (
           <OcText size="xs" tone={badge()!.tone}>{badge()!.text}</OcText>
         ) : null}
-        {props.projection.invalid ? <OcText size="xs" tone="danger">Invalid</OcText> : null}
+        {props.projection.invalid ? <OcText size="xs" tone="danger">{t('editorUi.invalid')}</OcText> : null}
         <View style={{ flex: 1 }} />
         {isResettable(props.projection, !!props.disabled) ? (
           <OcButton
             variant="ghost"
             iconOnly
             icon="mdiUndoVariant"
-            accessibilityLabel={(props.labels?.reset ?? 'Reset') + ' ' + def.title}
+            accessibilityLabel={(props.labels?.reset ?? t('propertyEditor.actions.reset')) + ' ' + def.title}
             disabled={disabled()}
             onPress={() => props.onIntent({
               type: 'reset-value', key: props.recordKey, fieldKey: def.key,
@@ -100,7 +101,7 @@ function FieldRow(props: {
             variant="ghost"
             iconOnly
             icon="mdiTrashCanOutline"
-            accessibilityLabel={(props.labels?.removeField ?? 'Remove') + ' ' + def.title}
+            accessibilityLabel={(props.labels?.removeField ?? t('propertyEditor.actions.delete')) + ' ' + def.title}
             disabled={disabled()}
             onPress={() => props.onIntent({
               type: 'remove-custom-field', key: props.recordKey, fieldKey: def.key,
@@ -167,7 +168,7 @@ function CategorySection(props: {
           variant="ghost"
           icon={props.collapsed ? 'mdiChevronDown' : 'mdiChevronUp'}
           label={group().title}
-          accessibilityLabel={(props.collapsed ? 'Expand ' : 'Collapse ') + group().title}
+          accessibilityLabel={t('projectConfig.sections.' + (props.collapsed ? 'expand' : 'collapse'), { section: group().title })}
           onPress={() => props.onToggle(group().id)}
         />
         <View style={{ flex: 1 }} />
@@ -176,7 +177,7 @@ function CategorySection(props: {
             variant="ghost"
             iconOnly
             icon="mdiPlus"
-            accessibilityLabel={'Add field to ' + group().title}
+            accessibilityLabel={t('propertyEditor.actions.addField') + ' · ' + group().title}
             disabled={props.disabled}
             onPress={() => adding.set(!adding())}
           />
@@ -188,7 +189,7 @@ function CategorySection(props: {
             <OcButton
               variant="soft"
               label={f.title}
-              accessibilityLabel={(props.labels?.addField ?? 'Add') + ' ' + f.title}
+              accessibilityLabel={(props.labels?.addField ?? t('propertyEditor.actions.addField')) + ' ' + f.title}
               disabled={props.disabled}
               onPress={() => {
                 props.onIntent({ type: 'add-field', key: props.recordKey, fieldKey: f.key });
@@ -258,7 +259,7 @@ export function CardProperties(props: CardPropertiesProps) {
     >
       {props.title ? <OcText bold size="lg">{props.title}</OcText> : null}
       {groups().length === 0 ? (
-        <OcText tone="muted">{props.labels?.empty ?? 'No properties'}</OcText>
+        <OcText tone="muted">{props.labels?.empty ?? t('propertyEditor.emptySelection')}</OcText>
       ) : null}
       <Each of={groups()} key={(g) => g.id}>
         {(group) => (

@@ -39,6 +39,7 @@ export function OcCodeMinimap(props: OcCodeMinimapProps) {
     const text = resolveValue(props.text, '');
     const language = resolveValue(props.language, 'text');
     const dark = resolveValue(props.dark, theme.id() === 'dark');
+    const background = theme.staticColor('bg-raised');
     const folds = resolveValue(props.folds, []);
     const hunks = resolveValue(props.hunks, []);
     let stale = false;
@@ -49,7 +50,7 @@ export function OcCodeMinimap(props: OcCodeMinimapProps) {
         hunks: hunks.map(h => ({
           oldStart: h.oldStart, oldLines: h.oldLines, newStart: h.newStart, newLines: h.newLines,
         })),
-        background: theme.staticColor('bg-raised'),
+        background,
       });
       void handle.render(request).then(id => {
         if (stale || !id) return;

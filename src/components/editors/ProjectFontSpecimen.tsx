@@ -112,8 +112,10 @@ function SpecimenFace(props: SpecimenFaceProps) {
   const render = (current: FaceState) => {
     if (current.status === 'loading') return <OcText tone="muted">{t('fontPreview.loading')}</OcText>;
     if (current.status === 'failed') return <OcText tone="danger">{current.message}</OcText>;
-    if (current.image.frame) return <OcNativeImage testID={props.imageTestID} frame={current.image.frame}
-      style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height) }} />;
+    if (current.image.frame) return <View testID={'sheet-' + digestPrefix(props.identity.byteDigest)}
+      style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height), flexShrink: 0 }}>
+      <OcNativeImage testID={props.imageTestID} frame={current.image.frame} />
+    </View>;
     return <Image testID={props.imageTestID} src={current.image.src} accessibilityLabel={current.image.familyName}
       style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height), objectFit: 'contain' }} />;
   };
@@ -124,8 +126,7 @@ function SpecimenFace(props: SpecimenFaceProps) {
   >
     <OcPanel tone="surface" border="muted" padding="sm" gap="sm">
       <OcText testID={props.captionTestID} size="sm" bold truncate>
-        {label() + ' \u00b7 ' + digestPrefix(props.identity.byteDigest)
-          + ' \u00b7 ' + physicalKey()}
+        {label() + ' \u00b7 ' + digestPrefix(props.identity.byteDigest)}
       </OcText>
       {metaText() ? <OcText size="sm" mono tone="muted">{metaText()}</OcText> : null}
       <View style={{ flexDirection: 'row', gap: theme.number('space-md') }}>

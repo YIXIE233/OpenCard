@@ -1,3 +1,4 @@
+import { t } from '../../foundation/i18n';
 import type {
   AdditionalFieldDefinition,
   BasePropertyFieldType,
@@ -15,25 +16,50 @@ export interface CategoryDefinition {
 }
 
 export const CATEGORY_DEFINITIONS: readonly CategoryDefinition[] = [
-  { id: 'general', title: 'General', icon: 'mdiKeyOutline' },
-  { id: 'content', title: 'Content', icon: 'mdiFormatText' },
-  { id: 'size', title: 'Size', icon: 'mdiNumeric' },
-  { id: 'container', title: 'Container', icon: 'mdiLandRowsVertical' },
-  { id: 'position', title: 'Position', icon: 'mdiCompassOutline' },
-  { id: 'transform', title: 'Transform', icon: 'mdiMatrix' },
-  { id: 'layer', title: 'Layer', icon: 'mdiLayersOutline' },
-  { id: 'textStyle', title: 'Text Style', icon: 'mdiFormatBold' },
-  { id: 'textLayout', title: 'Text Layout', icon: 'mdiFormatAlignLeft' },
-  { id: 'surface', title: 'Surface', icon: 'mdiFormatColorFill' },
-  { id: 'graphicStyle', title: 'Graphic Style', icon: 'mdiPaletteOutline' },
-  { id: 'customFields', title: 'Custom Fields', icon: 'mdiVariable' },
-  { id: 'advanced', title: 'Advanced', icon: 'mdiCodeBraces' },
-  { id: 'data', title: 'Data', icon: 'mdiDatabaseOutline' },
-  { id: 'uncategorized', title: 'Uncategorized', icon: 'mdiFileTreeOutline' },
+  { id: 'general', get title() { return categoryTitle('general'); }, icon: 'mdiKeyOutline' },
+  { id: 'content', get title() { return categoryTitle('content'); }, icon: 'mdiFormatText' },
+  { id: 'size', get title() { return categoryTitle('size'); }, icon: 'mdiNumeric' },
+  { id: 'container', get title() { return categoryTitle('container'); }, icon: 'mdiLandRowsVertical' },
+  { id: 'position', get title() { return categoryTitle('position'); }, icon: 'mdiCompassOutline' },
+  { id: 'transform', get title() { return categoryTitle('transform'); }, icon: 'mdiMatrix' },
+  { id: 'layer', get title() { return categoryTitle('layer'); }, icon: 'mdiLayersOutline' },
+  { id: 'textStyle', get title() { return categoryTitle('textStyle'); }, icon: 'mdiFormatBold' },
+  { id: 'textLayout', get title() { return categoryTitle('textLayout'); }, icon: 'mdiFormatAlignLeft' },
+  { id: 'surface', get title() { return categoryTitle('surface'); }, icon: 'mdiFormatColorFill' },
+  { id: 'graphicStyle', get title() { return categoryTitle('graphicStyle'); }, icon: 'mdiPaletteOutline' },
+  { id: 'customFields', get title() { return categoryTitle('customFields'); }, icon: 'mdiVariable' },
+  { id: 'advanced', get title() { return categoryTitle('advanced'); }, icon: 'mdiCodeBraces' },
+  { id: 'data', get title() { return categoryTitle('data'); }, icon: 'mdiDatabaseOutline' },
+  { id: 'uncategorized', get title() { return categoryTitle('uncategorized'); }, icon: 'mdiFileTreeOutline' },
 ];
 
 export function categoryTitle(id: PropertyCategoryId): string {
-  return CATEGORY_DEFINITIONS.find((c) => c.id === id)?.title ?? humanizeKey(id);
+  return t('propertyEditor.categories.' + id);
+}
+
+// Only translate schema keys. User labels, arbitrary values and persisted enum IDs stay intact.
+export function fieldTitle(key: string, fallback = key): string {
+  const path = key === 'packaged' || key === 'additionalFieldDefinition' ? 'editorUi.fields.' + key
+    : 'propertyEditor.fields.' + (key === 'color' ? 'textColor' : key);
+  const title = t(path);
+  return title === path ? fallback : title;
+}
+
+export function optionTitle(key: string, value: string): string {
+  let prefix: string;
+  switch (key) {
+    case 'fontWeight': prefix = 'propertyEditor.fontWeight.'; break;
+    case 'arrange': prefix = 'propertyEditor.slotArrange.'; break;
+    case 'anchor': case 'transformAnchor': case 'textAlign': case 'verticalAlign':
+    case 'direction': case 'align': prefix = 'editorUi.position.'; break;
+    case 'strokeAlignment': case 'strokeJoin': case 'strokeCap': case 'borderStyle': case 'strokeStyle':
+    case 'writingMode': case 'shape': case 'fit': case 'maskFit': case 'visible': case 'clip': case 'packaged':
+      prefix = value === 'center' ? 'editorUi.position.' : 'editorUi.option.';
+      break;
+    default: return value;
+  }
+  const label = t(prefix + value);
+  return label === prefix + value ? value : label;
 }
 
 export function categoryIcon(id: PropertyCategoryId): string {
@@ -171,7 +197,7 @@ function def(
   category: PropertyCategoryId,
   extra: Partial<CardFieldDefinition> = {},
 ): CardFieldDefinition {
-  return { key, title: extra.title ?? humanizeKey(key), fieldType, category, ...extra };
+  return { key, get title() { return fieldTitle(extra.displayFieldKey ?? key, humanizeKey(key)); }, fieldType, category, ...extra };
 }
 
 const BASE_FIELDS: readonly CardFieldDefinition[] = [

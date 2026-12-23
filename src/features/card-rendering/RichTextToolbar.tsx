@@ -3,6 +3,7 @@ import { View } from 'nsh';
 import { OcButton } from '../../components/base/OcButton';
 import { OcColorPicker } from '../../components/standard/OcColorPicker';
 import { useOcTheme } from '../../theme/ThemeProvider';
+import { t } from '../../foundation/i18n';
 import type { RichSnapshot } from './richTextModel';
 
 // Toolbar for the native rich-text editor. Color flows through the
@@ -67,7 +68,7 @@ export function RichTextToolbar(props: RichTextToolbarProps) {
     if (props.pickerSlot) return props.pickerSlot(args);
     return (
       <OcColorPicker
-        label={background ? 'Background' : 'Text'}
+        label={t(background ? 'propertyEditor.richText.textBackgroundColor' : 'propertyEditor.richText.foregroundColor')}
         value={args.value}
         disabled={args.disabled}
         onPreview={args.onPreview}
@@ -82,11 +83,13 @@ export function RichTextToolbar(props: RichTextToolbarProps) {
     label: string,
     disabled: boolean,
     onPress: () => void,
+    icon?: string,
   ) => (
     <OcButton
       testID={testID}
       size="sm"
       variant="ghost"
+      iconOnly={!!icon} icon={icon} accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
     >
@@ -106,19 +109,19 @@ export function RichTextToolbar(props: RichTextToolbarProps) {
         backgroundColor: theme.color('bg-raised'),
       }}
     >
-      {btn('rich-undo', 'Undo', !idle() || !snap()?.canUndo, props.onUndo)}
-      {btn('rich-redo', 'Redo', !idle() || !snap()?.canRedo, props.onRedo)}
-      {btn('rich-bold', 'B', !idle() || !hasSelection(), () =>
-        props.onFormat('bold'))}
-      {btn('rich-italic', 'I', !idle() || !hasSelection(), () =>
-        props.onFormat('italic'))}
-      {btn('rich-underline', 'U', !idle() || !hasSelection(), () =>
-        props.onFormat('underline'))}
-      {btn('rich-strike', 'S', !idle() || !hasSelection(), () =>
-        props.onFormat('strikethrough'))}
+      {btn('rich-undo', t('app.menu.undo'), !idle() || !snap()?.canUndo, props.onUndo)}
+      {btn('rich-redo', t('app.menu.redo'), !idle() || !snap()?.canRedo, props.onRedo)}
+      {btn('rich-bold', t('propertyEditor.richText.bold'), !idle() || !hasSelection(), () =>
+        props.onFormat('bold'), 'mdiFormatBold')}
+      {btn('rich-italic', t('propertyEditor.richText.italic'), !idle() || !hasSelection(), () =>
+        props.onFormat('italic'), 'mdiFormatItalic')}
+      {btn('rich-underline', t('propertyEditor.richText.underline'), !idle() || !hasSelection(), () =>
+        props.onFormat('underline'), 'mdiFormatUnderline')}
+      {btn('rich-strike', t('propertyEditor.richText.strikethrough'), !idle() || !hasSelection(), () =>
+        props.onFormat('strikethrough'), 'mdiFormatStrikethrough')}
       {btn('rich-binding', '{{}}', !idle() || !caretOk(), () =>
         props.onInsertBinding())}
-      {btn('rich-icon', 'Icon', !idle() || !caretOk(), () =>
+      {btn('rich-icon', t('editorUi.icon'), !idle() || !caretOk(), () =>
         props.onInsertIcon())}
       {picker(false)}
       {picker(true)}

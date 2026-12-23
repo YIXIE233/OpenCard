@@ -3,6 +3,8 @@
 // epoch-guarded scroll sync that keeps the minimap slider from looping
 // against the editor's own onScroll echoes.
 
+import { t } from '../../foundation/i18n';
+
 export interface OcCodeScrollState {
   x: number;
   y: number;
@@ -67,7 +69,7 @@ export const clamp01 = (value: number) => clamp(value, 0, 1);
 
 /** Editor positions are 0-based; the status line is 1-based. */
 export function formatCursor(line0: number, column0: number): string {
-  return '行 ' + (Math.max(0, line0) + 1) + '，列 ' + (Math.max(0, column0) + 1);
+  return t('editorUi.code.cursor', { line: Math.max(0, line0) + 1, column: Math.max(0, column0) + 1 });
 }
 
 const LANGUAGE_EXT: Record<string, string> = {
@@ -83,18 +85,18 @@ export function normalizeMinimapLanguage(language: string | undefined): string {
 }
 
 /** Theme colours arrive as #rrggbb, #rgb or rgba(...); the native side wants #rrggbb. */
-export function toHex6(color: string | undefined): string {
+export function toHex6(color: string | undefined, fallback = '#000000'): string {
   const value = (color ?? '').trim();
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
   if (short) return ('#' + short[1] + short[1] + short[2] + short[2] + short[3] + short[3])
     .toLowerCase();
-  if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase();
+  if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value)) return value.slice(0, 7).toLowerCase();
   const rgba = /^rgba?\(\s*(\d+)\D+(\d+)\D+(\d+)/i.exec(value);
   if (rgba) {
     const part = (n: string) => clamp(Math.round(Number(n)), 0, 255).toString(16).padStart(2, '0');
     return '#' + part(rgba[1]) + part(rgba[2]) + part(rgba[3]);
   }
-  return '#000000';
+  return fallback;
 }
 
 export function buildMinimapRequest(input: OcMinimapRequest): string {
@@ -106,7 +108,7 @@ export function buildMinimapRequest(input: OcMinimapRequest): string {
     hunks: input.hunks.map(h => ({
       oldStart: h.oldStart, oldLines: h.oldLines, newStart: h.newStart, newLines: h.newLines,
     })),
-    background: toHex6(input.background),
+    background: toHex6(input.background, ''),
   });
 }
 

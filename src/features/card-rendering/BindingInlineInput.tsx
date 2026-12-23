@@ -1,5 +1,6 @@
 import { effect, signal, untracked, View } from 'nsh';
 import { Input } from 'nsh/base';
+import { t } from '../../foundation/i18n';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 
 // Floating inline editor for a binding expression or icon query. Enter
@@ -52,9 +53,9 @@ export function BindingInlineInput(props: BindingInlineInputProps) {
         autoFocus
         selectTextOnFocus
         value={draft()}
-        placeholder={props.mode === 'binding' ? 'hero.hp' : 'icon name'}
+        placeholder={props.mode === 'binding' ? 'hero.hp' : t('editorUi.iconName')}
         accessibilityLabel={
-          props.mode === 'binding' ? 'Binding expression' : 'Icon name'
+          t(props.mode === 'binding' ? 'propertyEditor.richText.bindingExpression' : 'editorUi.iconName')
         }
         style={{
           flex: 1,

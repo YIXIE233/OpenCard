@@ -1,4 +1,4 @@
-import { cleanup, colorScheme, computed, effect, keymap, locale, platform, signal, untracked, View, windowSize } from 'nsh';
+import { cleanup, colorScheme, computed, effect, keymap, locale, platform, setColorScheme, signal, untracked, View, windowSize } from 'nsh';
 import { currentWindow, Window } from 'nsh/desktop';
 import { OcButton, OcOverlayGroupHost, OcText, OcTooltipHost } from '../../components';
 import { setLocale, t } from '../../foundation';
@@ -103,6 +103,8 @@ function ShellFrame(props: FrameProps) {
   </View>;
 }
 
+export const shellTitleBar = { style: 'hidden', height: 40, controls: platform.os === 'windows' ? 'app' : 'system' } as const;
+
 export function OpenCardShell(props: OpenCardShellProps = {}) {
   const shell = props.controller ?? createShellController({
     bridge: props.bridge,
@@ -111,13 +113,19 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   const { store, bridge, tutorials, notifications, tips } = shell;
   const win = currentWindow();
   const settings = computed(() => store.state().settings);
+  let disposed = false;
+  // NSH draws the system caption and the native editor palette outside ThemeProvider.
+  const appearance = computed(() => settings().theme);
+  effect(() => {
+    const mode = appearance();
+    queueMicrotask(() => { if (!disposed) setColorScheme(mode); });
+  });
   const started = signal(false);
   const resolvedTheme = () => {
     const theme = settings().theme;
     return theme === 'system' ? colorScheme() : theme;
   };
   const material = () => settings().backdrop && shell.materialAvailable();
-  let disposed = false;
   let restoring = true;
   let queued = Promise.resolve();
   const unsubscribe = bridge.subscribeOpen?.(uris => {
@@ -147,7 +155,7 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   });
   effect(() => {
     const enabled = material();
-    win.set({ titleBar: { style: 'hidden', height: 40, controls: 'system' }, closeOnPress: false,
+    win.set({ titleBar: shellTitleBar, closeOnPress: false,
       backdrop: enabled ? 'sidebar' : 'none' });
   });
   effect(() => {
@@ -202,7 +210,7 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
 }
 
 export function OpenCardWindow(props: OpenCardShellProps = {}) {
-  return <Window id="main" title="OpenCard" titleBar={{ style: 'hidden', height: 40, controls: 'system' }}
+  return <Window id="main" title="OpenCard" titleBar={shellTitleBar}
     closeOnPress={false} defaultSize={{ width: 960, height: 640 }} minSize={{ width: 640, height: 420 }}>
     {() => <OpenCardShell {...props} />}
   </Window>;
