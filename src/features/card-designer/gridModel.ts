@@ -1,0 +1,133 @@
+export const BLUEPRINT_CARD_ID = '__blueprint__';
+export type CardFace = 'front' | 'back';
+
+export interface GridColumn {
+  readonly cardId: string;
+  readonly label: string;
+  readonly width?: number;
+}
+export interface GridField {
+  readonly kind: 'field-row';
+  readonly blockId: string;
+  readonly fieldKey: string;
+  readonly label: string;
+  readonly control: 'string' | 'number' | 'boolean' | 'color' | 'richText';
+  readonly multiline?: boolean;
+}
+export type GridRow = GridField
+  | { readonly kind: 'face-header'; readonly label: string; readonly face: CardFace }
+  | { readonly kind: 'block-header'; readonly label: string; readonly blockId: string };
+
+export interface CellAddress {
+  readonly cardId: string;
+  readonly blockId: string;
+  readonly fieldKey: string;
+}
+export interface CellProjection {
+  readonly value: string;
+  readonly preview?: string;
+  readonly origin: 'blueprint' | 'inherited' | 'overridden' | 'cleared';
+  readonly readonly?: boolean;
+  readonly resettable?: boolean;
+}
+export type GridIntent =
+  | { type: 'write'; cell: CellAddress; value: string }
+  | { type: 'reset' | 'richText'; cell: CellAddress }
+  | { type: 'select'; cardId: string }
+  | { type: 'addInstance' | 'exportWorkbook' | 'importWorkbook' };
+
+export interface GridPorts {
+  // Ordered metadata only. readCell is called lazily by mounted, visible cells.
+  columns(): readonly GridColumn[];
+  rows(): readonly GridRow[];
+  readCell(cell: CellAddress): CellProjection;
+  dispatch(intent: GridIntent): void;
+}
+
+export interface GridApi {
+  revealCell(cardId: string, blockId: string, fieldKey: string, characterOffset?: number): boolean;
+  finishEdit(): void;
+}
+export interface GridLease {
+  readonly cell: CellAddress;
+  readonly control: GridField['control'];
+  readonly label: string;
+  readonly initial: string;
+  readonly multiline: boolean;
+  readonly characterOffset?: number;
+}
+
+export function sameCell(a: CellAddress | null, b: CellAddress): boolean {
+  return a?.cardId === b.cardId && a.blockId === b.blockId && a.fieldKey === b.fieldKey;
+}
+
+export function rowKey(row: GridRow): string {
+  if (row.kind === 'face-header') return 'face:' + row.face;
+  if (row.kind === 'block-header') return 'block:' + row.blockId;
+  return fieldId(row);
+}
+
+function fieldId(row: Pick<GridField, 'blockId' | 'fieldKey'>) {
+  return row.blockId.length + ':' + row.blockId + row.fieldKey;
+}
+
+export const FIELD_WIDTH = 174;
+export const TAIL_WIDTH = 48;
+export const HEADER_HEIGHT = 36;
+export const REVEAL_MS = 1600;
+
+export function rowHeight(row: GridRow, expanded?: CellAddress): number {
+  if (row.kind === 'face-header') return 36;
+  if (row.kind === 'block-header') return 28;
+  return expanded && row.blockId === expanded.blockId && row.fieldKey === expanded.fieldKey ? 84 : 30;
+}
+
+export function rowMetrics(rows: readonly GridRow[], expanded?: CellAddress) {
+  const fields = new Map<string, number>();
+  const edges = [0];
+  rows.forEach((row, i) => {
+    if (row.kind === 'field-row') fields.set(fieldId(row), i);
+    edges.push(edges[i] + rowHeight(row, expanded));
+  });
+  return {
+    indexOf: (cell: CellAddress) => fields.get(fieldId(cell)),
+    edges, average: rows.length ? edges[rows.length] / rows.length : 30,
+  };
+}
+
+export function columnMetrics(columns: readonly GridColumn[], dpr: number) {
+  const index = new Map<string, number>();
+  const edges = [0];
+  let sum = 0;
+  const slots = columns.map((column, i) => {
+    sum += Math.max(96, column.width ?? 150);
+    edges.push(Math.round(sum * dpr) / dpr);
+    index.set(column.cardId, i);
+    return { column, left: FIELD_WIDTH + edges[i], width: edges[i + 1] - edges[i] };
+  });
+  return { index, edges, slots, tail: FIELD_WIDTH + edges[columns.length] };
+}
+
+export type ColumnSlot = ReturnType<typeof columnMetrics>['slots'][number];
+
+// First interval whose right edge is strictly past x, including partially visible columns.
+function columnAt(edges: readonly number[], x: number): number {
+  let low = 0;
+  let high = edges.length - 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (edges[mid + 1] <= x) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function visibleColumns(metrics: ReturnType<typeof columnMetrics>, offset: number, width: number) {
+  const start = Math.max(0, columnAt(metrics.edges, offset) - 2);
+  const end = columnAt(metrics.edges, offset + Math.max(0, width - FIELD_WIDTH)) + 3;
+  return metrics.slots.slice(start, end);
+}
+
+export function nearestOffset(edges: readonly number[], index: number, offset: number, size: number) {
+  return Math.min(edges[index], Math.max(offset, edges[index + 1] - size));
+}
