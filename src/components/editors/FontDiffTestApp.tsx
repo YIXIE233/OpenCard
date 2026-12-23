@@ -1,0 +1,31 @@
+import { mount, signal, View } from 'nsh';
+import { ThemeProvider } from '../../theme/ThemeProvider';
+import { OcText } from '../base/OcText';
+import { FontDiffView } from './FontDiffView';
+import { fontPhysicalKey } from './FontSpecimenModel';
+import type { FontSpecimenPort } from './FontSpecimenPort';
+
+function FontDiffTestApp() {
+  const calls = signal(0);
+  let counter = 0;
+  const face = (byteDigest: string) => ({ byteDigest, scopeId: 'project', faceIndex: 0, axes: [] });
+  const specimen: FontSpecimenPort = {
+    renderSpecimen: async request => {
+      const key = fontPhysicalKey(request.identity);
+      await Promise.resolve();
+      calls.set(++counter);
+      return { src: 'fake://' + key, width: 960, height: 840, familyName: 'Brand', physicalKey: key };
+    },
+    inspectFace: async () => ({
+      familyName: 'Brand', weightClass: 700, axes: [{ tag: 'wght', min: 100, max: 900, defaultValue: 400, value: 700 }],
+    }),
+  };
+  return <ThemeProvider reduceMotion>
+    <View style={{ flex: 1, padding: 16 }}>
+      <FontDiffView before={{ label: 'Before', identity: face('aaaaaaaa') }}
+        after={{ label: 'After', identity: face('bbbbbbbb') }} ports={{ specimen }} />
+      <OcText testID="calls">{'calls:' + calls()}</OcText>
+    </View>
+  </ThemeProvider>;
+}
+mount(FontDiffTestApp);
