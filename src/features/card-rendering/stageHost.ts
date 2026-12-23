@@ -14,7 +14,7 @@ export interface StageControls {
 // A slot can mount the native stage without forwarding view-only state via
 // the document bridge. Each preview gets its own scope, never a global camera.
 export interface StageHost {
-  role: 'designer' | 'preview' | 'table' | 'comparison' | 'board';
+  role: 'designer' | 'preview' | 'export' | 'table' | 'comparison' | 'board';
   insets?: () => OcStageScaleBarInsets;
   register?: (api: StageControls | null) => void;
   camera?: (cam: Camera) => void;
