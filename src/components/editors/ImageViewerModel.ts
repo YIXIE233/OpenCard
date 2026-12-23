@@ -12,13 +12,12 @@ export type ImageDiffMode = 'side-by-side' | 'slider';
 
 export const IMAGE_MIN_SCALE = 0.1;
 export const IMAGE_MAX_SCALE = 16;
-/** Inset (px per side) reserved around the fitted image, as in the Vue editor. */
+/** Total inset in CSS pixels; the original leaves half on each side. */
 export const IMAGE_VIEWPORT_PADDING = 32;
 export const IMAGE_DIFF_MIN_SPLIT = 0;
 export const IMAGE_DIFF_MAX_SPLIT = 100;
 
 const finiteOr = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
-const positiveOr = (v: number, fallback: number) => (Number.isFinite(v) && v > 0 ? v : fallback);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export function clampImageScale(scale: number, fallback = 1): number {
@@ -27,12 +26,10 @@ export function clampImageScale(scale: number, fallback = 1): number {
 
 /** Largest scale that fits the image inside the viewport minus padding. */
 export function fitImageScale(image: ImageSize, viewport: ImageSize, padding = IMAGE_VIEWPORT_PADDING): number {
-  const iw = positiveOr(image.width, 1);
-  const ih = positiveOr(image.height, 1);
-  const vw = Math.max(0, viewport.width - padding * 2);
-  const vh = Math.max(0, viewport.height - padding * 2);
-  if (vw <= 0 || vh <= 0) return IMAGE_MIN_SCALE;
-  return clampImageScale(Math.min(vw / iw, vh / ih));
+  if (image.width <= 0 || image.height <= 0 || viewport.width <= 0 || viewport.height <= 0) return 1;
+  const vw = Math.max(1, viewport.width - padding);
+  const vh = Math.max(1, viewport.height - padding);
+  return clampImageScale(Math.min(vw / image.width, vh / image.height));
 }
 
 export interface ImageDisplayRect extends ImageSize { x: number; y: number; scale: number }

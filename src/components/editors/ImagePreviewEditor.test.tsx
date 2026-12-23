@@ -4,13 +4,14 @@ import {
   formatImageZoom, imageDisplayRect, zoomImageAtPoint,
 } from './ImageViewerModel';
 
-const get = (app: { texts: (id: string) => string[] }, id: string) => app.texts(id).join('');
-const waitText = (app: { texts(id: string): string[];
+type ImageApp = { texts(id: string): string[]; value(id: string): string | null };
+const get = (app: ImageApp, id: string) => id === 'image-zoom-label' ? app.value(id) ?? '' : app.texts(id).join('');
+const waitText = (app: ImageApp & {
   waitUntil: (fn: () => boolean, opts: { timeout: number }) => Promise<void> },
   id: string, value: string) => app.waitUntil(() => get(app, id) === value, { timeout: 15000 });
 
 test('image model fit/clamp/anchored zoom and metadata formatting', () => {
-  const expected = Math.min((800 - 64) / 400, (600 - 64) / 300);
+  const expected = Math.min((800 - 32) / 400, (600 - 32) / 300);
   expect(Math.abs(fitImageScale({ width: 400, height: 300 }, { width: 800, height: 600 }) - expected))
     .toBeLessThan(0.000001);
   expect(clampImageScale(100)).toBe(16);
@@ -47,6 +48,12 @@ test('image editor fits, presets zoom, wheels, pans and toggles metadata', async
     { width: 400, height: 300 }, { width: bed.width, height: bed.height },
   ));
   await waitText(app, 'image-zoom-label', expectedFit);
+  expect(app.shows('image-dot-grid')).toBe(true);
+  await app.clear('image-zoom-label');
+  await app.type('image-zoom-label', '125');
+  await app.submit('image-zoom-label');
+  await waitText(app, 'image-zoom-label', '125%');
+  await app.clear('image-zoom-label');
   await app.press('image-zoom-100');
   await waitText(app, 'image-zoom-label', '100%');
   await app.press('image-zoom-200');
@@ -56,6 +63,7 @@ test('image editor fits, presets zoom, wheels, pans and toggles metadata', async
   const beforeWheel = get(app, 'image-zoom-label');
   await app.wheel('image-bed', { y: -240 });
   await app.waitUntil(() => get(app, 'image-zoom-label') !== beforeWheel, { timeout: 15000 });
+  await app.clear('image-zoom-label');
   await app.press('image-metadata-toggle');
   await app.waitFor('image-metadata');
   expect(get(app, 'image-metadata').includes('400 × 300')).toBe(true);
@@ -65,6 +73,14 @@ test('image editor fits, presets zoom, wheels, pans and toggles metadata', async
   const x0 = app.layout('image-image')!.x;
   await app.drag('image-bed', { x: 80, y: 40 });
   await app.waitUntil(() => Math.abs(app.layout('image-image')!.x - x0) > 10, { timeout: 15000 });
+  const saved = get(app, 'saved-view');
+  expect(JSON.parse(saved).pixelated).toBe(true);
+  await app.press('toggle-visible');
+  await app.waitUntil(() => !app.shows('image-bed'));
+  await app.press('toggle-visible');
+  await app.waitFor('image-bed');
+  await waitText(app, 'saved-view', saved);
+  await waitText(app, 'image-zoom-label', formatImageZoom(JSON.parse(saved).scale));
 });
 
 test('image diff toggles between side-by-side and slider modes', async () => {
@@ -73,6 +89,9 @@ test('image diff toggles between side-by-side and slider modes', async () => {
   expect(app.shows('image-after')).toBe(true);
   expect(get(app, 'image-before-label').includes('Before')).toBe(true);
   expect(get(app, 'image-after-label').includes('After')).toBe(true);
+  expect(app.layout('image-after')!.width).toBe(app.layout('image-before')!.width);
+  await app.press('image-zoom-in');
+  expect(app.layout('image-after')!.width).toBe(app.layout('image-before')!.width);
   await app.press('image-diff-mode');
   await app.waitFor('image-diff-divider');
   expect(app.shows('image-after')).toBe(true);
