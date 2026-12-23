@@ -175,11 +175,13 @@ export function createPublisherKey(): string {
   return 'publisher-' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
 }
 
+// As in AppSettings, invalid input falls back to the session default. Only
+// explicit regeneration should mint another identity, not reading a file.
+const DEFAULT_PUBLISHER_KEY = createPublisherKey();
 const SLUG_OK = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 export function normalizePublisherKey(value: unknown): string {
-  if (typeof value !== 'string') return createPublisherKey();
-  const slug = value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
-  return SLUG_OK.test(slug) ? slug : createPublisherKey();
+  const slug = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return SLUG_OK.test(slug) && !slug.includes('--') ? slug : DEFAULT_PUBLISHER_KEY;
 }
 
 function committerField(value: unknown): string {
@@ -320,7 +322,7 @@ export function defaultSettings(): SettingsState {
     alignmentSnappingEnabledByDefault: true,
     historyEntryLimit: 100,
     cdeDotGridSpacingMm: 5,
-    publisherKey: createPublisherKey(),
+    publisherKey: DEFAULT_PUBLISHER_KEY,
     committerName: '',
     committerEmail: '',
     createInitialCommit: true,

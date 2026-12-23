@@ -1,4 +1,4 @@
-import { mount, signal, View } from 'nsh';
+import { host, mount, signal, View } from 'nsh';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
@@ -16,6 +16,7 @@ export function SettingsTestApp() {
   });
   const cleared = signal(0);
   const checked = signal(0);
+  const savedCommitter = signal('');
   const ports: SettingsPorts = {
     cacheUsage: { packages: Math.round(1.5 * GiB), network: Math.round(0.25 * GiB), staged: 1024 },
     projectOpen: false,
@@ -38,7 +39,11 @@ export function SettingsTestApp() {
       overrides={state().overrides} accentNeighborAngle={state().accentNeighborAngle}
       speed={state().speed} backdrop={state().backdrop} glassIntensity={state().glassIntensity}
     >
-      <View style={{ padding: 16, gap: 12 }}>
+      {host.params.fullPage ? <View style={{ flex: 1 }}>
+        <SettingsDialog fullPage open value={state()} onChange={apply} ports={ports}
+          onSave={async () => savedCommitter.set(state().committerName)} onClose={() => open.set(false)} />
+        <OcText testID="saved-committer">{savedCommitter()}</OcText>
+      </View> : <View style={{ padding: 16, gap: 12 }}>
         <OcButton label="Open settings" onPress={() => open.set(true)} />
         <OcText testID="state">{summary(state())}</OcText>
         <OcText testID="ports">{'cleared:' + cleared() + ' checked:' + checked()}</OcText>
@@ -46,7 +51,7 @@ export function SettingsTestApp() {
           open={open()} value={state()} onChange={apply}
           onClose={() => open.set(false)} ports={ports}
         />
-      </View>
+      </View>}
     </ThemeProvider>
   );
 }
