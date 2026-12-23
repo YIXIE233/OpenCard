@@ -171,14 +171,13 @@ export function normalizeHosts(value: unknown): string[] {
 
 /** Publisher ids are opaque slugs; regenerate without any DOM crypto API. */
 export function createPublisherKey(): string {
-  const chunk = () => Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
-  return ('publisher-' + chunk() + chunk()).slice(0, 24);
+  return 'publisher-' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
 }
 
-const SLUG_OK = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const SLUG_OK = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 export function normalizePublisherKey(value: unknown): string {
   if (typeof value !== 'string') return createPublisherKey();
-  const slug = value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  const slug = value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
   return SLUG_OK.test(slug) ? slug : createPublisherKey();
 }
 
@@ -188,8 +187,10 @@ function committerField(value: unknown): string {
 }
 
 export function defaultCommitterEmail(name: string): string {
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  return (slug || 'publisher') + '@noreply.example';
+  const slug = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9._-]/gu, c => /[\p{L}\p{N}]/u.test(c) ? '-u' + c.codePointAt(0)!.toString(16) + '-' : '-')
+    .replace(/-+/g, '-').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+  return (slug || 'item') + '@noreply.example';
 }
 
 export function resolveCommitterIdentity(state: SettingsState): { name: string; email: string } {

@@ -1,14 +1,9 @@
-import { View } from 'nsh';
 import { t } from '../../foundation/i18n';
-import { useOcTheme } from '../../theme/ThemeProvider';
-import { OcButton } from '../../components/base/OcButton';
-import { OcText } from '../../components/base/OcText';
-import { createPublisherKey } from './model';
-import { PageStack, SectionCard, SettingRow, SwitchRow, TextRow } from './rows';
+import { createPublisherKey, defaultCommitterEmail } from './model';
+import { PageStack, SectionCard, SwitchRow, TextRow } from './rows';
 import type { SettingsPageProps } from './rows';
 
 export function VersionControlPage(props: SettingsPageProps) {
-  const theme = useOcTheme();
   const regenerate = () => {
     const provided = props.ports?.onRegeneratePublisherKey?.();
     props.patch({
@@ -17,29 +12,27 @@ export function VersionControlPage(props: SettingsPageProps) {
   };
   return (
     <PageStack>
-      <SectionCard title={t('settings.cards.identity')} icon="mdiAccountGroupOutline" testID="settings-vc-identity">
-        <SettingRow
+      <SectionCard title={t('settings.cards.identity')} testID="settings-vc-identity"
+        actions={[{ key: 'identity.regenerate', title: t('settings.actions.regeneratePublisherKey'), icon: 'mdiRefresh' }]}
+        onAction={regenerate}>
+        <TextRow
           title={t('settings.fields.publisherKey')} description={t('settings.descriptions.publisherKey')}
-          rowKey="publisherKey" focusKey={props.focusKey}
-        >
-          <OcText mono>{props.value.publisherKey}</OcText>
-        </SettingRow>
-        <View style={{ paddingTop: theme.number('space-sm') }}>
-          <OcButton size="sm" variant="outline" icon="mdiRefresh" label={t('settings.actions.regeneratePublisherKey')}
-            onPress={regenerate} />
-        </View>
+          rowKey="publisherKey" focusKey={props.focusKey} value={props.value.publisherKey}
+          commitOnBlur onChange={publisherKey => props.patch({ publisherKey })}
+        />
       </SectionCard>
 
       <SectionCard title={t('settings.cards.commitIdentity')} icon="mdiSourceBranch" testID="settings-vc-committer">
         <TextRow
           title={t('settings.fields.committerName')} description={t('settings.descriptions.committerName')}
           rowKey="committerName" focusKey={props.focusKey} value={props.value.committerName}
+          commitOnBlur placeholder={props.value.publisherKey}
           onChange={s => props.patch({ committerName: s })}
         />
         <TextRow
           title={t('settings.fields.committerEmail')} description={t('settings.descriptions.committerEmail')}
           rowKey="committerEmail" focusKey={props.focusKey} value={props.value.committerEmail}
-          placeholder={props.value.committerName ? '' : 'name@noreply.example'}
+          commitOnBlur placeholder={defaultCommitterEmail(props.value.committerName.trim() || props.value.publisherKey)}
           onChange={s => props.patch({ committerEmail: s })}
         />
         <SwitchRow
@@ -49,6 +42,10 @@ export function VersionControlPage(props: SettingsPageProps) {
           onChange={b => props.patch({ createInitialCommit: b })}
         />
       </SectionCard>
+      <SectionCard title={t('settings.cards.projectStructure')} icon="mdiFolderOpenOutline" testID="settings-vc-project"
+        actions={[{ key: 'project.adapt', title: t('settings.actions.adaptProject'),
+          icon: 'mdiRefresh', disabled: !props.ports?.projectOpen }]}
+        onAction={() => props.ports?.onAdaptProject?.()} />
     </PageStack>
   );
 }

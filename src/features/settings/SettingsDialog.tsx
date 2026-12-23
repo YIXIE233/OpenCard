@@ -156,7 +156,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
       {props.fullPage && <View style={{ flexDirection: 'row' }} onMouseEnter={() => headingHover.set(true)}
         onMouseLeave={() => headingHover.set(false)} onFocusIn={() => headingHover.set(true)} onFocusOut={() => headingHover.set(false)}>
         <OcButton variant="ghost" icon={collapsed() ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right"
-          label={t('settings.title')} onPress={() => collapsed.set(!collapsed())} />
+          label={t('settings.title')} style={{ paddingHorizontal: 6, gap: 5, borderWidth: 0 }}
+          iconSize={12} onPress={() => collapsed.set(!collapsed())} />
         <View style={{ flex: 1 }} />
         <OcButton variant="ghost" icon="mdiMagnify" iconOnly accessibilityLabel={kind('搜索设置', 'Search settings')}
           style={{ opacity: headingHover() || search() ? 1 : 0 }}
@@ -184,7 +185,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
         {CATEGORIES.map(c => (
           <OcButton
             testID={'settings-tab-' + c.key} variant="ghost" block active={page() === c.key} icon={c.icon}
-            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8 }}
+            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8, gap: 6, borderWidth: 0 }}
             label={labelOf(c)} accessibilityLabel={labelOf(c)}
             onPress={() => go(c.key)}
           />
@@ -204,7 +205,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
   if (props.fullPage) {
     const category = () => CATEGORIES.find(c => c.key === page()) ?? CATEGORIES[0]!;
     const content = <View testID="settings-page" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface') }}>
-      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 }}>
+      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 5, gap: 6 }}>
         <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
         <OcText>{labelOf(category())}</OcText>
         <View style={{ flex: 1 }} />

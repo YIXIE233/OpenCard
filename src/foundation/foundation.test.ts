@@ -38,6 +38,15 @@ import {
   resolveTooltipText,
 } from './tooltipState';
 
+test('literal interpolation decodes escaped at signs in both committer hints', () => {
+  const previous = getLocale();
+  for (const locale of ['zh-CN', 'en-US']) {
+    setLocale(locale);
+    expect(t('settings.descriptions.committerEmail')).toContain('@noreply.example');
+  }
+  setLocale(previous);
+});
+
 test('locale dictionaries have full key parity and project overlays inherit a complete base', () => {
   const english = localeKeyPaths('en-US');
   const chinese = localeKeyPaths('zh-CN');

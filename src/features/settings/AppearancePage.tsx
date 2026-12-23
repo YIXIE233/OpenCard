@@ -105,7 +105,7 @@ export function AppearancePage(props: SettingsPageProps) {
         ]} onChange={s => props.patch({ theme: s as typeof props.value.theme })} />
       </SettingRow>
       <SliderRow title={t('settings.fields.baseFontSize')} rowKey="baseFontSize" focusKey={props.focusKey}
-        value={props.value.baseFontSize} min={13} max={19} ticks={[13, 16, 19]} valueText={props.value.baseFontSize + 'pt'}
+        value={props.value.baseFontSize} min={13} max={19} ticks={[13, 14, 15, 16, 17, 18, 19]} valueText={props.value.baseFontSize + 'px'}
         onChange={baseFontSize => props.patch({ baseFontSize })} />
       <SliderRow title={t('settings.fields.phaseImageSpeed')} rowKey="phaseImageSpeed" focusKey={props.focusKey}
         value={props.value.phaseImageSpeed} min={25} max={400} step={5} valueText={props.value.phaseImageSpeed + '%'}

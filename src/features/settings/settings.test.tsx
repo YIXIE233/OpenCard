@@ -8,6 +8,7 @@ const has = (texts: string[], needle: string) => expect(texts.some((x) => x.incl
 
 test('normalizeSettings clamps flat fields and maps the original nested shape', () => {
   const d = defaultSettings();
+  expect(/^publisher-[0-9a-f]{6}$/.test(d.publisherKey)).toBe(true);
   expect(d.theme).toBe('system');
   expect(d.glassIntensity).toBe(60);
   expect(d.baseFontSize).toBe(13);
@@ -57,6 +58,24 @@ test('nested themes persist independently, including user presets and locale fil
   const another = importedPreset('dark', { ...dark, fontFamily: 'Mono' }, dark.presets, 'midnight');
   expect(another.presetId).toBe('user:midnight 2');
   expect(patchSettings(reloaded, { theme: 'light' }).overrides['--oc-accent']).toBe('#AABBCC');
+});
+
+test('collaboration edits author on commit and owns both identity and project actions', async () => {
+  const app = await start();
+  await app.press('Open settings');
+  await app.waitFor('role:dialog[设置]');
+  await app.press('工作区');
+  expect(app.shows('settings-vc-project')).toBe(false);
+  expect(app.layout('role:adjustable[自动保存间隔]')!.width).toBe(220);
+  await app.press('协作');
+  await app.waitFor('settings-vc-project');
+  await app.clear('作者 ID');
+  await app.type('作者 ID', 'Author.One');
+  has(await app.texts('state'), 'key=publisher-test01');
+  await app.submit('作者 ID');
+  has(await app.texts('state'), 'key=author.one');
+  await app.press('重新生成作者 ID');
+  has(await app.texts('state'), 'key=publisher-regenerated');
 });
 
 test('dialog opens, sidebar switches pages and Escape closes it', async () => {
