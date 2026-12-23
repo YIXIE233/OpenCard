@@ -59,6 +59,14 @@ impl OpenCardNative {
         env!("CARGO_PKG_VERSION").into()
     }
 
+    /// Explicit GTK renderer overrides are independent of wgpu adapter availability.
+    pub fn linux_renderer() -> String {
+        #[cfg(target_os = "linux")]
+        return std::env::var("GSK_RENDERER").unwrap_or_default();
+        #[cfg(not(target_os = "linux"))]
+        String::new()
+    }
+
     /// Create one single-consumer, Waker-driven event stream.
     pub fn create_event_stream() -> Instance<OcEventStream> {
         Instance::new(OcEventStream::new())

@@ -47,10 +47,17 @@ pub struct OcWorkspaceSession {
     next_epoch: u64,
     temp: Option<tempfile::TempDir>,
     layer_clipboard: Vec<serde_json::Value>,
+    limits: oc_render::scene::CustomBlockLimits,
 }
 
 #[class]
 impl OcWorkspaceSession {
+    /// Apply app settings to newly frozen viewport and export environments, including after project switches.
+    pub fn set_render_limits(&mut self, depth: i64, nodes: i64) {
+        self.limits.max_depth = depth.clamp(1, 128) as usize;
+        self.limits.max_nodes = nodes.clamp(1000, 100000) as usize;
+    }
+
     /// Prepare per-user storage or an isolated, lifetime-bound temporary workspace.
     pub fn desktop(&mut self, temporary: bool) -> Result<String, String> {
         crate::desktop::bootstrap(temporary, &mut self.temp)
@@ -207,6 +214,11 @@ impl OcWorkspaceSession {
     /// Plan the export against the current committed freeze.
     pub fn export_plan(&self, profile: String) -> Result<String, String> {
         crate::studio::plan(self, &profile)
+    }
+
+    /// Project just the requested sheet, not the entire export plan.
+    pub fn export_preview_page(&self, profile: String, index: i64) -> Result<String, String> {
+        crate::studio::preview(self, &profile, index.try_into().map_err(|_| "Invalid page")?)
     }
 
     /// Open a project root (absolute path); starts the file watcher.
@@ -489,6 +501,7 @@ impl OcWorkspaceSession {
             next_epoch: 1,
             temp: None,
             layer_clipboard: Vec::new(),
+            limits: Default::default(),
         }
     }
 
@@ -499,7 +512,11 @@ impl OcWorkspaceSession {
 
     /// Resource environment of the open project, if any.
     pub(crate) fn resource_env(&self) -> Option<ProjectResourceEnv> {
-        self.project.as_ref().map(|p| p.env.clone())
+        self.project.as_ref().map(|p| {
+            let mut env = p.env.clone();
+            env.custom_block_limits = self.limits;
+            env
+        })
     }
 
     /// Freeze one session for export; Overlay is never included.

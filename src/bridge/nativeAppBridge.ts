@@ -1,8 +1,8 @@
-import { cleanup, Clipboard, computed, platform, signal } from 'nsh';
+import { cleanup, Clipboard, computed, effect, platform, signal } from 'nsh';
 import { Application, FileDialog } from 'nsh/desktop';
 import { OpenCardNative } from 'opencard-native';
-import type { AppState, StatePersistence } from '../features/app-state';
 import { findProjectWorkspaceState } from '../features/app-state';
+import type { SettingsState, SettingsCacheUsage } from '../features/settings/model';
 import { createShellController } from '../features/shell/controller';
 import type { ShellBridge } from '../features/shell/ports';
 import { createFeedbackReceiptStore } from '../features/feedback/feedbackReceipts';
@@ -10,7 +10,10 @@ import type { FeedbackReceiptRecord } from '../features/feedback/feedbackReceipt
 import { resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
 import { resolveEditorType } from '../features/workspace/editorResolver';
 import { t } from '../foundation/i18n';
-import { basename, entries, explorer, join, normalize, projectRoot, tabFor, templates } from './nativeFiles';
+import { createUserLocales } from './nativeLocales';
+import { basename, entries, explorer, importPackage, join, localPath, normalize, projectRoot, recentSnapshot,
+  tabFor, templates } from './nativeFiles';
+import { nativeStorage } from './nativeStorage';
 import { sessions } from './sessions';
 import { nativeEditorRegistry } from './nativeEditorRegistry';
 import { nativeGit } from './nativeGit';
@@ -27,8 +30,9 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
   const desktop: Desktop = JSON.parse(ws.desktop(temporary));
   const home = normalize(desktop.home);
   const root = signal('');
-  const docs = sessions(ws, root, home);
-  const tree = explorer(ws, root);
+  const settings = (): SettingsState => shell.store.state().settings;
+  const docs = sessions(ws, root, home, () => settings().historyEntryLimit);
+  const tree = explorer(ws, root, () => settings().hideDotFiles);
   const resourceMenu = computed(() => {
     tree.files();
     if (!root()) return [];
@@ -40,35 +44,17 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       });
   });
   const catalog = templates(ws, home);
+  // Isolated hosts substitute native pickers; project creation and file I/O still use the production ports.
+  if (temporary) catalog.host.pickParentDirectory = async () => home;
   const git = nativeGit(docs, () => shell);
-  const exports = nativeExports(docs, () => shell);
+  const exports = nativeExports(docs, () => shell, temporary);
   const records = signal<FeedbackReceiptRecord[]>([]);
   let live = true;
-  let lastSettings = '';
-  const read = (name: string, fallback: unknown) => {
-    const file = join(home, name + '.json');
-    return ws.fileKind(file) ? JSON.parse(ws.readFile(file)) : fallback;
-  };
-  const write = (name: string, content: unknown) => ws.fileAction('write', join(home, name + '.json'), JSON.stringify(content, null, 2));
-  const receipts = createFeedbackReceiptStore({
-    async load() { return read('feedback-receipts', { schemaVersion: 1, records: [] }); },
-    async save(value) { write('feedback-receipts', value); },
-  });
-  const persistence: StatePersistence = {
-    async load() {
-      const app = read('app-state', { windowState: { width: 1440, height: 900 } });
-      const defaults = { backdrop: platform.os === 'windows', ...(temporary ? { theme: 'dark', language: 'zh-CN' } : {}) };
-      const settings = read('settings', app.settings ?? defaults);
-      if (!ws.fileKind(join(home, 'feedback-receipts.json'))) write('feedback-receipts', { schemaVersion: 1, records: [] });
-      if (!ws.fileKind(join(home, 'update-state.json'))) write('update-state', {});
-      return { ...app, settings };
-    },
-    async save({ settings, ...state }: AppState) {
-      const serialized = JSON.stringify(settings);
-      if (serialized !== lastSettings) { write('settings', settings); lastSettings = serialized; }
-      write('app-state', state);
-    },
-  };
+  const storage = nativeStorage(ws, home, desktop.notes, temporary);
+  const receipts = createFeedbackReceiptStore(storage.feedback);
+  const locales = createUserLocales(ws, join(home, 'locales'), () => settings().language);
+  const cache = signal<SettingsCacheUsage | undefined>(undefined);
+  const fonts = signal<string[]>([]);
   const refresh = () => { if (root()) { tree.refresh(); git.refresh(); } };
   let receive: ((uris: readonly string[]) => void) | undefined;
   const pending: string[] = [];
@@ -77,20 +63,24 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     else pending.push(...uris);
   };
   const bridge: ShellBridge = {
-    persistence, templates: catalog.host, tasks: exports.tasks,
+    linuxRenderer: () => OpenCardNative.linuxRenderer(),
+    persistence: storage.persistence, templates: catalog.host, tasks: exports.tasks,
     workspace: {
       files: tree.files, expand: tree.expand, fileAction: tree.fileAction,
       session: docs.session, editorCommand: docs.editorCommand, release: docs.release,
       gitPanel: git.Panel, gitVisible: git.showing, gitStatus: git.gitStatus, branch: git.branch,
-      exportDialog: exports.Dialog,
+      exportPage: exports.Page, hasActiveExportProfile: () => !!exports.selected(),
+      needsGitInitialization: git.needsInitialization, importFiles: tree.importFiles,
       menus: () => ({ view: { items: resourceMenu(), select: key => void shell.openFile(key) } }),
       openProfile() {
-        const first = entries(ws, join(root(), '.opencard/exports')).find(e => e.name.endsWith('.json'));
+        const profiles = entries(ws, join(root(), '.opencard/exports')).filter(e => e.name.endsWith('.json'));
+        const first = profiles.find(e => e.name === exports.selected() + '.json') ?? profiles[0];
         if (first) void shell.openFile('.opencard/exports/' + first.name);
-        else exports.visible.set(true);
+        else shell.command('export');
       },
       async openFile(path) {
-        const target = path ?? await FileDialog.openFile({ directory: root() || undefined });
+        const target = path ?? (temporary && exports.selected() ? '.opencard/exports/' + exports.selected() + '.json'
+          : await FileDialog.openFile({ directory: root() || undefined }));
         if (!target) return;
         const absolute = resolveWorkspacePath(root(), target);
         if (!root() || !relativeWorkspacePath(root(), absolute)) {
@@ -100,10 +90,9 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         return tabFor(root(), target);
       },
       navigate(space) {
-        if (space === 'export') exports.visible.set(true);
-        else {
+        if (space === 'collaboration') {
           if (!shell.sidebarVisible()) shell.command('sidebar');
-          git.showing.update(v => !v);
+          git.showing.set(true);
         }
       },
     },
@@ -120,6 +109,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       await docs.clear();
       await ws.activateProject(path);
       root.set(normalize(path));
+      exports.selected.set('');
       git.showing.set(false);
       git.refresh();
       const state = findProjectWorkspaceState(shell.store.state().projects.workspaces, path);
@@ -137,7 +127,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       git.showing.set(false);
       tree.reset([]);
     },
-    recentSnapshot: path => ({ available: ws.fileKind(path) === 'directory' }),
+    recentSnapshot: path => recentSnapshot(ws, path),
     reveal: path => ws.revealPath(path),
     subscribeOpen(listener) {
       receive = listener;
@@ -148,28 +138,38 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         ws.drainExternalOpenRequests();
       };
       const offFiles = Application.on('openFiles', e => enqueue(e.paths));
-      const offLaunch = Application.on('secondInstance', e => enqueue(e.args.map(arg => resolveWorkspacePath(e.cwd, arg))));
+      const offLaunch = Application.on('secondInstance', e => enqueue(e.args.map(arg =>
+        /^file:/i.test(arg) ? arg : resolveWorkspacePath(e.cwd, arg))));
       if (pending.length) send(pending.splice(0));
       return () => { receive = undefined; offFiles(); offLaunch(); };
     },
     async openExternal(uris) {
-      const files = uris.map(uri => normalize(decodeURI(uri.replace(/^file:\/\/\/(?=[A-Za-z]:)/, '').replace(/^file:\/\//, ''))))
-        .filter(path => ws.fileKind(path));
-      const first = files[0];
-      if (!first) return;
-      if (first.endsWith('.octemplate')) {
+      const first = localPath(ws, uris[0]!);
+      const kind = ws.fileKind(first);
+      if (kind !== 'file' && kind !== 'directory') return;
+      if (kind === 'file' && /\.octemplate$/i.test(first)) {
         await catalog.host.importTemplate(first);
-        shell.dialog.set('templates');
+        shell.route.set('create-project');
         return;
       }
-      const path = ws.fileKind(first) === 'directory' ? first : root() && relativeWorkspacePath(root(), first)
+      if (kind === 'file' && /\.ocpack$/i.test(first)) {
+        const project = root();
+        await importPackage(ws, first, project ? join(project, '.opencard/packages') : join(home, 'packages'));
+        if (project) tree.refresh();
+        else shell.route.set('create-project');
+        return;
+      }
+      const path = kind === 'directory' ? first : root() && relativeWorkspacePath(root(), first)
         ? root() : projectRoot(ws, first);
-      const tabs = files.filter(file => ws.fileKind(file) === 'file' && relativeWorkspacePath(path, file))
-        .map(file => tabFor(path, file));
+      const tabs = kind === 'file' ? [tabFor(path, first)] : [];
       return { project: { path }, tabs };
     },
     settings: {
-      releaseNotes: desktop.notes,
+      get releaseNotes() { return storage.releaseNotes(); },
+      get fonts() { return fonts(); },
+      get cacheUsage() { return cache(); },
+      get locales() { return locales.options(); },
+      onRefreshLocales: () => void shell.run(locales.refresh),
       onCopyTheme: text => bridge.copyText!(text),
       onReadTheme: () => Clipboard.readText().catch(() => null),
       onOpenLocaleFolder() {
@@ -177,16 +177,14 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         ws.fileAction('mkdir', path, '');
         ws.openPath(path);
       },
-      onOpenExternal: path => ws.openPath(path),
+      onOpenExternal: url => void shell.run(() => ws.openExternalUrl(url)),
       onClearCache() {
-        const path = join(home, 'cache');
-        if (ws.fileKind(path)) ws.trashPath(path);
-        void shell.run(measure);
+        void shell.run(() => { ws.clearAppCache(); return measure(); });
       },
       onCheckUpdates() {
-        const state = read('update-state', {});
-        bridge.settings!.updateAvailableVersion = state.availableVersion;
-        bridge.settings!.updateMessage = state.message ?? OpenCardNative.version();
+        const state = storage.update();
+        bridge.settings!.updateAvailableVersion = typeof state.availableVersion === 'string' ? state.availableVersion : undefined;
+        bridge.settings!.updateMessage = typeof state.message === 'string' ? state.message : OpenCardNative.version();
       },
     },
     feedback: {
@@ -205,16 +203,25 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     reportError: message => console.error(message),
   };
   const shell = createShellController({ bridge });
+  const depth = computed(() => settings().customBlockMaxDepth);
+  const nodes = computed(() => settings().customBlockMaxNodes);
+  effect(() => {
+    ws.setRenderLimits(depth(), nodes());
+  });
   async function loadReceipts() { records.set(await receipts.list()); }
   async function measure() {
-    const dirs = ['packages', 'network', 'staged'].map(name => join(home, 'cache/' + name));
+    const dirs = ['snapshots', 'network', 'staged'].map(name => join(home, 'cache/' + name));
     const sizes: number[] = JSON.parse(await ws.measureDirectoriesBytes(JSON.stringify(dirs))).map(Number);
-    bridge.settings!.cacheUsage = { packages: sizes[0]!, network: sizes[1]!, staged: sizes[2]!,
-      directories: dirs.map((path, i) => ({ path, bytes: sizes[i]! })) };
+    if (live) cache.set({ packages: sizes[0]!, network: sizes[1]!, staged: sizes[2]!,
+      directories: dirs.map((path, i) => ({ path, bytes: sizes[i]! })) });
   }
+  void shell.run(locales.refresh);
   void shell.run(loadReceipts);
   void shell.run(measure);
-  void shell.run(async () => { bridge.settings!.fonts = JSON.parse(await ws.listSystemFontFamilies()); });
+  void shell.run(async () => {
+    const families = JSON.parse(await ws.listSystemFontFamilies());
+    if (live) fonts.set(families);
+  });
   if (!temporary && platform.os === 'windows') void shell.run(() => ws.registerFileTypeIcons(desktop.icons));
   const loop = (async () => {
     while (live) {
@@ -239,6 +246,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
   }) : undefined;
   cleanup(() => {
     live = false;
+    locales.dispose();
     stream.close();
     void Promise.all([loop, sample, exports.dispose(), shell.store.flush()]).finally(async () => {
       try { await docs.clear(); }

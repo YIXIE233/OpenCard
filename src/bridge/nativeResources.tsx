@@ -23,9 +23,9 @@ import type { PackageListEntry, PackagePort, UnreadablePackage } from '../compon
 import type { Sessions, DocumentSession } from './sessions';
 import type { EditorSlot } from '../features/shell/ports';
 import type { ShellController } from '../features/shell/controller';
-import { basename, entries, join } from './nativeFiles';
+import { basename, entries, imageUrl, importPackage, join } from './nativeFiles';
 import { resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
-import { imageUrl, specimenPort } from './nativeMedia';
+import { specimenPort } from './nativeMedia';
 
 export interface Context { docs: Sessions; slot: EditorSlot; shell: ShellController }
 function json<T>(doc: DocumentSession) {
@@ -125,7 +125,7 @@ export function Fonts(props: Context) {
   const { docs, slot } = props;
   const doc = docs.get(slot.tab);
   const data = json<ProjectFontRegistryDocument>(doc);
-  const { specimen, face } = specimenPort();
+  const { specimen, face } = specimenPort(docs.ws);
   return <ProjectFontRegistryFileEditor document={data() ?? null} rawText={doc.text()} onSaveRepair={doc.update}
     preview={{ specimen, resolveFace: path => face(resolveWorkspacePath(slot.project, path)) }}
     onPickSlot={async () => (await FileDialog.openFile()) ?? undefined}
@@ -217,12 +217,7 @@ export function Packages(props: Context) {
     async installPackage(file, fingerprint) {
       const pkg = await inspect(file);
       if (pkg.fingerprint !== fingerprint) throw new Error('Package changed');
-      const target = join(join(docs.home, 'packages'), basename(file));
-      if (ws.fileKind(target)) {
-        if ((await inspect(target)).fingerprint !== fingerprint) throw new Error('A different package already uses this name');
-        return;
-      }
-      ws.fileAction('copy', target, file);
+      await importPackage(ws, file, join(docs.home, 'packages'));
     },
   };
   if (slot.tab.editorId === 'package-manifest') {
@@ -237,10 +232,7 @@ export function Packages(props: Context) {
     if (i.kind === 'add-package') {
       const file = await FileDialog.openFile();
       if (!file) return;
-      await inspect(file);
-      const target = join(directory, basename(file));
-      if (ws.fileKind(target)) throw new Error('Package already exists in this project');
-      ws.fileAction('copy', target, file);
+      await importPackage(ws, file, directory);
       await reload();
     }
   })} />;

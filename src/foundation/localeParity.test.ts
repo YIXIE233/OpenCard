@@ -8,5 +8,5 @@ test('all built-in locale translation paths have exact parity', () => {
   const chinese = flattenMessageKeys(zhCN);
   expect([...english].sort()).toEqual([...chinese].sort());
   expect(english.filter(key => !key.startsWith('editorUi.')).length).toBe(1822);
-  expect(english.filter(key => key.startsWith('editorUi.')).length).toBe(88);
+  expect(english.filter(key => key.startsWith('editorUi.')).length).toBe(98);
 });

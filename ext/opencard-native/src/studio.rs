@@ -347,7 +347,7 @@ fn edit_card(session: &mut Session, action: &Value, clipboard: &mut Vec<Value>) 
     )
 }
 
-pub fn plan(workspace: &OcWorkspaceSession, profile_json: &str) -> Result<String, String> {
+fn prepare(workspace: &OcWorkspaceSession, profile_json: &str) -> Result<oc_workspace::ExportPlan, String> {
     let mut profile = parse_export_profile_json("preview", profile_json).ok_or("Invalid export profile")?;
     let env = workspace.resource_env().ok_or("No project")?;
     let path = env.root().join(&profile.output.directory);
@@ -357,7 +357,31 @@ pub fn plan(workspace: &OcWorkspaceSession, profile_json: &str) -> Result<String
         variables: Default::default(),
         dictionary: Default::default(),
     };
-    let plan = ExportPlanner::prepare(&workspace.freeze_all()?, &opts).map_err(|e| format!("{e:?}"))?;
+    ExportPlanner::prepare(&workspace.freeze_all()?, &opts).map_err(|e| format!("{e:?}"))
+}
+
+pub fn preview(workspace: &OcWorkspaceSession, profile: &str, index: usize) -> Result<String, String> {
+    let plan = prepare(workspace, profile)?;
+    let placement = |entry: &oc_workspace::ExportPlanEntry, x: f64, y: f64, w: f64, h: f64| {
+        let face = if entry.face == oc_workspace::ExportFace::Back { "back" } else { "front" };
+        json!({"source":entry.source_path,"instanceId":entry.instance_id,"face":face,"xMm":x,"yMm":y,"widthMm":w,"heightMm":h})
+    };
+    let (width, height, items) = if plan.sheets.is_empty() {
+        let entry = plan.entries.get(index).ok_or("Missing preview entry")?;
+        let item = placement(entry, 0., 0., entry.width_mm, entry.height_mm);
+        (entry.width_mm, entry.height_mm, vec![item])
+    } else {
+        let page = plan.sheets.get(index).ok_or("Missing preview sheet")?;
+        let items = page.placements.iter().map(|p| placement(&plan.entries[p.entry], p.x, p.y, p.width, p.height)).collect();
+        (page.width, page.height, items)
+    };
+    Ok(json!({"widthMm":width,"heightMm":height,"items":items}).to_string())
+}
+
+pub fn plan(workspace: &OcWorkspaceSession, profile_json: &str) -> Result<String, String> {
+    let plan = prepare(workspace, profile_json)?;
+    let path = &plan.profile.output.directory;
+    let count = if plan.sheets.is_empty() { plan.entries.len() } else { plan.sheets.len() };
     let docs: BTreeSet<_> = plan.entries.iter().map(|e| &e.source_path).collect();
     let cards: BTreeSet<_> = plan
         .entries
@@ -366,6 +390,7 @@ pub fn plan(workspace: &OcWorkspaceSession, profile_json: &str) -> Result<String
         .collect();
     let files: BTreeSet<_> = plan.entries.iter().map(|e| &e.output_path).collect();
     Ok(json!({"documentCount":docs.len(),"cardCount":cards.len(),"fileCount":files.len(),
-        "pageCount":plan.sheets.len(),"outputPath":path,"samplePaths":files.iter().take(5).collect::<Vec<_>>(),"issues":[]
+        "pageCount":plan.sheets.len(),"previewCount":count,"outputPath":path,
+        "samplePaths":files.iter().take(5).collect::<Vec<_>>(),"issues":[]
     }).to_string())
 }

@@ -13,7 +13,7 @@ interface Info extends SessionSummary {
   redoLen: number;
 }
 
-export function sessions(ws: OcWorkspaceSession, root: () => string, home: string) {
+export function sessions(ws: OcWorkspaceSession, root: () => string, home: string, historyLimit: () => number) {
   const active = new Map<string, ReturnType<typeof create>>();
   const diffs = new Map<string, GitDiffSession>();
   const path = (tab: EditorTab) => resolveWorkspacePath(root(), tab.path);
@@ -27,7 +27,8 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     const cursor = signal<{ line: number; column: number } | undefined>(undefined);
     const editable = ['monaco', 'project-config', 'font-registry', 'icon-registry', 'custom-block-registry', 'gitignore'];
     const iconFolder = tab.editorId === 'icon-registry' && ws.fileKind(absolute) === 'directory';
-    const read = () => iconFolder ? ws.readIcons() : ws.readFile(absolute);
+    const read = () => iconFolder ? ws.readIcons() :
+      tab.editorId === 'gitignore' && ws.fileKind(absolute) !== 'file' ? '' : ws.readFile(absolute);
     const original = editable.includes(tab.editorId) ? read() : undefined;
     const draft = signal<string | undefined>(original);
     const baseline = signal<string | undefined>(original);
@@ -43,7 +44,8 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       const old = text();
       if (old === value) return;
       back.push(old);
-      if (back.length > 50) back.shift();
+      const excess = back.length - historyLimit();
+      if (excess > 0) back.splice(0, excess);
       forward.length = 0;
       draft.set(value);
       version.update(v => v + 1);

@@ -35,7 +35,7 @@ export function RichTextField(props: RichTextFieldProps) {
   return (
     <View style={{ gap: theme.number('space-2xs') }}>
       <View
-        role="button" focusable={!props.disabled}
+        role="button" focusable={!props.disabled} testID={'rich-edit:' + props.fieldKey}
         accessibilityLabel={t('editorUi.editRich') + ' ' + props.title}
         disabled={props.disabled}
         onPress={() => {

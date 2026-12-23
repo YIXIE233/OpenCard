@@ -1,19 +1,54 @@
-import { signal } from 'nsh';
+import { computed, signal } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import type { OcWorkspaceSession } from 'opencard-native';
 import type { EditorTab } from '../features/app-state';
 import type { ProjectTemplate, ProjectTemplateHost } from '../features/project-templates';
-import { builtinTemplates, parseProjectTemplateManifest, TUTORIAL_TEMPLATE_KEY } from '../features/project-templates';
+import { builtinTemplates, isProjectCoverPath, parseProjectTemplateManifest, TUTORIAL_TEMPLATE_KEY } from '../features/project-templates';
 import { resolveEditorType } from '../features/workspace/editorResolver';
+import { copyEntriesIntoDirectory } from '../features/workspace/workspaceController';
+import type { WorkspaceExplorerPorts } from '../features/workspace/workspaceController';
 import { buildWorkspaceTreeData } from '../features/workspace/workspaceTree';
 import type { WorkspaceDirectoryBatch, WorkspaceDirectoryEntry } from '../features/workspace/workspaceTree';
 import {
   getPathBasename as basename, getPathDirectory as dirname, isManagedWorkspacePath, isValidEntryName,
   joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath,
 } from '../features/workspace/workspacePaths';
-import type { FileAction } from '../features/shell/ports';
+import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
 
 export { basename, dirname, join, normalize };
+
+export function localPath(ws: Pick<OcWorkspaceSession, 'fileUriToLocalPath'>, value: string) {
+  // Never unescape an OS path. A literal "%20" is a valid part of a filename.
+  return normalize(/^file:/i.test(value) ? ws.fileUriToLocalPath(value) : value);
+}
+
+export function imageUrl(path: string) {
+  if (!path) return '';
+  const normalized = normalize(path);
+  const prefix = normalized.startsWith('//') ? 'file:' : normalized.startsWith('/') ? 'file://' : 'file:///';
+  return prefix + encodeURI(normalized).replace(/#/g, '%23').replace(/\?/g, '%3F');
+}
+
+export function recentSnapshot(ws: Pick<OcWorkspaceSession, 'fileKind' | 'readFile'>, path: string) {
+  if (ws.fileKind(path) !== 'directory') return { available: false };
+  const config = join(path, '.opencard/project.json');
+  try {
+    if (ws.fileKind(config) === 'file') {
+      const { cover } = JSON.parse(ws.readFile(config));
+      if (typeof cover === 'string' && isProjectCoverPath(cover) && !/[\u0000-\u001f\u007f]/.test(cover)) {
+        let file = path;
+        const parts = normalize(cover.trim()).split('/');
+        for (const part of parts.slice(0, -1)) {
+          file = join(file, part);
+          if (ws.fileKind(file) !== 'directory') return { available: true };
+        }
+        file = join(file, parts[parts.length - 1]!);
+        if (ws.fileKind(file) === 'file') return { available: true, cover: imageUrl(file) };
+      }
+    }
+  } catch { /* A damaged cover or manifest must not disable an otherwise accessible project. */ }
+  return { available: true };
+}
 
 export function entries(ws: OcWorkspaceSession, path: string): WorkspaceDirectoryEntry[] {
   return JSON.parse(ws.files(path));
@@ -50,16 +85,17 @@ export function projectRoot(ws: OcWorkspaceSession, path: string) {
   return parent;
 }
 
-export function explorer(ws: OcWorkspaceSession, root: () => string) {
+export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFiles: () => boolean) {
   const expanded = new Set<string>();
   const folders = new Map<string, WorkspaceDirectoryEntry[]>();
-  const tree = signal(build());
+  const revision = signal(0);
+  const tree = computed(() => { revision(); return build(); });
   let seq = 0;
 
   function build() {
     return buildWorkspaceTreeData({
       rootPath: root(), entriesByDirectory: folders, loadedDirs: new Set(folders.keys()),
-      loadingDirs: new Set(), failedDirs: new Map(), hideDotFiles: false, selectedKeys: [], expandedKeys: [...expanded],
+      loadingDirs: new Set(), failedDirs: new Map(), hideDotFiles: !!root() && hideDotFiles(), selectedKeys: [], expandedKeys: [...expanded],
     }).data;
   }
   function load(dir: string) {
@@ -80,22 +116,26 @@ export function explorer(ws: OcWorkspaceSession, root: () => string) {
       load(root());
       for (const dir of expanded) if (ws.fileKind(dir) === 'directory') load(dir);
     }
-    tree.set(build());
+    revision.update(n => n + 1);
   }
   function reset(dirs: readonly string[]) {
     expanded.clear();
-    for (const dir of dirs) if (relativeWorkspacePath(root(), dir)) expanded.add(dir);
+    for (const dir of dirs) {
+      const path = resolveWorkspacePath(root(), dir);
+      if (relativeWorkspacePath(root(), path)) expanded.add(path);
+    }
     refresh();
   }
   function expand(path: string, open: boolean) {
     if (open) { expanded.add(path); load(path); }
     else expanded.delete(path);
-    tree.set(build());
+    revision.update(n => n + 1);
   }
   async function fileAction(action: FileAction, key: string, name?: string) {
     const dir = key || root();
     if (!dir || (key && !relativeWorkspacePath(root(), key))) throw new Error('Select a project folder first');
     if (action === 'reveal') return ws.revealPath(key);
+    if (action === 'open-external') return ws.openPath(key);
     if (action === 'trash' || action === 'rename') {
       if (!key || isManagedWorkspacePath(root(), key)) throw new Error('Protected project file');
       if (action === 'trash') ws.trashPath(key);
@@ -105,6 +145,7 @@ export function explorer(ws: OcWorkspaceSession, root: () => string) {
     }
     const ext = { 'new-text': '.txt', 'new-markdown': '.md', 'new-open-card': '.ocdocument',
       'new-state': '.ocstate', 'new-folder': '' }[action];
+    if (typeof ext !== 'string') throw new Error('Unknown file action');
     const base = action === 'new-folder' ? 'New Folder' : 'Untitled';
     let file = join(dir, base + ext);
     for (let i = 2; ws.fileKind(file); ++i) file = join(dir, base + ' ' + i + ext);
@@ -114,7 +155,50 @@ export function explorer(ws: OcWorkspaceSession, root: () => string) {
     refresh();
     if (ext) return tabFor(root(), file);
   }
-  return { files: tree, refresh, expand, reset, fileAction };
+  const copyPorts: WorkspaceExplorerPorts = {
+    // External sources are outside the active project's paged directory reader.
+    async readDirectoryPage(path) { return { entries: entries(ws, path), done: true }; },
+    cancelDirectoryPage() {},
+    async fileExists(path) { return !!ws.fileKind(path); },
+    async getEntryInfo(path) {
+      const kind = ws.fileKind(path);
+      return { isDirectory: kind === 'directory', isFile: kind === 'file', isSymlink: kind === 'symlink' };
+    },
+    async createDirectory(path) { ws.fileAction('mkdir', path, ''); },
+    async copyFile(source, target) { ws.fileAction('copy-new', target, source); },
+    async rename(path, target) { ws.fileAction('rename', path, basename(target)); },
+    async writeTextFile(path, text) { ws.fileAction('write', path, text); },
+    async revealPath(path) { ws.revealPath(path); },
+    async openPath(path) { ws.openPath(path); },
+    async trashPath(path) { ws.trashPath(path); },
+  };
+  async function importFiles(uris: readonly string[], key: string | null) {
+    const project = root();
+    if (!project) throw new Error('Select a project folder first');
+    const target = key ? resolveWorkspacePath(project, key) : project;
+    const dir = ws.fileKind(target) === 'file' ? dirname(target) : target;
+    if (relativeWorkspacePath(project, dir) === null || isManagedWorkspacePath(project, dir)
+      || ws.fileKind(dir) !== 'directory') throw new Error('Invalid drop destination');
+    const sources = uris.map(uri => localPath(ws, uri));
+    const result = await copyEntriesIntoDirectory(copyPorts, sources, dir);
+    if (root() === project) refresh();
+    if (result.failed.length) throw new Error(result.failed.map(f => f.path + ': ' + f.message).join('\n'));
+  }
+  return { files: tree, refresh, expand, reset, fileAction, importFiles };
+}
+
+export async function importPackage(ws: OcWorkspaceSession, path: string, folder: string) {
+  const name = basename(path);
+  if (!isValidEntryName(name) || !/\.ocpack$/i.test(name)) throw new Error('Invalid package name');
+  const pkg = JSON.parse(await ws.packInspect(path));
+  const target = join(folder, name);
+  if (ws.fileKind(target)) {
+    const existing = JSON.parse(await ws.packInspect(target));
+    if (!pkg.fingerprint || existing.fingerprint !== pkg.fingerprint) throw new Error('A different package already uses this name');
+    return;
+  }
+  ws.fileAction('mkdir', folder, '');
+  ws.fileAction('copy-new', target, path);
 }
 
 export function templates(ws: OcWorkspaceSession, home: string) {
@@ -157,8 +241,7 @@ export function templates(ws: OcWorkspaceSession, home: string) {
     async importResourcePackage() {
       const path = await FileDialog.openFile();
       if (!path) return;
-      await ws.packInspect(path);
-      ws.fileAction('copy', join(packages, basename(path)), path);
+      await importPackage(ws, path, packages);
     },
     async createProject(request) {
       const project = JSON.parse(await ws.createProject(JSON.stringify(request), home));

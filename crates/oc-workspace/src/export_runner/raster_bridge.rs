@@ -6,7 +6,7 @@ use oc_render::{
     FontAssetRef, ImageAssetRef, RenderResourcePort, RgbaImage,
     export::{imposition as imp, pdf_writer, png},
     font::{FontVault, vault},
-    scene::{BindingContext, Proof, compile_card_with},
+    scene::{BindingContext, Proof, compile_card_with_limits},
     text::rich::{FontFace, FontRequest, RichMode},
 };
 use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
@@ -144,7 +144,7 @@ pub fn compile_proof(
     let instance = instance_id
         .map(|id| doc.instances.iter().find(|i| i.id == id).ok_or_else(|| format!("no instance {id}")))
         .transpose()?;
-    Ok(compile_card_with(doc, face, instance, "project", bindings, |source, scope| {
+    Ok(compile_card_with_limits(doc, face, instance, "project", bindings, |source, scope| {
         let (package, key) = source.split_once('#').unwrap_or((scope.strip_prefix("package:").unwrap_or(""), source));
         let (bytes, next) = if !package.is_empty() {
             (env.read_project_path(&format!("{package}#{key}")).ok()?, format!("package:{package}"))
@@ -156,7 +156,7 @@ pub fn compile_proof(
         };
         let v: Value = serde_json::from_slice(&bytes).ok()?;
         Some((block(v.get("block").unwrap_or(&v)).ok()?, next))
-    }))
+    }, env.custom_block_limits))
 }
 
 struct Resident {

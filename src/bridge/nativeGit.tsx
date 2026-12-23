@@ -31,12 +31,14 @@ export function nativeGit(docs: Sessions, shell: () => ShellController) {
   const ports: GitWorkbenchPorts = {
     invoke,
     subscribe(refresh) { listeners.add(refresh); return () => listeners.delete(refresh); },
+    editIgnore() { void shell().openFile('.gitignore'); },
     openConflict(path) { void shell().openFile(path); },
     openDiff(diff) {
       const tab = tabFor(docs.root(), diff.path);
       const id = 'diff:' + (++serial) + ':' + tab.path;
       docs.diffs.set(id, diff);
       shell().store.tabs({ kind: 'open', tab: { ...tab, id, mode: 'diff', title: 'Δ ' + tab.title } });
+      shell().command('workbench');
     },
     confirm(action, subject) {
       return new Promise(resolve => approval.set({ action, subject, resolve }));
@@ -61,6 +63,7 @@ export function nativeGit(docs: Sessions, shell: () => ShellController) {
     e.conflicted ? '!' : e.worktreeDeleted ? 'D' : e.worktreeNew ? 'A' : 'M']));
   return {
     gitStatus, refresh, showing, Panel, branch: () => status()?.repository.currentBranch ?? '',
+    needsInitialization: () => status()?.repository.initialized === false,
     dispose() { closed = true; decide(false); handle.dispose(); },
   };
 }

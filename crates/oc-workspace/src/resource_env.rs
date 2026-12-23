@@ -43,6 +43,7 @@ pub struct IconTransform {
 
 #[derive(Clone)]
 pub struct ProjectResourceEnv {
+    pub custom_block_limits: oc_render::scene::CustomBlockLimits,
     root: Arc<PathBuf>,
     files: Arc<dyn FileService>,
     packages: Arc<dyn PackageService>,
@@ -97,6 +98,7 @@ impl ProjectResourceEnv {
             git: None,
             revision: None,
             remote_policy: RemoteResources::Deny,
+            custom_block_limits: Default::default(),
             remote: Default::default(),
             mounts: Default::default(),
             ticket: None,

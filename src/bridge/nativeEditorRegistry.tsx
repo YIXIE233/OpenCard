@@ -16,9 +16,9 @@ import type { ShellController } from '../features/shell/controller';
 import { resolveEditorType } from '../features/workspace/editorResolver';
 import { resolveWorkspacePath } from '../features/workspace/workspacePaths';
 import { markdown } from './markdown';
-import { dirname } from './nativeFiles';
+import { dirname, imageUrl } from './nativeFiles';
 import { NativeDesigner } from './nativeDesigner';
-import { NativeFont, NativePdf, RevisionDiff, imageUrl } from './nativeMedia';
+import { NativeFont, NativePdf, RevisionDiff } from './nativeMedia';
 import { Config, Dictionary, Fonts, Icons, Blocks, Packages } from './nativeResources';
 import type { Context } from './nativeResources';
 import type { Sessions } from './sessions';
@@ -52,7 +52,7 @@ function Code(props: Context) {
   const code = () => <OcCodeEditor value={doc.text()} filename={slot.tab.title} language={language} showMinimap
     testID="native-code" onChange={doc.update} onCursorChange={(line, column) => doc.cursor.set({ line, column })} />;
   if (!/\.(md|markdown)$/i.test(slot.tab.path)) return code();
-  const preview = signal(true);
+  const preview = signal(false);
   const icon = (key: string) => {
     const ref = parseMarkdownProjectIconReference('icon:' + key);
     if (!ref) return null;
@@ -65,7 +65,8 @@ function Code(props: Context) {
   return <View style={{ flex: 1 }}>
     <OcButton label={preview() ? 'Code' : 'Markdown'} onPress={() => preview.update(v => !v)} />
     {preview() ? <MarkdownPreviewEditor document={model} resolveImageSrc={path => imageUrl(local(path))}
-      onLinkPress={path => /^https?:/i.test(path) ? docs.ws.openPath(path) : slot.open(local(path))} /> : code()}
+      onExternalUrl={url => void props.shell.run(() => docs.ws.openExternalUrl(url))}
+      onLinkPress={path => slot.open(local(path))} /> : code()}
   </View>;
 }
 
@@ -74,7 +75,7 @@ export function nativeEditorRegistry(docs: Sessions, shell: () => ShellControlle
   function route(slot: EditorSlot) {
     const tab = slot.tab;
     const diff = docs.diffs.get(tab.id);
-    if (diff) return <RevisionDiff docs={docs} diff={diff} />;
+    if (diff) return <RevisionDiff docs={docs} diff={diff} fontSize={shell().store.state().settings.baseFontSize} />;
     const path = docs.path(tab);
     const context = { docs, shell: shell(), slot };
     switch (tab.editorId) {
@@ -83,7 +84,7 @@ export function nativeEditorRegistry(docs: Sessions, shell: () => ShellControlle
       case 'ocstate-editor': return <Board {...context} />;
       case 'image-preview': return <ImagePreviewEditor src={imageUrl(path)} fileName={tab.title} />;
       case 'pdf-preview': return <NativePdf path={path} docs={docs} />;
-      case 'font-preview': return <NativeFont path={path} />;
+      case 'font-preview': return <NativeFont path={path} docs={docs} baseSizePx={4 * shell().store.state().settings.baseFontSize} />;
       case 'project-config': return <Config {...context} />;
       case 'font-registry': return <Fonts {...context} />;
       case 'icon-registry': return <Icons {...context} />;
