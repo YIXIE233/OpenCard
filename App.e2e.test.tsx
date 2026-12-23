@@ -198,10 +198,12 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
     ['尺寸', '宽度', 'width'], ['尺寸', '高度', 'height'], ['内容', '形状', 'shape'], ['图形样式', '填充颜色', 'fill'],
   ]) {
     await press('grid-configure:block:base');
-    await app.waitFor(category);
-    await app.hover(category);
-    await app.waitFor(field);
-    await app.press(field);
+    const categoryItem = `role:menuitem[${category}]`;
+    const fieldItem = `role:menuitem[${field}]`;
+    await app.waitFor(categoryItem);
+    await app.hover(categoryItem);
+    await app.waitFor(fieldItem);
+    await app.press(fieldItem);
     await ready('grid-row:4:base' + key);
   }
   labels('宽度', '高度', '形状', '填充颜色', '矩形');
