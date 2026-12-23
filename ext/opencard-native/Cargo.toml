@@ -27,6 +27,9 @@ rev = "d596c3c5da798b9abec6438bd854fea1f6b0d08e"
 default-features = false
 features = ["editor", "highlight"]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Dwm",

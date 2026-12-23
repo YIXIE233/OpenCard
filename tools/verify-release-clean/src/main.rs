@@ -9,6 +9,9 @@ use std::{
 };
 use tar::{Archive, Builder};
 
+mod deb;
+mod graph;
+
 const SDK: &str = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64";
 
 fn main() {
@@ -26,9 +29,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             sanitize_deb(&path)?;
             println!("verify-release-clean: sanitized {}", path.display());
         }
-        Some("audit-app") if args.len() == 2 => {
+        Some("audit-app") if (2..=3).contains(&args.len()) => {
             let root = PathBuf::from(&args[1]);
-            let count = audit_app(&root)?;
+            let count = graph::audit_app(&root, args.get(2).map(Path::new))?;
             println!(
                 "verify-release-clean: audited {count} generated app graph(s); no prohibited WebView crates"
             );
@@ -56,7 +59,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             eprintln!(
-                "Usage: verify-release-clean sanitize-deb FILE | audit-deb FILE | audit-app APP_ROOT \
+                "Usage: verify-release-clean sanitize-deb FILE | audit-deb FILE | audit-app APP_ROOT [PACKAGE_LOG] \
                 | audit-macos-app APP | stage-dxc [SDK_DIR] DEST_DIR_OR_EXE"
             );
             std::process::exit(2);
@@ -111,6 +114,19 @@ fn verify_no_webkit_readelf(output: &str) -> Result<(), Box<dyn std::error::Erro
 
 fn audit_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let members = parse_ar(&fs::read(path)?)?;
+    if members
+        .iter()
+        .filter(|m| m.name.starts_with("data.tar"))
+        .count()
+        != 1
+        || members
+            .iter()
+            .filter(|m| m.name.starts_with("control.tar"))
+            .count()
+            != 1
+    {
+        return Err("expected one control and one data archive".into());
+    }
     let control = members
         .iter()
         .find(|m| m.name == "control.tar.gz")
@@ -138,6 +154,9 @@ fn audit_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .find(|member| member.name.starts_with("data.tar"))
         .ok_or("Debian archive has no data tar member")?;
+    if data.name == "data.tar.gz" {
+        return deb::audit_payload(&data.data, &control.data);
+    }
     let temp = tempfile::tempdir()?;
     let archive = temp.path().join("data.tar");
     fs::write(&archive, &data.data)?;
@@ -221,58 +240,19 @@ fn verify_tree(tree: &str) -> Result<(), Box<dyn std::error::Error>> {
         .lines()
         .filter_map(|line| line.split_whitespace().next())
     {
-        if matches!(name, "webview2-com" | "webkit6" | "objc2-web-kit" | "wry") {
+        if matches!(
+            name,
+            "webview2-com"
+                | "webview2-com-sys"
+                | "webkit6"
+                | "webkit6-sys"
+                | "objc2-web-kit"
+                | "wry"
+        ) {
             return Err(format!("forbidden WebView crate: {name}").into());
         }
     }
     Ok(())
-}
-
-fn audit_app(root: &Path) -> Result<usize, Box<dyn std::error::Error>> {
-    audit_capabilities(root)?;
-    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut audited = 0;
-    for entry in fs::read_dir(root.join(".nsh/rust"))? {
-        let manifest = entry?.path().join("Cargo.toml");
-        if !manifest.is_file()
-            || !manifest
-                .parent()
-                .unwrap()
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .ends_with("-app")
-        {
-            continue;
-        }
-        let output = Command::new(&cargo)
-            .args(["tree", "--manifest-path"])
-            .arg(&manifest)
-            .args([
-                "-e",
-                "normal",
-                "--locked",
-                "--no-default-features",
-                "--prefix",
-                "none",
-            ])
-            .output()?;
-        if !output.status.success() {
-            return Err(format!(
-                "cargo tree failed for {}: {}",
-                manifest.display(),
-                String::from_utf8_lossy(&output.stderr)
-            )
-            .into());
-        }
-        let tree = String::from_utf8(output.stdout)?;
-        audited += 1;
-        verify_tree(&tree)?;
-    }
-    if audited == 0 {
-        return Err("no generated .nsh/rust/*-app Cargo.toml files to audit".into());
-    }
-    Ok(audited)
 }
 
 fn stage_dxc(sdk: &Path, exe: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -447,7 +427,7 @@ fn strip_webkit_depends(control: &[u8]) -> io::Result<Vec<u8>> {
     Ok(output)
 }
 
-fn rewrite_control_tar(gzip: &[u8]) -> io::Result<Vec<u8>> {
+fn rewrite_control_tar(gzip: &[u8], desktop: Option<&deb::DesktopHash>) -> io::Result<Vec<u8>> {
     let mut archive = Archive::new(GzDecoder::new(gzip));
     let mut output = Vec::new();
     {
@@ -461,6 +441,10 @@ fn rewrite_control_tar(gzip: &[u8]) -> io::Result<Vec<u8>> {
             entry.read_to_end(&mut data)?;
             if path == Path::new("./control") || path == Path::new("control") {
                 data = strip_webkit_depends(&data)?;
+            } else if path == Path::new("./md5sums") || path == Path::new("md5sums") {
+                if let Some(digest) = desktop {
+                    data = digest.update(&data)?;
+                }
             }
             header.set_size(data.len() as u64);
             header.set_cksum();
@@ -476,6 +460,8 @@ fn sanitize_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Write;
     let packed = sanitized_archive(&fs::read(path)?)?;
     let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+    temp.as_file()
+        .set_permissions(fs::metadata(path)?.permissions())?;
     temp.write_all(&packed)?;
     temp.as_file().sync_all()?;
     audit_deb(temp.path())?;
@@ -484,12 +470,21 @@ fn sanitize_deb(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn sanitized_archive(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let members = parse_ar(bytes)?;
+    let mut members = parse_ar(bytes)?;
+    let mut desktop = None;
+    if let Some(data) = members
+        .iter_mut()
+        .find(|member| member.name == "data.tar.gz")
+    {
+        let (packed, digest) = deb::rewrite_payload(&data.data)?;
+        data.data = packed;
+        desktop = Some(digest);
+    }
     let mut found_control = false;
     let mut rewritten = Vec::with_capacity(members.len());
     for mut member in members {
         if member.name == "control.tar.gz" {
-            member.data = rewrite_control_tar(&member.data)?;
+            member.data = rewrite_control_tar(&member.data, desktop.as_ref())?;
             found_control = true;
         }
         rewritten.push(member);
@@ -549,7 +544,7 @@ mod tests {
         let archive = parse_ar(&sanitized_archive(&fs::read(&deb).unwrap()).unwrap()).unwrap();
         assert_eq!(archive[0].data, b"2.0\n");
         assert_eq!(archive[2].data, b"payload stays intact");
-        let rewritten_control = rewrite_control_tar(&archive[1].data).unwrap();
+        let rewritten_control = rewrite_control_tar(&archive[1].data, None).unwrap();
         let mut tar = Archive::new(GzDecoder::new(rewritten_control.as_slice()));
         let mut entry = tar.entries().unwrap().next().unwrap().unwrap();
         let mut output = String::new();

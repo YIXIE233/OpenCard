@@ -12,6 +12,8 @@ mod desktop;
 mod studio;
 mod templates;
 mod frame;
+#[cfg(target_os = "linux")]
+mod linux;
 mod grid_git_export_bridge;
 mod media_bridge;
 mod richtext_bridge;
@@ -27,6 +29,14 @@ pub use media_bridge::{OcCodeMinimapHandle, OcFontSpecimenHandle, OcPdfHandle};
 pub use richtext_bridge::OcRichTextHandle;
 pub use viewport_bridge::OcCardViewportHandle;
 pub use workspace_bridge::OcWorkspaceSession;
+
+// NSH calls this on the GTK thread after display initialization, before the first surface.
+// Do not require GTK or the platform crate in the standalone bridge/describe build.
+#[cfg(target_os = "linux")]
+#[native_components(linux)]
+fn linux_components(_: &dyn std::any::Any) {
+    linux::set_window_class();
+}
 
 #[native_module("opencard-native")]
 fn register(registry: &mut Registry) {
