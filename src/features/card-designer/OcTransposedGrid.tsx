@@ -1,0 +1,199 @@
+import { batch, cleanup, computed, createAnimatedValue, effect, List, pixelRatio, Scroll, signal, View } from 'nsh';
+import type { ListRef, ScrollRef } from 'nsh';
+import { OcButton } from '../../components/base/OcButton';
+import { OcText } from '../../components/base/OcText';
+import { t } from '../../foundation/i18n';
+import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import {
+  columnMetrics, FIELD_WIDTH, HEADER_HEIGHT, nearestOffset, REVEAL_MS, rowHeight, rowKey, rowMetrics, sameCell,
+  TAIL_WIDTH, visibleColumns,
+} from './gridModel';
+import type { CellAddress, GridApi, GridField, GridIntent, GridLease, GridPorts, GridRow } from './gridModel';
+import { GridCell, GridEditBar } from './GridControls';
+import type { CellActions } from './GridControls';
+
+export interface OcTransposedGridProps {
+  ports: GridPorts;
+  readonly?: boolean;
+  registerApi?: (api: GridApi | null) => void;
+}
+
+export function OcTransposedGrid(props: OcTransposedGridProps) {
+  const theme = useOcTheme();
+  const x = createAnimatedValue(0);
+  const y = createAnimatedValue(0);
+  const offset = signal(0);
+  const width = signal(640);
+  const height = signal(240);
+  const lease = signal<GridLease | null>(null);
+  const draft = signal('');
+  let modified = false;
+  const highlighted = signal<CellAddress | null>(null);
+  let clearHighlight: ReturnType<typeof setTimeout> | undefined;
+  let horizontal: ScrollRef | undefined;
+  let vertical: ListRef | undefined;
+  let top = 0;
+
+  const columns = computed(() => columnMetrics(props.ports.columns(), pixelRatio() || 1));
+  const contentWidth = () => Math.max(width(), columns().tail + TAIL_WIDTH);
+  const visible = computed(() => visibleColumns(columns(), offset(), width()));
+  const expanded = computed(() => lease()?.multiline ? lease()?.cell : undefined);
+  const rows = computed(() => props.ports.rows());
+  const metrics = computed(() => rowMetrics(rows(), expanded()));
+  const dispatch = (intent: GridIntent) => {
+    if (!props.readonly || intent.type === 'select' || intent.type === 'exportWorkbook') props.ports.dispatch(intent);
+  };
+  const finish = (old = lease(), cancel = false) => {
+    if (!old || old !== lease()) return;
+    const value = draft();
+    lease.set(null);
+    if (cancel || !modified || props.readonly) return;
+    if (!columns().index.has(old.cell.cardId) || metrics().indexOf(old.cell) === undefined) return;
+    const projection = props.ports.readCell(old.cell);
+    if (projection.readonly || (value === old.initial && projection.origin !== 'inherited')) return;
+    dispatch({ type: 'write', cell: old.cell, value });
+  };
+  const begin = (cell: CellAddress, field: GridField, label: string, initial: string, characterOffset?: number) => {
+    finish();
+    modified = false;
+    batch(() => {
+      draft.set(initial);
+      lease.set({ cell, control: field.control, label: label + ' · ' + field.label,
+        initial, multiline: !!field.multiline, characterOffset });
+    });
+  };
+  const actions: CellActions = {
+    edit(cell, field, label, data) {
+      if (props.readonly || data.readonly) return;
+      if (sameCell(lease()?.cell ?? null, cell)) return;
+      if (field.control === 'richText' || field.control === 'boolean') {
+        finish();
+        dispatch(field.control === 'richText' ? { type: 'richText', cell }
+          : { type: 'write', cell, value: data.value === 'true' ? 'false' : 'true' });
+      } else begin(cell, field, label, data.value);
+    },
+    reset(cell) {
+      finish(lease(), sameCell(lease()?.cell ?? null, cell));
+      dispatch({ type: 'reset', cell });
+    },
+  };
+
+  const api: GridApi = {
+    finishEdit: () => finish(),
+    revealCell(cardId, blockId, fieldKey, characterOffset) {
+      const cell = { cardId, blockId, fieldKey };
+      const j = columns().index.get(cardId);
+      const i = metrics().indexOf(cell);
+      if (j === undefined || i === undefined) return false;
+      const field = rows()[i];
+      if (field.kind !== 'field-row') return false;
+      const data = props.ports.readCell(cell);
+      if (!props.readonly && !data.readonly && (field.control === 'string' || field.control === 'number')) {
+        begin(cell, field, columns().slots[j].column.label, data.value, characterOffset);
+      } else finish();
+      const left = nearestOffset(columns().edges, j, offset(), Math.max(0, width() - FIELD_WIDTH));
+      offset.set(left);
+      horizontal?.scrollTo({ x: left, y: 0, animated: false });
+      const nextTop = nearestOffset(metrics().edges, i, top, height() - HEADER_HEIGHT);
+      // List resolves an unmeasured heterogeneous row by index, not an estimated pixel target.
+      if (nextTop !== top || !vertical) {
+        vertical?.scrollToIndex({ index: i, viewPosition: nextTop < top ? 0 : 0.5, animated: false });
+      }
+      highlighted.set(cell);
+      if (clearHighlight !== undefined) clearTimeout(clearHighlight);
+      clearHighlight = setTimeout(() => highlighted.set(null), REVEAL_MS);
+      return true;
+    },
+  };
+  effect(() => {
+    props.registerApi?.(api);
+    return () => props.registerApi?.(null);
+  });
+  effect(() => {
+    const active = lease();
+    if (!active) return;
+    if (props.readonly || !columns().index.has(active.cell.cardId) || metrics().indexOf(active.cell) === undefined
+      || props.ports.readCell(active.cell).readonly) queueMicrotask(() => finish(active, true));
+  });
+  cleanup(() => {
+    if (clearHighlight !== undefined) clearTimeout(clearHighlight);
+  });
+
+  const run = (intent: GridIntent) => { finish(); dispatch(intent); };
+  const frozen = (row?: GridRow) => {
+    const field = row?.kind === 'field-row';
+    const bg = row?.kind === 'face-header' ? 'bg-active' : field ? 'bg-surface' : 'bg-raised';
+    // Cover even translucent user themes with an opaque backing. Last-painted, consumes presses.
+    return <View testID={row ? 'grid-frozen:' + rowKey(row) : 'grid-corner'} onPress={() => finish()}
+      style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: FIELD_WIDTH, zIndex: 2,
+        transform: [{ translateX: x }], backgroundColor: theme.staticColor('bg-base').slice(0, 7) }}>
+      <View style={{ flex: 1, justifyContent: 'center', paddingLeft: field ? 24 : 10, paddingRight: 6,
+        borderWidth: hairline(), borderColor: theme.color('border-default'), backgroundColor: theme.color(bg) }}>
+        <OcText truncate bold={!field} size="sm" tone={field ? 'muted' : 'default'}>
+          {row?.label ?? t('cardDesigner.dataTable.fieldColumn')}
+        </OcText>
+      </View>
+    </View>;
+  };
+
+  const rowView = (row: () => GridRow) => {
+    const fields = () => {
+      const item = row();
+      return item.kind === 'field-row' ? [item] : [];
+    };
+    return <View testID={'grid-row:' + rowKey(row())} style={{
+      width: contentWidth(), height: rowHeight(row(), expanded()), position: 'relative',
+      backgroundColor: theme.color(row().kind === 'face-header' ? 'bg-active' : 'bg-raised'),
+    }}>
+      <Each of={fields()} key={rowKey}>{field =>
+        <Each of={visible()} key={slot => slot.column.cardId}>{slot =>
+          <GridCell field={field()} slot={slot()} ports={props.ports} actions={actions} readonly={props.readonly}
+            highlighted={highlighted()} active={lease()} draft={draft()} />
+        }</Each>
+      }</Each>
+      {frozen(row())}
+    </View>;
+  };
+
+  return <View testID="transposed-grid" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6,
+      height: lease()?.multiline ? 70 : 36, backgroundColor: theme.color('bg-surface') }}>
+      <Each of={lease() ? [lease()!] : []}>{entry =>
+        <GridEditBar lease={entry()} draft={draft()} finish={finish}
+          onDraft={value => { if (entry() === lease()) { modified = true; draft.set(value); } }} />
+      }</Each>
+      {!lease() ? <OcText truncate size="sm" tone="muted" style={{ flex: 1 }}>
+        {t('cardDesigner.dataTable.title') + ' · ' + columns().slots.length + ' × ' + rows().length}
+      </OcText> : null}
+      <OcButton size="sm" label="XLSX ↑" testID="grid-export" accessibilityLabel={t('cardDesigner.dataTable.exportWorkbook')}
+        onPress={() => run({ type: 'exportWorkbook' })} />
+      <OcButton size="sm" label="XLSX ↓" testID="grid-import" accessibilityLabel={t('cardDesigner.dataTable.importWorkbook')}
+        disabled={props.readonly} onPress={() => run({ type: 'importWorkbook' })} />
+    </View>
+    <Scroll testID="grid-x" horizontal scrollValue={x} ref={node => { horizontal = node; }}
+      onScroll={event => offset.set(event.offset.x)} style={{ flex: 1 }}
+      onLayout={e => { width.set(e.bounds.size.width); height.set(e.bounds.size.height); }}>
+      <View style={{ width: contentWidth(), height: height() }}>
+        <View style={{ height: HEADER_HEIGHT, width: contentWidth(), backgroundColor: theme.color('bg-raised') }}>
+          <Each of={visible()} key={slot => slot.column.cardId}>{slot =>
+            <View testID={'grid-column:' + slot().column.cardId} role="button" focusable
+              onPress={() => run({ type: 'select', cardId: slot().column.cardId })}
+              style={{ position: 'absolute', left: slot().left, width: slot().width, height: HEADER_HEIGHT,
+                paddingHorizontal: 8, justifyContent: 'center', borderWidth: hairline(), borderColor: theme.color('border-default') }}>
+              <OcText truncate bold size="sm">{slot().column.label}</OcText>
+            </View>
+          }</Each>
+          <OcButton testID="grid-add" label="+" disabled={props.readonly} accessibilityLabel={t('cardDesigner.dataTable.addInstance')}
+            style={{ position: 'absolute', left: columns().tail, width: TAIL_WIDTH, height: HEADER_HEIGHT }}
+            onPress={() => run({ type: 'addInstance' })} />
+          {frozen()}
+        </View>
+        <List testID="grid-y" scrollValue={y} ref={node => { vertical = node; }} onScroll={e => { top = e.offset.y; }}
+          each={rows()} keyExtractor={rowKey} estimatedItemSize={metrics().average}
+          style={{ width: contentWidth(), height: Math.max(0, height() - HEADER_HEIGHT) }}>
+          {item => rowView(item)}
+        </List>
+      </View>
+    </Scroll>
+  </View>;
+}
