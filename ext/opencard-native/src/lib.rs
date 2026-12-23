@@ -76,6 +76,16 @@ impl OpenCardNative {
         Instance::new(OcCardViewportHandle::new())
     }
 
+    /// Read-only projection of a Git side. Never register a snapshot as an editable session.
+    pub fn designer_snapshot(root: String, path: String, face: String) -> Result<String, String> {
+        studio::snapshot(&root, &path, &face)
+    }
+
+    /// Use the painter's length grammar for the active rich-text block and its parent boxes.
+    pub fn resolve_length(expression: String, parent_mm: f64, fallback_mm: f64) -> f64 {
+        oc_domain::geometry::evaluate_render_length(&expression, parent_mm, fallback_mm)
+    }
+
     /// Start a markup editor, with its own history, composition state and paint cache.
     pub fn create_rich_text(source: String) -> Instance<OcRichTextHandle> {
         Instance::new(OcRichTextHandle::new(source))

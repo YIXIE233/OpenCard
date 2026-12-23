@@ -181,7 +181,7 @@ impl OcRichTextHandle {
 
 #[class]
 impl OcRichTextHandle {
-    /// JSON options: widthMm, heightMm, fontFamily, fontSizeMm, color,
+    /// JSON options: widthMm, heightMm, fontFamily, fontSizeMm, fontWeight, lineHeightMm, color,
     /// scope, zoom. Unknown or invalid fields are ignored.
     pub fn configure(&mut self, request: String) -> String {
         let Ok(value) = serde_json::from_str::<Value>(&request) else {
@@ -211,6 +211,19 @@ impl OcRichTextHandle {
         }
         if let Some(v) = num("fontSizeMm").filter(|v| v.is_finite()) {
             cfg.font_size_mm = (v as f32).clamp(0.5, 100.0);
+            restyle = true;
+        }
+        if let Some(height) = num("lineHeightMm").filter(|v| v.is_finite() && *v > 0.0) {
+            cfg.line_height_mm = Some(height.min(500.0) as f32);
+            restyle = true;
+        }
+        if let Some(weight) = value.get("fontWeight").and_then(Value::as_str) {
+            use oc_render::font::vault::FontWeight;
+            cfg.font_weight = match weight {
+                "bold" => FontWeight::Bold,
+                "light" => FontWeight::Light,
+                _ => FontWeight::Normal,
+            };
             restyle = true;
         }
         if let Some(s) = value.get("fontFamily").and_then(Value::as_str) {

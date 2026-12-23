@@ -3,6 +3,7 @@ use oc_domain::{Ack, EditOp, FieldAddr, Intent, project_json::parse_export_profi
 use oc_workspace::{ExportOptions, ExportPlanner, Session};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+mod layout;
 
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
@@ -80,14 +81,28 @@ pub fn commit_block(live: &mut Session, card: &Session) -> Result<(), String> {
     change(live, path, &children[0]["block"])
 }
 
+pub fn snapshot(root: &str, path: &str, face: &str) -> Result<String, String> {
+    use oc_domain::SessionId;
+    use oc_workspace::AddressAdapter;
+    let adapter = AddressAdapter::new(root);
+    let session = adapter.open(path, SessionId("comparison".into()), 0).map_err(|e| e.to_string())?;
+    summary(&session, face)
+}
+
 pub fn summary(session: &Session, face: &str) -> Result<String, String> {
     let view = card_view(session)?;
     let doc: Value = serde_json::from_slice(view.source().as_bytes()).map_err(|e| e.to_string())?;
     let mut layers = vec![];
     let mut fields = json!({});
+    let mut parents = json!({});
     for side in ["front", "back"] {
         let mut list = vec![];
         visit(&doc["faces"][side], "", &mut list, &mut fields);
+        for item in &list {
+            if let Some(parent) = item.get("parentId") {
+                parents[text(&item["id"])] = parent.clone();
+            }
+        }
         if side == face {
             layers = list;
         }
@@ -101,8 +116,10 @@ pub fn summary(session: &Session, face: &str) -> Result<String, String> {
     }).collect();
     Ok(json!({
         "rev":session.revision().to_string(), "title":doc["name"].as_str().unwrap_or(&session.target.path),
+        "fileName":std::path::Path::new(&session.target.path).file_name().and_then(|f| f.to_str()),
+        "version":doc["version"].as_str().unwrap_or_default(),
         "widthMm":number(&doc["width"]), "heightMm":number(&doc["height"]), "face":face,
-        "instances":instances, "layers":layers, "fields":fields, "issues":[]
+        "instances":instances, "layers":layers, "fields":fields, "parents":parents, "issues":[]
     })
     .to_string())
 }
@@ -126,7 +143,7 @@ fn change(session: &mut Session, segments: Vec<String>, value: &Value) -> Result
     }
 }
 
-fn update_children(container: &mut Value, action: &Value, seq: u64) -> Result<bool, String> {
+fn update_children(container: &mut Value, action: &Value, seq: u64, frame: layout::Frame) -> Result<bool, String> {
     let ids = &action["ids"];
     let kind = text(&action["type"]);
     let parent = text(&action["parentId"]);
@@ -141,8 +158,13 @@ fn update_children(container: &mut Value, action: &Value, seq: u64) -> Result<bo
             "simple-container-block" | "flow-container-block" => block["children"] = json!([]),
             _ => {}
         }
-        let item = json!({"block":block,"location":{"id":format!("location-{id}"),"type":"simple-container-location",
-            "anchor":"cc","x":"0mm","y":"0mm"}});
+        let mut location = if container["type"] == "flow-container-block" {
+            json!({"type":"flow-container-location","align":"center"})
+        } else {
+            json!({"type":"simple-container-location","anchor":"cc","x":"0mm","y":"0mm"})
+        };
+        location["id"] = json!(format!("location-{id}"));
+        let item = json!({"block":block,"location":location});
         container["children"]
             .as_array_mut()
             .ok_or("Not a container")?
@@ -156,7 +178,8 @@ fn update_children(container: &mut Value, action: &Value, seq: u64) -> Result<bo
     for i in (0..items.len()).rev() {
         let id = items[i]["block"]["id"].clone();
         if !ids.as_array().is_some_and(|keys| keys.contains(&id)) {
-            changed |= update_children(&mut items[i]["block"], action, seq)?;
+            let child_frame = frame.child(&items[i]["block"]);
+            changed |= update_children(&mut items[i]["block"], action, seq, child_frame)?;
             continue;
         }
         let count = items.len();
@@ -176,35 +199,9 @@ fn update_children(container: &mut Value, action: &Value, seq: u64) -> Result<bo
             }
             "bring-forward" if i + 1 < count => items.swap(i, i + 1),
             "send-backward" if i > 0 => items.swap(i, i - 1),
-            "center" | "center-cross-axis" => {
-                item["location"]["anchor"] = json!("cc");
-                item["location"]["x"] = json!("0mm");
-                item["location"]["y"] = json!("0mm");
-            }
-            "fill-parent" | "fill-cross-axis" => {
-                block["width"] = json!("100%");
-                block["height"] = json!("100%");
-            }
+            "center" | "center-cross-axis" | "fill-parent" | "fill-cross-axis" | "inset" | "outset" | "move" | "resize" =>
+                frame.apply(item, action)?,
             "rotate" => block["rotation"] = json!((number(&block["rotation"]) + number(&action["delta"])).to_string()),
-            "move" | "resize" => {
-                for (axis, key) in [("x", "width"), ("y", "height")] {
-                    let delta = number(&action[axis]);
-                    if delta == 0.0 {
-                        continue;
-                    }
-                    let slot = if action["action"] == "move" {
-                        &mut item["location"][axis]
-                    } else {
-                        &mut item["block"][key]
-                    };
-                    let old = text(slot);
-                    *slot = if old.ends_with('%') {
-                        json!(format!("calc({old} + {delta}mm)"))
-                    } else {
-                        json!(format!("{}mm", number(slot) + delta))
-                    };
-                }
-            }
             _ => return Err("Unsupported layer operation or layer boundary".into()),
         }
         changed = true;
@@ -304,6 +301,7 @@ fn edit_card(session: &mut Session, action: &Value, clipboard: &mut Vec<Value>) 
         return change(session, vec!["instances".into()], &doc["instances"]);
     }
     let face = text(&action["face"]);
+    let frame = layout::Frame::document(&doc);
     let container = &mut doc["faces"][face];
     let op = text(&action["action"]);
     if kind == "exportBlock" {
@@ -339,7 +337,7 @@ fn edit_card(session: &mut Session, action: &Value, clipboard: &mut Vec<Value>) 
         if layers.is_empty() || !place(container, target, position, &mut layers) {
             return Err("Invalid layer destination".into());
         }
-    } else if !update_children(container, action, seq)? {
+    } else if !update_children(container, action, seq, frame)? {
         return Err("Layer was not found".into());
     }
     change(

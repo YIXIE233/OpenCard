@@ -21,6 +21,8 @@ pub struct LayoutConfig {
     pub height_mm: f32,
     pub font_family: String,
     pub font_size_mm: f32,
+    pub font_weight: oc_render::font::vault::FontWeight,
+    pub line_height_mm: Option<f32>,
     pub color: String,
     pub scope: String,
     pub zoom: f32,
@@ -34,6 +36,8 @@ impl Default for LayoutConfig {
             height_mm: 55.0,
             font_family: "Arial".into(),
             font_size_mm: 4.0,
+            font_weight: oc_render::font::vault::FontWeight::Normal,
+            line_height_mm: None,
             color: "#1a1a1a".into(),
             scope: "project".into(),
             zoom: 1.0,
@@ -98,6 +102,8 @@ impl RichEngine {
             self.config.height_mm,
         );
         input.mode = RichMode::Editor;
+        input.base.weight = self.config.font_weight;
+        input.line_height = self.config.line_height_mm;
         input
     }
 
