@@ -1,16 +1,13 @@
-import { signal, View } from 'nsh';
-import { OcResizeHandle } from '../../components/standard/OcResizeHandle';
-import { t } from '../../foundation/i18n';
+import { View } from 'nsh';
+import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcTransposedGrid } from './OcTransposedGrid';
 import type { OcTransposedGridProps } from './OcTransposedGrid';
 
-export function CdeBottomTableDrawer(props: OcTransposedGridProps & { available: number; fullPage?: boolean }) {
-  const requested = signal<number | null>(null);
-  const max = () => Math.max(150, props.available - 114);
-  const height = () => Math.min(requested() ?? (props.fullPage ? props.available / 2 : 312), max());
-  return <View testID="cde-drawer" style={{ height: height() }}>
-    <OcTransposedGrid ports={props.ports} readonly={props.readonly} registerApi={props.registerApi} fieldMenuMode={props.fieldMenuMode} />
-    <OcResizeHandle label={t('cardDesigner.dataTable.title')} orientation="horizontal"
-      minimum={150} maximum={max()} value={height()} onUpdateValue={v => requested.set(v)} />
+export function CdeBottomTableDrawer(props: OcTransposedGridProps) {
+  const theme = useOcTheme();
+  return <View testID="cde-drawer" style={{ flex: 1, minHeight: 0 }}>
+    <OcTransposedGrid {...props} rowSizes={{
+      normal: theme.number('table-row-height'), expanded: theme.number('property-row-expanded-height'),
+    }} />
   </View>;
 }

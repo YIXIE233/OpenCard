@@ -4,7 +4,7 @@ import { OcText } from '../../components/base/OcText';
 import { OcResizeHandle } from '../../components/standard/OcResizeHandle';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
-import { fitCamera, pxPerMm, wheelPixels, wheelZoomAt } from '../card-rendering/cameraMath';
+import { fitCamera, pxPerMm, TABLE_INFO_GAP, TABLE_INFO_WIDTH, wheelPixels, wheelZoomAt } from '../card-rendering/cameraMath';
 import type { Camera, ViewportInsets } from '../card-rendering/cameraMath';
 import { useStageHost } from '../card-rendering/stageHost';
 import type { DesignerProjection, ViewportSlot, ViewportSlotProps } from './designerPorts';
@@ -139,7 +139,8 @@ export function CardInfo(props: {
     width: width() * ppm(), height: height() * ppm(), pointerEvents: 'box-none', borderWidth: draft() ? 1 : 0,
     borderColor: theme.color('fg-accent') }}>
     {ruler('width')}{ruler('height')}
-    <View style={{ position: 'absolute', left: width() * ppm() + 16, top: 0, width: 228, gap: 4, pointerEvents: 'none' }}>
+    <View style={{ position: 'absolute', left: width() * ppm() + TABLE_INFO_GAP, top: 0,
+      width: TABLE_INFO_WIDTH, gap: 4, pointerEvents: 'none' }}>
       <InfoLine text={props.state.fileName ?? props.state.title + '.ocdocument'} />
       <InfoLine text={[props.state.title, props.state.version].filter(Boolean).join(' · ')} />
       <InfoLine text={t('cardDesigner.info.instanceTotal', { count: props.state.instances.length })} />
@@ -147,5 +148,21 @@ export function CardInfo(props: {
       <InfoLine text={t('cardDesigner.info.' + props.state.face)} />
       <InfoLine text={t('cardDesigner.info.blockTotal', { count: props.state.layers.length })} />
     </View>
+  </View>;
+}
+
+export function CdeTablePreviewInfo(props: { cardName: string; widthMm: number; camera: Camera }) {
+  const theme = useOcTheme();
+  const opacity = createAnimatedValue(0.34);
+  const fade = (value: number) => {
+    const duration = theme.duration(140);
+    if (duration) void opacity.timing(value, { duration, easing: Easing.out(Easing.quad) });
+    else opacity.set(value);
+  };
+  const ppm = () => pxPerMm(props.camera.zoom);
+  return <View testID="cde-table-preview-info" onMouseEnter={() => fade(1)} onMouseLeave={() => fade(0.34)}
+    style={{ position: 'absolute', opacity, left: props.camera.panX + props.widthMm * ppm() + TABLE_INFO_GAP,
+      top: props.camera.panY, width: TABLE_INFO_WIDTH }}>
+    <OcText size="sm" truncate style={{ lineHeight: theme.number('text-sm') * 1.55 }}>{props.cardName}</OcText>
   </View>;
 }

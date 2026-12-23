@@ -1,5 +1,5 @@
 import { t } from '../../foundation/i18n';
-import type { OcActionDefinition } from '../../components/standard/actionTypes';
+import type { OcActionDefinition, OcActionMenuEntry } from '../../components/standard/actionTypes';
 import { getFieldDefinitions, optionTitle } from '../card-properties/fieldDefinitions';
 import type { LayerSummary } from './designerPorts';
 import { BLUEPRINT_CARD_ID } from './gridModel';
@@ -26,20 +26,31 @@ export function schemaRows(rows: readonly GridRow[], layers: readonly LayerSumma
 }
 
 export function columnMenu(column: GridColumn): OcActionDefinition[] {
-  const master = column.cardId === BLUEPRINT_CARD_ID;
+  if (column.cardId === BLUEPRINT_CARD_ID) return [{ key: 'duplicate', title: msg('duplicateBlueprint'), icon: 'mdiPlus' }];
   return [
-    { key: 'rename', title: msg('renameInstance'), icon: 'mdiPencilOutline', disabled: master },
-    { key: 'duplicate', title: msg(master ? 'duplicateBlueprint' : 'duplicateInstance'), icon: 'mdiContentCopy' },
+    { key: 'rename', title: msg('renameInstance'), icon: 'mdiPencilOutline' },
+    { key: 'duplicate', title: msg('duplicateInstance'), icon: 'mdiNumeric2BoxMultipleOutline' },
     { key: 'exclude', title: msg(column.excludeFromExport ? 'includeInstanceInExport' : 'excludeInstanceFromExport'),
-      disabled: master, icon: 'mdiFileExcelOutline' },
-    { key: 'delete', title: msg('deleteInstance'), icon: 'mdiTrashCanOutline', disabled: master },
+      icon: column.excludeFromExport ? 'mdiEyeOffOutline' : 'mdiEyeOutline' },
+    { key: 'delete', title: msg('deleteInstance'), icon: 'mdiTrashCanOutline', iconTone: 'danger' },
   ];
+}
+
+export function columnCommands(column: GridColumn): OcActionMenuEntry[] {
+  const actions: OcActionMenuEntry[] = [];
+  for (const action of columnMenu(column)) {
+    if (action.key === 'exclude') continue;
+    if (action.key === 'delete') actions.push({ type: 'divider', key: 'column-danger-divider' });
+    actions.push(action);
+  }
+  return actions;
 }
 
 export function rowMenu(row: GridRow, choices: readonly GridChoice[], mode = 'category'): OcActionDefinition[] {
   const items: OcActionDefinition[] = [], categories = new Map<string, OcActionDefinition[]>();
   for (const { key, label, category, active } of choices) {
-    const item = { key: 'choice:' + key, title: label, active, icon: active ? 'mdiCheck' : undefined };
+    if (active) continue;
+    const item = { key: 'choice:' + key, title: label };
     if (mode === 'expanded' || !category) { items.push(item); continue; }
     if (!categories.has(category)) {
       const children: OcActionDefinition[] = [];

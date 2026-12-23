@@ -48,8 +48,9 @@ export function middlePan(allowed: () => boolean, move: (dx: number, dy: number)
   let last: MouseEvent['position'] | undefined;
   const clear = () => { last = undefined; };
   const onMouseMove = (e: MouseEvent) => {
-    if (last && e.pressedButton === 'middle' && allowed()) move(e.position.x - last.x, e.position.y - last.y);
-    last = e.position;
+    // The table hit area itself follows the camera. Its local coordinates move with the drag.
+    if (last && e.pressedButton === 'middle' && allowed()) move(e.pagePosition.x - last.x, e.pagePosition.y - last.y);
+    last = e.pagePosition;
   };
   return { onMouseMove, onMouseLeave: clear, onMouseUp: clear, onMouseEnter: onMouseMove };
 }

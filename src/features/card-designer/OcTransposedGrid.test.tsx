@@ -1,6 +1,6 @@
 import { expect, open, test } from 'nsh/test';
-import { BLUEPRINT_CARD_ID, columnMetrics, nearestOffset, visibleColumns } from './gridModel';
-import { columnMenu, rowMenu, schemaRows } from './gridMenus';
+import { BLUEPRINT_CARD_ID, columnMetrics, nearestOffset, rowMetrics, visibleColumns } from './gridModel';
+import { columnCommands, columnMenu, rowMenu, schemaRows } from './gridMenus';
 
 test('default grid widths, master restrictions and grouped/expanded choices retain command identities', () => {
   const master = { cardId: BLUEPRINT_CARD_ID, label: 'Master' };
@@ -20,6 +20,22 @@ test('a configured content row resolves from the block schema without injecting 
   expect(rows.length).toBe(1);
   expect(rows[0].kind === 'field-row' && rows[0].control).toBe('richText');
   expect(schemaRows([], layers)).toEqual([]);
+});
+
+test('designer grid keeps the sticky corner, face selection and expanded row on the same prefix rulers', () => {
+  const column = { cardId: 'a', label: 'A' };
+  const metrics = columnMetrics([column], 1.5, 248);
+  expect(metrics.slots[0].left).toBe(248);
+  expect(metrics.tail).toBe(508);
+  const field = { kind: 'field-row', blockId: 'b', fieldKey: 'name', control: 'string', label: 'Name', multiline: true } as const;
+  const back = { kind: 'face-header', face: 'back', label: 'Back' } as const;
+  const cell = { cardId: 'a', blockId: 'b', fieldKey: 'name' };
+  const ruler = rowMetrics([back, field], cell, { normal: 32, expanded: 112 });
+  expect(ruler.faceOf(cell)).toBe('back');
+  expect(ruler.edges).toEqual([0, 32, 144]);
+  expect(rowMenu(back, [{ key: 'b', label: 'B', active: true }])).toEqual([]);
+  expect(columnCommands(column).map(item => item.key)).toEqual(['rename', 'duplicate', 'column-danger-divider', 'delete']);
+  expect(columnCommands({ ...column, cardId: BLUEPRINT_CARD_ID }).map(item => item.key)).toEqual(['duplicate']);
 });
 
 const start = () => open('./GridTestApp.tsx', { platform: 'windows', width: 870, height: 490 });

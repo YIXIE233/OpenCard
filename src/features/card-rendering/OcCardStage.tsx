@@ -1,5 +1,5 @@
 import { cleanup, effect, PanResponder, pixelRatio, signal, untracked, View } from 'nsh';
-import type { GestureResponderEvent, ViewStyle } from 'nsh';
+import type { GestureResponderEvent, ViewStyle, WheelEvent } from 'nsh';
 import { OpenCardNative } from 'opencard-native';
 import { OcText } from '../../components/base/OcText';
 import { useOcTheme } from '../../theme/ThemeProvider';
@@ -39,15 +39,16 @@ const HANDLE_NAMES = ['lt', 't', 'rt', 'r', 'rb', 'b', 'lb', 'l'];
 export function OcCardStage(props: OcCardStageProps) {
   const handle = OpenCardNative.createCardViewport(), theme = useOcTheme();
   const lifetime = viewportLifetime(handle);
+  const host = useStageHost(), exporting = host?.role === 'export', table = host?.role === 'table';
+  let entry = untracked(() => host?.entryCamera?.());
   const viewSize = signal({ w: 960, h: 640 }), cardMm = signal(props.cardSizeMm ?? { width: 63, height: 88 });
-  const camCur = signal<Camera>({ panX: 0, panY: 0, zoom: 1 }), camTarget = signal<Camera>(camCur());
+  const camCur = signal<Camera>(entry ?? { panX: 0, panY: 0, zoom: 1 }), camTarget = signal<Camera>(camCur());
   const layers = stageLayers(camCur, cardMm);
   const geometry = signal<NodeGeometry | null>(null), selectedLocal = signal<string[]>([]);
   const preview = signal<Preview | null>(null), flipping = signal(false), failed = signal('');
-  const host = useStageHost(), exporting = host?.role === 'export';
   const miniature = host?.role === 'preview' || exporting, comparison = host?.role === 'comparison';
   const isBoardMode = () => !!readValue(props.boardPath, '');
-  const readonly = () => miniature || comparison || host?.role === 'table' || props.readOnlyDocument || host?.readonly?.();
+  const readonly = () => miniature || comparison || table || props.readOnlyDocument || host?.readonly?.();
   const interactive = () => !miniature && (props.interactiveViewport ?? (comparison || readValue(props.interactive, true)));
   const insets = () => props.viewportInsets ?? host?.insets?.() ?? {};
   const selection = () => readonly() ? [] : readValue(props.selectedIds, []);
@@ -69,7 +70,7 @@ export function OcCardStage(props: OcCardStageProps) {
     lifetime.close();
   });
   async function fetchTiles(mode: 'split' | 'composite' | 'flip', duration = 0, cam = camCur()) {
-    if (!ready || disposed || (flipping() && mode !== 'flip')) return;
+    if (!ready || disposed || (entry && !laidOut) || (flipping() && mode !== 'flip')) return;
     const current = ++seq, size = viewSize(), dpr = pixelRatio() || 1;
     const args = [size.w, size.h, dpr, cam.zoom, cam.panX, cam.panY, generation] as const;
     try {
@@ -101,13 +102,18 @@ export function OcCardStage(props: OcCardStageProps) {
     } else rafId = requestAnimationFrame(tick);
   }
   function fitToView() {
+    if (entry && !laidOut) return;
     const size = viewSize(), card = cardMm();
     const cam = fitCamera(card.width, card.height, size.w, size.h, exporting ? 0 : miniature ? 6 : host ? 32 : 16, insets());
     camTarget.set(cam);
+    if (entry) {
+      entry = null;
+      if (!theme.reduced()) { rafId = requestAnimationFrame(tick); return; }
+    }
     camCur.set(cam);
     props.onCameraChange?.(cam);
   }
-  const resetView = () => { stopSmoothing(); fitToView(); void fetchTiles('composite'); };
+  const resetView = () => { stopSmoothing(); fitToView(); void fetchTiles('composite', 0, camTarget()); };
   host?.register?.({
     resetView,
     setCamera(cam) {
@@ -193,7 +199,7 @@ export function OcCardStage(props: OcCardStageProps) {
   effect(() => {
     const requested = props.fitRequest, zoom = props.zoom;
     untracked(() => {
-      if (!ready || !laidOut || disposed || miniature || host?.role === 'table') return;
+      if (!ready || !laidOut || disposed || miniature || table) return;
       if (requested !== lastFit) {
         lastFit = requested;
         fitToView();
@@ -359,33 +365,37 @@ export function OcCardStage(props: OcCardStageProps) {
     const cam = { ...camCur(), panX: camCur().panX + dx, panY: camCur().panY + dy };
     camCur.set(cam); camTarget.set(cam); props.onCameraChange?.(cam); scheduleDebouncedTiles();
   });
+  const onWheel = (e: WheelEvent) => {
+    if (!ready || !interactive() || flipping() || drag) return;
+    const delta = wheelPixels(e.delta.y, e.deltaMode, viewSize().h);
+    const x = e.position.x + (table ? camCur().panX : 0), y = e.position.y + (table ? camCur().panY : 0);
+    camTarget.set(wheelZoomAt(camTarget(), x, y, delta));
+    scheduleDebouncedTiles();
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  };
   return (
-    <View testID={props.testID ?? 'oc-card-stage'} {...pan.panHandlers} {...mouse}
+    <View testID={props.testID ?? 'oc-card-stage'} {...(table ? {} : { ...pan.panHandlers, ...mouse, onWheel })}
       onLayout={(e) => {
         const { width: w, height: h } = e.bounds.size;
         if (!w || !h || disposed) return;
         viewSize.set({ w, h });
-        if (!ready) return;
-        if (!laidOut || miniature || comparison || host?.role === 'table') { laidOut = true; resetView(); }
+        if (!ready) { laidOut = true; return; }
+        if (!laidOut || miniature || comparison || table) { laidOut = true; resetView(); }
         else scheduleDebouncedTiles();
       }}
-      onWheel={(e) => {
-        if (!ready || !interactive() || flipping() || drag) return;
-        const delta = wheelPixels(e.delta.y, e.deltaMode, viewSize().h);
-        camTarget.set(wheelZoomAt(camTarget(), e.position.x, e.position.y, delta));
-        scheduleDebouncedTiles();
-        if (!rafId) rafId = requestAnimationFrame(tick);
-      }}
       style={[FULL_STYLE, { backgroundColor: host ? 'transparent' : theme.color('bg-base'), overflow: 'hidden',
-        pointerEvents: miniature ? 'none' : 'auto' }, props.style]}>
+        pointerEvents: miniature ? 'none' : table ? 'box-none' : 'auto' }, props.style]}>
       {host?.role === 'designer' && !flipping() && <View style={{ position: 'absolute', pointerEvents: 'none',
         left: camCur().panX, top: camCur().panY, width: cardMm().width * pxPerMm(camCur().zoom),
         height: cardMm().height * pxPerMm(camCur().zoom), boxShadow: theme.token('shadow-md') }} />}
       {layers.render()}
+      {table && <View testID="table-card-hit" {...mouse} onWheel={onWheel} style={{
+        position: 'absolute', left: camCur().panX, top: camCur().panY,
+        width: cardMm().width * pxPerMm(camCur().zoom), height: cardMm().height * pxPerMm(camCur().zoom) }} />}
       {overlay()}
       {failed() ? <View testID="oc-card-stage-unavailable" style={[FULL_STYLE, { alignItems: 'center', justifyContent: 'center' }]}>
         <OcText color={theme.color('fg-muted')}>{failed()}</OcText></View> : null}
-      {!miniature && <OcScaleBar zoom={camCur().zoom} insets={insets()} />}
+      {!miniature && <OcScaleBar zoom={camCur().zoom} insets={table ? undefined : insets()} inline={table} />}
     </View>
   );
 }

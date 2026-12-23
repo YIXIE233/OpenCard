@@ -11,6 +11,7 @@ import { sameCell } from './gridModel';
 import type { CellAddress, CellProjection, ColumnSlot, GridField, GridLease, GridPorts } from './gridModel';
 
 export interface CellActions {
+  select?(cell: CellAddress): void;
   menu?(e: ContextMenuEvent, cell: CellAddress, edit: () => void, resettable: boolean): void;
   edit(cell: CellAddress, field: GridField, label: string, value: CellProjection): void;
   reset(cell: CellAddress): void;
@@ -50,21 +51,24 @@ export function GridCell(props: GridCellProps) {
     return value() || (data().origin === 'cleared' ? '∅' : '—');
   };
   const activate = () => {
+    props.actions.select?.(address());
     if (!disabled()) props.actions.edit(address(), props.field, props.slot.column.label, data());
   };
   return <View testID={'grid-' + data().origin + ':' + id()} style={{
     position: 'absolute', left: props.slot.left, width: props.slot.width, top: 0, bottom: 0,
     flexDirection: 'row', alignItems: 'center', overflow: 'hidden',
-    backgroundColor: theme.color(highlighted() ? 'bg-active' : active() ? 'bg-accent-subtle' : 'bg-base'),
-    borderWidth: highlighted() || active() ? 2 : hairline(), borderColor: theme.color(highlighted() || active()
-      ? 'border-accent' : 'border-default'),
+    backgroundColor: theme.color(highlighted() || active() ? 'bg-selected' : 'bg-base'),
+    borderWidth: highlighted() || active() ? 2 : 0, borderRightWidth: highlighted() || active() ? 2 : hairline(),
+    borderBottomWidth: highlighted() || active() ? 2 : hairline(),
+    borderColor: theme.color(highlighted() || active() ? 'border-accent' : 'border-muted'),
   }}>
     <View testID={'grid-cell:' + id()} role={props.field.control === 'boolean' ? 'checkbox' : 'button'}
       accessibilityLabel={props.slot.column.label + ' · ' + props.field.label + ' · ' + data().origin}
-      accessibilityState={{ disabled: disabled(), checked: props.field.control === 'boolean' ? data().value === 'true' : undefined }}
-      disabled={disabled()} focusable={!disabled()} onPress={activate}
+      accessibilityState={{ disabled: disabled() && !props.actions.select,
+        checked: props.field.control === 'boolean' ? data().value === 'true' : undefined }}
+      disabled={disabled() && !props.actions.select} focusable={!disabled() || !!props.actions.select} onPress={activate}
       onContextMenu={e => { if (!disabled()) props.actions.menu?.(e, address(), activate, resettable()); }}
-      style={{ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, gap: 5 }}>
+      style={{ flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.number('space-xs'), gap: 5 }}>
       {props.field.control === 'color' && /^#([a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value())
         ? <View style={{ height: 14, width: 14, backgroundColor: value(), borderRadius: 3 }} /> : null}
       <OcText size="sm" numeric={props.field.control === 'number'} tone={tone()} truncate={!active() || !props.field.multiline}
