@@ -185,7 +185,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
         {CATEGORIES.map(c => (
           <OcButton
             testID={'settings-tab-' + c.key} variant="ghost" block active={page() === c.key} icon={c.icon}
-            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8, gap: 6, borderWidth: 0 }}
+            style={{ justifyContent: 'flex-start', height: 28, paddingHorizontal: 8, gap: 6, borderWidth: 0,
+              ...(page() === c.key ? { backgroundColor: theme.color('bg-selected') } : {}) }}
             label={labelOf(c)} accessibilityLabel={labelOf(c)}
             onPress={() => go(c.key)}
           />
