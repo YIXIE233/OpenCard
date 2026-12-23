@@ -133,7 +133,9 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   }
   await press('rail-workbench');
   await app.wait(400);
-  await app.press('打开文件');
+  await app.press('文件');
+  await app.waitFor('role:menuitem[打开文件]');
+  await app.press('role:menuitem[打开文件]');
   await ready('native-code');
   await ready('oc-code-minimap-frame');
   await press('rail-collaboration');
@@ -186,6 +188,39 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await capture('11-grid-selected');
   await app.waitUntil(() => !!app.count('id:idle-0-0-headless') || !!app.count('id:idle-0-0-backdrop-1-dxc-true'));
 }, 600000);
+
+test('Images: switching tabs restores the fitted transform without dirtying either file', async () => {
+  const app = await open('./src/bridge/ImageSessionTestApp.tsx', { width: 1440, height: 900 });
+  const activate = (name: string) => app.press('id:activate:0:' + name);
+  const label = () => app.value('id:image-zoom-label');
+  await app.waitFor('id:activate:0:B.svg', { timeout: 20000 });
+  await app.waitUntil(() => (app.layout('id:image-image')?.width ?? 0) > 200);
+  const fit = label();
+  expect(app.count('id:image-error-image')).toBe(0);
+  await app.press('id:image-zoom-in');
+  const fittedWidth = (app.layout('id:image-bed')!.width - 32) / 400;
+  const fittedHeight = (app.layout('id:image-bed')!.height - 32) / 300;
+  const width = Math.min(fittedWidth, fittedHeight) * 400 * 1.25;
+  await app.waitUntil(() => Math.abs(app.layout('id:image-image')!.width - width) < 1);
+  const centered = app.layout('id:image-image')!;
+  await app.drag('id:image-bed', { x: 42, y: 30 });
+  await app.waitUntil(() => app.layout('id:image-image')!.x > centered.x && app.layout('id:image-image')!.y > centered.y);
+  const zoomed = app.layout('id:image-image')!;
+  const zoom = label();
+  expect(zoom).not.toBe(fit);
+  await activate('A 100%.svg');
+  await app.waitUntil(() => label() === fit);
+  expect(app.count('id:image-error-image')).toBe(0);
+  await activate('B.svg');
+  await app.waitUntil(() => label() === zoom);
+  const restored = app.layout('id:image-image')!;
+  expect(restored.x).toBe(zoomed.x);
+  expect(restored.y).toBe(zoomed.y);
+  expect(app.count('id:dirty:0:B.svg')).toBe(0);
+  expect(app.count('id:dirty:0:A 100%.svg')).toBe(0);
+  await app.press('id:image-fit');
+  await app.waitUntil(() => label() === fit);
+}, 90000);
 
 test('Windows desktop: two physical Microsoft YaHei faces in a live diff tab', async () => {
   const app = await open('./src/bridge/FontDiffE2eApp.tsx', { width: 1440, height: 900 });

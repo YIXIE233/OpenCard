@@ -52,7 +52,9 @@ test('OpenCard starts parked, switches theme and opens the bundled tutorial', as
   await app.press('id:save-profile');
   await app.press('id:close-export-page');
   await app.wait(400);
-  await app.press('打开文件');
+  await app.press('文件');
+  await app.waitFor('role:menuitem[打开文件]');
+  await app.press('role:menuitem[打开文件]');
   await app.waitFor('id:native-code');
   await app.press('id:activate:0:四色数字牌.ocdocument');
   await app.waitFor('id:activate:0:四色数字牌.ocdocument');

@@ -17,6 +17,7 @@ import type { CardDesignerPorts, DesignerProjection } from '../features/card-des
 import { BLUEPRINT_CARD_ID } from '../features/card-designer/gridModel';
 import type { CardFace } from '../features/card-designer/gridModel';
 import type { DiffSource, GitDiffSession } from '../features/version-control/gitPorts';
+import type { EditorTab } from '../features/app-state';
 import type { Sessions } from './sessions';
 import { basename, imageUrl, join } from './nativeFiles';
 import { resolveEditorType } from '../features/workspace/editorResolver';
@@ -141,7 +142,7 @@ export function NativeFont(props: { path: string; before?: string; diff?: boolea
     baseSizePx={props.baseSizePx} ports={{ specimen, repairFont: props.diff ? undefined : repairFont }} diff={diff} />;
 }
 
-export function RevisionDiff(props: { diff: GitDiffSession; docs: Sessions; fontSize: number }) {
+export function RevisionDiff(props: { diff: GitDiffSession; docs: Sessions; tab: EditorTab; fontSize: number }) {
   const { diff, docs } = props;
   const root = (side: DiffSource) => side.kind === 'snapshot' ? side.snapshot.rootPath : docs.root();
   const path = (side: DiffSource) => side.kind === 'empty' ? '' : join(root(side), diff.path);
@@ -149,7 +150,11 @@ export function RevisionDiff(props: { diff: GitDiffSession; docs: Sessions; font
   const text = (side: DiffSource) => side.kind === 'text' ? side.content :
     path(side) && docs.ws.fileKind(path(side)) ? docs.ws.readFile(path(side)) : '';
   if (diff.editor === 'FontDiffView') return <NativeFont path={after} before={before} docs={docs} baseSizePx={props.fontSize * 4} diff />;
-  if (diff.editor === 'ImageDiff') return <ImagePreviewEditor before={{ src: imageUrl(before) }} after={{ src: imageUrl(after) }} />;
+  if (diff.editor === 'ImageDiff') {
+    const view = docs.get(props.tab).view;
+    return <ImagePreviewEditor before={{ src: imageUrl(before) }} after={{ src: imageUrl(after) }}
+      fileName={basename(diff.path)} initialView={view.image} onViewChange={state => { view.image = state; }} />;
+  }
   if (diff.editor === 'CardDiff') {
     const face = signal<CardFace>('front'), card = signal(BLUEPRINT_CARD_ID);
     const selected = signal<readonly string[]>([]);

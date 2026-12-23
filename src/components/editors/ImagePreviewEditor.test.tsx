@@ -1,7 +1,7 @@
 import { expect, open, test } from 'nsh/test';
 import {
   clampDiffSplit, clampImageScale, fitImageScale, formatImageBytes, formatImageMetadata,
-  formatImageZoom, imageDisplayRect, zoomImageAtPoint,
+  formatImageZoom, imageDisplayRect, stepImageZoom, zoomImageAtPoint,
 } from './ImageViewerModel';
 
 type ImageApp = { texts(id: string): string[]; value(id: string): string | null };
@@ -39,6 +39,29 @@ test('image model fit/clamp/anchored zoom and metadata formatting', () => {
   expect(lines.includes('Pixelated: on')).toBe(true);
 });
 
+test('image zoom follows fit on resize, anchors off-centre and stops exactly at the accumulated target', () => {
+  const image = { width: 1600, height: 800 }, frame = { width: 432, height: 432 };
+  const anchor = { x: 12, y: 305 }, start = { scale: 1, pan: { x: 240, y: 30 } };
+  const before = imageDisplayRect(image, frame, start);
+  const first = zoomImageAtPoint(start, anchor, 1.25, image, frame);
+  const target = zoomImageAtPoint(first, anchor, 1.25, image, frame);
+  const after = imageDisplayRect(image, frame, target);
+  expect(target.scale).toBe(1.5625);
+  expect((anchor.x - before.x) / before.scale).toBe((anchor.x - after.x) / after.scale);
+  expect((anchor.y - before.y) / before.scale).toBe((anchor.y - after.y) / after.scale);
+  let frameView = stepImageZoom(start, target);
+  expect(frameView.scale).toBe(1 + 0.5625 / 4);
+  for (let n = 0; frameView !== target && n < 60; n++) frameView = stepImageZoom(frameView, target);
+  expect(frameView === target).toBe(true);
+  expect(imageDisplayRect(image, { width: 832, height: 832 }, target).scale).toBe(2 * after.scale);
+  const max = zoomImageAtPoint(start, anchor, 100, image, frame);
+  expect(max.scale).toBe(16);
+  expect(zoomImageAtPoint(max, anchor, 1.25, image, frame) === max).toBe(true);
+  expect(zoomImageAtPoint(max, anchor, 0.001, image, frame).scale).toBe(0.1);
+  expect(formatImageZoom(fitImageScale({ width: 1, height: 1 }, frame))).toBe('40000%');
+  expect(formatImageZoom(fitImageScale({ width: 8000, height: 4000 }, frame))).toBe('5%');
+});
+
 test('image editor fits, presets zoom, wheels, pans and toggles metadata', async () => {
   const app = await open('./ImagePreviewTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
   await app.waitFor('image-bed');
@@ -74,13 +97,18 @@ test('image editor fits, presets zoom, wheels, pans and toggles metadata', async
   await app.drag('image-bed', { x: 80, y: 40 });
   await app.waitUntil(() => Math.abs(app.layout('image-image')!.x - x0) > 10, { timeout: 15000 });
   const saved = get(app, 'saved-view');
+  const savedLabel = get(app, 'image-zoom-label');
   expect(JSON.parse(saved).pixelated).toBe(true);
+  expect(savedLabel).toBe(formatImageZoom(JSON.parse(saved).scale * fitImageScale({ width: 400, height: 300 }, bed)));
   await app.press('toggle-visible');
   await app.waitUntil(() => !app.shows('image-bed'));
   await app.press('toggle-visible');
   await app.waitFor('image-bed');
   await waitText(app, 'saved-view', saved);
-  await waitText(app, 'image-zoom-label', formatImageZoom(JSON.parse(saved).scale));
+  await waitText(app, 'image-zoom-label', savedLabel);
+  await app.press('image-fit');
+  await waitText(app, 'image-zoom-label', expectedFit);
+  await app.waitUntil(() => JSON.parse(get(app, 'saved-view')).scale === 1);
 });
 
 test('image diff toggles between side-by-side and slider modes', async () => {
@@ -90,6 +118,9 @@ test('image diff toggles between side-by-side and slider modes', async () => {
   expect(get(app, 'image-before-label').includes('Before')).toBe(true);
   expect(get(app, 'image-after-label').includes('After')).toBe(true);
   expect(app.layout('image-after')!.width).toBe(app.layout('image-before')!.width);
+  const bed = app.layout('image-bed')!;
+  await waitText(app, 'image-zoom-label',
+    formatImageZoom(fitImageScale({ width: 800, height: 600 }, { width: bed.width / 2, height: bed.height })));
   await app.press('image-zoom-in');
   expect(app.layout('image-after')!.width).toBe(app.layout('image-before')!.width);
   await app.press('image-diff-mode');

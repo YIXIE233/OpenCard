@@ -75,14 +75,18 @@ export function nativeEditorRegistry(docs: Sessions, shell: () => ShellControlle
   function route(slot: EditorSlot) {
     const tab = slot.tab;
     const diff = docs.diffs.get(tab.id);
-    if (diff) return <RevisionDiff docs={docs} diff={diff} fontSize={shell().store.state().settings.baseFontSize} />;
+    if (diff) return <RevisionDiff docs={docs} diff={diff} tab={tab} fontSize={shell().store.state().settings.baseFontSize} />;
     const path = docs.path(tab);
     const context = { docs, shell: shell(), slot };
     switch (tab.editorId) {
       case 'monaco': return <Code {...context} />;
       case 'card-designer': return <NativeDesigner {...context} />;
       case 'ocstate-editor': return <Board {...context} />;
-      case 'image-preview': return <ImagePreviewEditor src={imageUrl(path)} fileName={tab.title} />;
+      case 'image-preview': {
+        const view = docs.get(tab).view;
+        return <ImagePreviewEditor src={imageUrl(path)} fileName={tab.title} initialView={view.image}
+          onViewChange={state => { view.image = state; }} />;
+      }
       case 'pdf-preview': return <NativePdf path={path} docs={docs} />;
       case 'font-preview': return <NativeFont path={path} docs={docs} baseSizePx={4 * shell().store.state().settings.baseFontSize} />;
       case 'project-config': return <Config {...context} />;

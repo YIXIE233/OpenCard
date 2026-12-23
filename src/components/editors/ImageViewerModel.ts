@@ -1,8 +1,8 @@
 /**
  * Image preview pure model: fit/anchored zoom/pan math for the NSH editor.
  *
- * Scale is absolute against natural pixels: 1 is 100%, the task range is
- * 10..1600 percent (0.1..16), matching the original image preview.
+ * View scale is relative to the fitted image. Only the toolbar/metadata and
+ * screen rectangle use the rendered scale (fit times the view multiplier).
  * All functions are pure so the math is headless-testable.
  */
 export interface ImageSize { width: number; height: number }
@@ -29,7 +29,7 @@ export function fitImageScale(image: ImageSize, viewport: ImageSize, padding = I
   if (image.width <= 0 || image.height <= 0 || viewport.width <= 0 || viewport.height <= 0) return 1;
   const vw = Math.max(1, viewport.width - padding);
   const vh = Math.max(1, viewport.height - padding);
-  return clampImageScale(Math.min(vw / image.width, vh / image.height));
+  return Math.min(vw / image.width, vh / image.height);
 }
 
 export interface ImageDisplayRect extends ImageSize { x: number; y: number; scale: number }
@@ -38,34 +38,13 @@ export interface ImageDisplayRect extends ImageSize { x: number; y: number; scal
 export function imageDisplayRect(
   image: ImageSize, viewport: ImageSize, state: ImageViewState,
 ): ImageDisplayRect {
-  const scale = clampImageScale(state.scale);
+  const scale = fitImageScale(image, viewport) * clampImageScale(state.scale);
   const width = image.width * scale;
   const height = image.height * scale;
   return {
     x: (viewport.width - width) / 2 + state.pan.x,
     y: (viewport.height - height) / 2 + state.pan.y,
     width, height, scale,
-  };
-}
-
-/**
- * Clamp pan so the image stays reachable: generous margins let small images
- * center while large ones can pan until the opposite edge nears the bed.
- */
-export function clampImagePan(
-  pan: ImagePan, image: ImageSize, viewport: ImageSize, scale: number,
-): ImagePan {
-  const display = {
-    width: image.width * clampImageScale(scale),
-    height: image.height * clampImageScale(scale),
-  };
-  // Overflowing images may pan until 64px of image remains inside the bed;
-  // smaller images may drift until their center crosses a bed edge.
-  const rangeX = Math.max((viewport.width - display.width) / 2, (display.width - viewport.width) / 2 + 64);
-  const rangeY = Math.max((viewport.height - display.height) / 2, (display.height - viewport.height) / 2 + 64);
-  return {
-    x: clamp(finiteOr(pan.x, 0), -rangeX, rangeX),
-    y: clamp(finiteOr(pan.y, 0), -rangeY, rangeY),
   };
 }
 
@@ -79,21 +58,27 @@ export function zoomImageAtPoint(
 ): ImageViewState {
   const oldScale = clampImageScale(state.scale);
   const nextScale = clampImageScale(oldScale * finiteOr(factor, 1));
-  if (nextScale === oldScale) return { ...state, scale: oldScale };
+  if (Math.abs(nextScale - oldScale) < 0.0001) return state;
   const before = imageDisplayRect(image, viewport, { scale: oldScale, pan: state.pan });
-  const contentX = (anchor.x - before.x) / oldScale;
-  const contentY = (anchor.y - before.y) / oldScale;
-  const nextWidth = image.width * nextScale;
-  const nextHeight = image.height * nextScale;
+  const after = imageDisplayRect(image, viewport, { scale: nextScale, pan: { x: 0, y: 0 } });
+  const ratio = after.scale / before.scale;
   const pan = {
-    x: anchor.x - ((viewport.width - nextWidth) / 2 + contentX * nextScale),
-    y: anchor.y - ((viewport.height - nextHeight) / 2 + contentY * nextScale),
+    x: anchor.x - after.x - (anchor.x - before.x) * ratio,
+    y: anchor.y - after.y - (anchor.y - before.y) * ratio,
   };
-  return { ...state, scale: nextScale, pan: clampImagePan(pan, image, viewport, nextScale) };
+  return { ...state, scale: nextScale, pan };
+}
+
+/** One frame of the reference useFittedViewport easing; return target itself on the final frame. */
+export function stepImageZoom(current: ImageViewState, target: ImageViewState): ImageViewState {
+  const ds = target.scale - current.scale, dx = target.pan.x - current.pan.x, dy = target.pan.y - current.pan.y;
+  if (Math.max(Math.abs(ds), Math.abs(dx), Math.abs(dy)) < 0.001) return target;
+  return { ...current, scale: current.scale + ds * 0.25,
+    pan: { x: current.pan.x + dx * 0.25, y: current.pan.y + dy * 0.25 } };
 }
 
 export function formatImageZoom(scale: number): string {
-  return String(Math.round(clampImageScale(scale) * 100)) + '%';
+  return String(Math.round(finiteOr(scale, 1) * 100)) + '%';
 }
 
 export function clampDiffSplit(split: number, fallback = 50): number {

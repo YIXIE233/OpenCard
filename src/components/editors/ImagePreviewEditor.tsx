@@ -1,7 +1,7 @@
 /**
  * Native NSH image preview editor (pan/zoom/diff over NSH Image pixels).
  *
- * Scale is absolute against natural pixels (10..1600 percent). Wheel zoom is
+ * Zoom is a multiplier of each pane's fitted scale. Wheel zoom is
  * anchored at the pointer, double-click fits, drag pans. Diff supports
  * side-by-side panes and a clipped slider overlay. No document mutation:
  * view state changes fire onViewChange only.
@@ -19,8 +19,8 @@ import { OcText } from '../base/OcText';
 import { AlphaChecker } from '../standard/AlphaChecker';
 import { OcSlider } from '../standard/OcSlider';
 import {
-  clampDiffSplit, clampImagePan, clampImageScale, fitImageScale, formatImageMetadata, formatImageZoom,
-  imageDisplayRect, zoomImageAtPoint,
+  clampDiffSplit, clampImageScale, fitImageScale, formatImageMetadata, formatImageZoom,
+  imageDisplayRect, stepImageZoom, zoomImageAtPoint,
 } from './ImageViewerModel';
 import type { ImageDiffMode, ImageMetadataInfo, ImagePan, ImageSize, ImageViewState } from './ImageViewerModel';
 
@@ -54,12 +54,13 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   const viewport = signal<ImageSize>({ width: 0, height: 0 });
   const identity = computed(() => [props.src, props.before?.src, props.after?.src].join('\u0000'));
   const restored = computed(() => { identity(); return untracked(() => props.initialView); });
-  const manualScale = linkedSignal<number | null>(() => {
+  const transform = linkedSignal<ImageViewState>(() => {
     identity();
-    const value = restored()?.scale;
-    return value == null ? null : clampImageScale(value);
+    const initial = restored();
+    return { scale: clampImageScale(initial?.scale ?? 1), pan: {
+      x: Number.isFinite(initial?.pan.x) ? initial!.pan.x : 0, y: Number.isFinite(initial?.pan.y) ? initial!.pan.y : 0,
+    } };
   });
-  const pan = linkedSignal<ImagePan>(() => { identity(); return restored()?.pan ?? { x: 0, y: 0 }; });
   const pixelated = linkedSignal(() => { identity(); return restored()?.pixelated ?? props.pixelated ?? false; });
   const checker = signal(props.checkerboard ?? false);
   const metaOpen = signal(false);
@@ -80,23 +81,36 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     ? { width: viewport().width / 2, height: viewport().height }
     : viewport());
   const primaryNatural = (): ImageSize | null => {
-    if (props.before) return natBefore();
-    if (props.after) return natAfter();
-    return natSingle();
+    return isDiff() ? natAfter() ?? natBefore() : natSingle();
   };
   const scale = computed(() => {
     const nat = primaryNatural();
     const frame = frameViewport();
-    return manualScale() ?? (nat && frame.width > 0 ? fitImageScale(nat, frame) : 1);
+    return (nat ? fitImageScale(nat, frame) : 1) * transform().scale;
   });
+  let frameId: number | undefined;
+  let target: ImageViewState | undefined;
+  const stopZoom = () => {
+    if (frameId !== undefined) cancelAnimationFrame(frameId);
+    frameId = undefined;
+    target = undefined;
+  };
+  effect(() => { identity(); return stopZoom; });
+  const tick = () => {
+    if (!target) return;
+    const next = stepImageZoom(transform(), target);
+    transform.set(next);
+    if (next === target) { frameId = undefined; target = undefined; }
+    else frameId = requestAnimationFrame(tick);
+  };
   const applyFit = () => {
-    manualScale.set(null);
-    pan.set({ x: 0, y: 0 });
+    stopZoom();
+    transform.set({ scale: 1, pan: { x: 0, y: 0 } });
   };
   const applyPanDelta = (dx: number, dy: number) => {
-    const nat = primaryNatural();
-    const next = { x: pan().x + dx, y: pan().y + dy };
-    pan.set(nat ? clampImagePan(next, nat, frameViewport(), scale()) : next);
+    if (!primaryNatural()) return;
+    stopZoom();
+    transform.update(v => ({ ...v, pan: { x: v.pan.x + dx, y: v.pan.y + dy } }));
   };
   const localAnchor = (abs: ImagePan): ImagePan => {
     if (!sideBySide()) return abs;
@@ -106,9 +120,12 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   const zoomAt = (absAnchor: ImagePan, factor: number) => {
     const nat = primaryNatural();
     if (!nat || viewport().width <= 0) return;
-    const next = zoomImageAtPoint({ scale: scale(), pan: pan() }, localAnchor(absAnchor), factor, nat, frameViewport());
-    manualScale.set(next.scale);
-    pan.set(next.pan);
+    const current = target ?? transform();
+    const next = zoomImageAtPoint(current, localAnchor(absAnchor), factor, nat, frameViewport());
+    if (next === current) return;
+    if (theme.reduced()) { stopZoom(); transform.set(next); return; }
+    target = next;
+    if (frameId === undefined) frameId = requestAnimationFrame(tick);
   };
   const centerAnchor = (): ImagePan => {
     const frame = frameViewport();
@@ -129,7 +146,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
 
   effect(() => {
     if (!viewport().width || !primaryNatural()) return;
-    const view = { scale: scale(), pan: pan(), pixelated: pixelated() };
+    const view = { ...transform(), pixelated: pixelated() };
     untracked(() => props.onViewChange?.(view));
   });
 
@@ -137,7 +154,10 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e: GestureResponderEvent) => { lastPan = { x: e.locationX, y: e.locationY }; },
+    onPanResponderGrant: (e: GestureResponderEvent) => {
+      stopZoom();
+      lastPan = { x: e.locationX, y: e.locationY };
+    },
     onPanResponderMove: (e: GestureResponderEvent) => {
       if (!lastPan) return;
       applyPanDelta(e.locationX - lastPan.x, e.locationY - lastPan.y);
@@ -149,13 +169,14 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   });
 
   const handleBedKey = (e: KeyEvent) => {
+    if (!primaryNatural()) return;
     const step = 32;
     if (e.key === 'ArrowLeft') applyPanDelta(step, 0);
     else if (e.key === 'ArrowRight') applyPanDelta(-step, 0);
     else if (e.key === 'ArrowUp') applyPanDelta(0, step);
     else if (e.key === 'ArrowDown') applyPanDelta(0, -step);
     else if (e.key === '+' || e.key === '=') zoomAt(centerAnchor(), 1.25);
-    else if (e.key === '-' || e.key === '_') zoomAt(centerAnchor(), 1 / 1.25);
+    else if (e.key === '-') zoomAt(centerAnchor(), 1 / 1.25);
     else if (e.key === '0') applyFit();
   };
   const toggleMode = () => {
@@ -174,18 +195,19 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     <View
       testID={testID}
       style={{
-        position: 'absolute', top: 10, left,
-        paddingHorizontal: theme.number('space-xs'), paddingVertical: theme.number('space-2xs'),
-        borderRadius: theme.number('radius-control'), backgroundColor: theme.color('bg-raised'),
-        boxShadow: theme.token('shadow-sm'),
+        position: 'absolute', top: 0, left, width: sideBySide() ? '50%' : undefined,
+        paddingHorizontal: theme.number('space-sm'), paddingVertical: theme.number('space-xs'),
+        borderBottomWidth: hairline(), borderBottomColor: theme.staticColor('border-muted'),
+        backgroundColor: theme.color('bg-raised'),
       }}
     >
-      <OcText size="xs" tone="muted">{text}</OcText>
+      <OcText size="sm" tone="muted">{text}</OcText>
     </View>
   );
   const imageStyle = (rect: ReturnType<typeof imageDisplayRect>) => ({
     position: 'absolute' as const,
     left: rect.x, top: rect.y, width: rect.width, height: rect.height,
+    boxShadow: theme.token('shadow-md'), pointerEvents: 'none' as const,
     imageRendering: pixelated() ? 'pixelated' as const : 'auto' as const,
     objectFit: 'fill' as const,
   });
@@ -197,10 +219,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     const src = () => single ? props.src : before ? props.before?.src : props.after?.src;
     const rect = () => {
       const natural = size() ?? { width: 1, height: 1 };
-      const sideFit = sideBySide()
-        ? fitImageScale(natural, frameViewport()) * scale() / fitImageScale(primaryNatural() ?? natural, frameViewport())
-        : scale();
-      return imageDisplayRect(natural, frameViewport(), { scale: sideFit, pan: pan() });
+      return imageDisplayRect(natural, frameViewport(), transform());
     };
     return <View style={{ position: 'absolute', left: !before && sideBySide() ? '50%' : 0,
       top: 0, height: '100%', width: sideBySide() ? '50%' : '100%', overflow: 'hidden' }}>
@@ -208,7 +227,10 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
         onLoad={e => {
           if (e.size.width > 0 && e.size.height > 0) size.set(e.size);
           failed.set(false);
-        }} onError={() => failed.set(true)} /> : null}
+        }} onError={() => {
+          failed.set(true);
+          size.set((single ? props.naturalSize : before ? props.before?.naturalSize : props.after?.naturalSize) ?? null);
+        }} /> : null}
       {failed() || !src() ? <OcEmpty testID={'image-error-' + side} icon="mdiImageOutline" label={t('imagePreview.unavailable')} /> : null}
     </View>;
   };
@@ -223,8 +245,10 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
       <View testID="image-diff-divider" style={{ position: 'absolute', top: 0, bottom: 0, left: splitPct(),
         width: 2, backgroundColor: theme.color('accent') }} />
     </>}
-    {sideLabel('image-before-label', props.before?.label ?? t('editorUi.before'), sideBySide() ? 12 : viewport().width - 80)}
-    {sideLabel('image-after-label', props.after?.label ?? t('editorUi.after'), sideBySide() ? viewport().width / 2 + 12 : 12)}
+    {sideLabel('image-before-label', props.before?.label ?? t('editorUi.before'), sideBySide() ? 0 : viewport().width - 80)}
+    {sideLabel('image-after-label', props.after?.label ?? t('editorUi.after'), sideBySide() ? viewport().width / 2 : 12)}
+    {sideBySide() && <View style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: hairline(),
+      backgroundColor: theme.color('border-muted'), pointerEvents: 'none' }} />}
   </>;
 
   return (
@@ -258,9 +282,9 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
           <Canvas testID="image-dot-grid"
             style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }}
             draw={(ctx, size) => {
-              ctx.fillStyle = theme.id() === 'dark' ? '#ffffff20' : '#00000018';
-              for (let y = 0; y < size.height; y += 18) {
-                for (let x = 0; x < size.width; x += 18) ctx.fillRect(x, y, 1.5, 1.5);
+              ctx.fillStyle = theme.color('fg-subtle', 0.38);
+              for (let y = 0; y <= size.height; y += 18) {
+                for (let x = 0; x <= size.width; x += 18) ctx.fillRect(x - 1, y - 1, 2, 2);
               }
             }} />}
         {isDiff() ? renderDiff() : image('image')}
@@ -329,7 +353,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
           label={t('cardDesigner.shortcuts.zoomOut')} onPress={() => zoomAt(centerAnchor(), 1 / 1.25)} />
         <OcFieldInput testID="image-zoom-label" size="sm" accessibilityLabel={t('app.menu.zoomLevel')}
           value={zoomDraft() ?? formatImageZoom(scale())} onChange={zoomDraft.set}
-          onFocus={() => presets.set(true)} onBlur={() => zoomDraft.set(null)}
+          onFocus={() => presets.set(!!props.metadata)} onBlur={() => zoomDraft.set(null)}
           onSubmit={e => {
             const n = Number.parseFloat(e.text);
             if (n > 0) setZoomPercent(n);
@@ -343,7 +367,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
         {divider()}
         <OcButton testID="image-pixelated" iconOnly icon="mdiCubeUnfolded" variant={pixelated() ? 'soft' : 'ghost'}
           active={pixelated()} size="sm" label={t('projectConfig.icons.pixelated')} onPress={() => pixelated.set(!pixelated())} />
-        {isDiff() ? (
+        {isDiff() && (props.defaultDiffMode || props.diffMode || props.onDiffModeChange) ? (
           toggleButton(
             'image-diff-mode',
             mode() === 'slider' ? 'Side by side' : 'Slider',

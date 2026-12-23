@@ -5,6 +5,7 @@ import type { EditorTab } from '../features/app-state';
 import type { EditorCommand, SessionSummary } from '../features/shell/ports';
 import { resolveWorkspacePath } from '../features/workspace/workspacePaths';
 import type { GitDiffSession } from '../features/version-control/gitPorts';
+import type { ImageViewState } from '../components/editors/ImageViewerModel';
 
 interface Info extends SessionSummary {
   sessionId: string;
@@ -104,7 +105,9 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       try { return JSON.parse(JSON.parse(ws.readField(id, JSON.stringify([name]))).valueJson); }
       catch (error) { if (!optional) throw error; }
     }
-    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command };
+    // A tab outlives its mounted editor. View-only changes never touch the document or undo stack.
+    const view: { image?: ImageViewState } = {};
+    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command, view };
   }
   function get(tab: EditorTab) {
     let doc = active.get(tab.id);
