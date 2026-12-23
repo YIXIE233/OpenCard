@@ -89,10 +89,14 @@ test('project tree selection previews, node activation keeps, and the opened lis
   await app.press(row('Four'));
   expect(app.shows('id:opened:Three')).toBe(false);
   expect(app.texts('id:active:0')).toEqual(['Four']);
-  // Enter and double click share OcTree's node activation handler.
+  expect(app.shows('id:opened:Four')).toBe(true);
+  // Enter and double click pin the single-click preview through OcTree activation.
   await app.keyboard.press('enter');
   await app.press(row('Three'));
   expect(app.shows('id:opened:Four')).toBe(true);
+  await app.press(row('Three'));
+  await app.press(row('Four'));
+  expect(app.shows('id:opened:Three')).toBe(true);
   expect(app.shows('id:dirty:0:Two')).toBe(true);
   await app.press('id:close:0:Three');
   expect(app.texts('id:active:0')).toEqual(['Four']);
