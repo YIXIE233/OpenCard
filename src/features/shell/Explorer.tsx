@@ -1,22 +1,25 @@
-import { computed, signal, View } from 'nsh';
-import { OcActionBar, OcButton, OcFieldInput, OcText, OcTree } from '../../components';
+import { computed, linkedSignal, signal, View } from 'nsh';
+import type { JSX, ViewRef } from 'nsh';
+import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
 import type { OcNode, OcNodeCollection } from '../../components';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
+import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import {
-  relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
+  getPathDirectory, relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
 
 const empty: OcNodeCollection = { rootKeys: [], items: new Map(), children: new Map() };
-const creations: readonly [FileAction, string][] = [
-  ['new-open-card', 'newOpenCard'], ['new-state', 'newOcstate'], ['new-markdown', 'newMarkdown'],
-  ['new-text', 'newText'], ['new-folder', 'newFolder'],
+const creations: readonly [FileAction, string, string][] = [
+  ['new-open-card', 'newOpenCard', 'mdiCardsOutline'], ['new-state', 'newOcstate', 'mdiViewDashboard'],
+  ['new-markdown', 'newMarkdown', 'mdiLanguageMarkdownOutline'], ['new-text', 'newText', 'mdiCardTextOutline'],
+  ['new-folder', 'newFolder', 'mdiFolderPlusOutline'],
 ];
 function createEntries() {
-  return creations.map(([key, name]) => ({ key, title: t('sidebar.fileActions.' + name) }));
+  return creations.map(([key, name, icon]) => ({ key, title: t('sidebar.fileActions.' + name), icon }));
 }
 const actionsByKey = new Map<string, WorkspaceFileAction>([
   [WORKSPACE_ENTRY_RENAME, 'rename'], [WORKSPACE_ENTRY_OPEN_EXTERNAL, 'open-external'],
@@ -55,95 +58,189 @@ export function projectFiles(
   };
 }
 
+const lists = ['opened-editors', 'project-management', 'project-files'] as const;
+type List = typeof lists[number];
+const anchors = { 'opened-editors': '', 'project-management': 'workbench.management', 'project-files': 'workbench.files' };
+
+function ListFilter(props: { id: string; value: string | null; change: (query: string | null) => void; expand: () => void }) {
+  const title = () => t('app.menu.filter');
+  const open = computed(() => props.value !== null);
+  return <>{!open()
+    ? <OcButton testID={props.id + '-open'} iconOnly size="sm" icon="mdiMagnify" accessibilityLabel={title()}
+        onPress={() => { props.expand(); props.change(''); }} />
+    : <OcActionInput testID={props.id} size="sm" item={{ type: 'input', key: 'filter', value: props.value ?? '',
+        title: title(), placeholder: title(), live: true, autofocus: true, width: 16 }}
+        onChange={props.change} onBlur={() => { if (!props.value) props.change(null); }} />}</>;
+}
+
 export function Explorer(props: FrameProps) {
   const { shell } = props;
   const { store, ports } = shell;
   const theme = useOcTheme();
-  const filter = signal('');
-  const selected = signal<string[]>([]);
-  const managementSelected = signal<string[]>([]);
+  const filter = signal<string | null>(null);
+  const openedFilter = signal<string | null>(null);
+  const activePath = computed(() => {
+    const path = shell.current()?.path;
+    return path ? resolveWorkspacePath(store.project(), path) : '';
+  });
+  const selected = linkedSignal(() => activePath() ? [activePath()] : []);
+  const managementSelected = () => {
+    const path = relativeWorkspacePath(store.project(), activePath());
+    return path && management().items.has(path) ? [path] : [];
+  };
   const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, store.state().settings.hideDotFiles));
   const management = computed<OcNodeCollection>(() => {
     const names = ['project.json', 'locale.json', 'fonts/fonts.json', 'icons', 'blocks/blocks.json', 'packages'];
     const rootKeys = names.map(name => '.opencard/' + name);
     const items = new Map<string, OcNode>();
     for (const path of rootKeys) {
-      const { labelKey, icon } = resolveEditorType(path, store.project());
-      items.set(path, { label: t(labelKey), visual: { type: 'icon', icon } });
+      const { labelKey, icon, iconTone } = resolveEditorType(path, store.project());
+      items.set(path, { label: t(labelKey), visual: { type: 'icon', icon, iconTone } });
     }
     return { items, rootKeys, children: new Map() };
   });
   const expanded = () => expandedDirectories(store.project(), store.workspace().expandedDirectories);
-  const collapsed = () => store.workspace().sidebar?.collapsedLists ?? [];
-  const toggle = (key: string) => store.updateWorkspace(ws => {
-    const previous = ws.sidebar ?? { collapsedLists: [], listWeights: {} };
-    const ids = previous.collapsedLists;
-    return { ...ws, sidebar: { ...previous, collapsedLists: ids.includes(key) ? ids.filter(k => k !== key) : [...ids, key] } };
-  });
-  let beginRename: ((key: string) => void) | undefined;
-  const section = (key: string, label: string) =>
-    <OcButton icon={collapsed().includes(key) ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right" label={label} size="sm"
-      testID={'section-' + key} onPress={() => toggle(key)} />;
-  return <>
-    <View style={{ alignItems: 'flex-start' }}>{section('opened-editors', t('sidebar.openedEditors'))}</View>
-    {!collapsed().includes('opened-editors') && <View style={{ maxHeight: '30%', overflow: 'hidden' }}>
-      {shell.allTabs().map(tab => {
-        const pane = store.workspace().panes.findIndex(p => p.tabs.some(item => item.id === tab.id));
-        return <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <OcButton label={tab.title} size="sm" active={shell.current()?.id === tab.id}
-            style={{ flex: 1, justifyContent: 'flex-start' }} onPress={() => store.tabs({ kind: 'activate', id: tab.id }, pane)} />
-          <OcButton iconOnly icon="mdiClose" size="sm" accessibilityLabel={t('sidebar.closeEditor')}
-            onPress={() => void shell.closeTab(tab.id, pane)} />
-        </View>;
-      })}
-      {!shell.allTabs().length && <OcText tone="subtle" size="sm">{t('sidebar.noOpenedEditors')}</OcText>}
-    </View>}
-    <View ref={shell.anchor('workbench.management')} style={{ alignItems: 'flex-start' }}>
-      {section('project-management', t('sidebar.projectManagement'))}
-    </View>
-    {!collapsed().includes('project-management') && !!store.project() && <OcTree testID="project-management-tree"
-      data={management()} selectedKeys={managementSelected()} selectionMode="single" activationMode="single-click"
-      onSelectionChange={event => managementSelected.set(event.selectedKeys)}
-      onNodeActivate={({ key }) => { if (management().items.has(key)) void shell.openFile(key); }} />}
-    <View ref={shell.anchor('workbench.files')} style={{ flex: 1, minHeight: 0, gap: theme.number('space-xs') }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {section('project-files', store.project().split('/').pop() || t('sidebar.files'))}
-        <OcActionBar overflow="none" items={[
-          { key: 'create', icon: 'mdiPlus', title: t('sidebar.fileActions.newFile'),
-            disabled: !ports.fileAction, children: createEntries() },
-          { key: 'open-file', icon: 'mdiFolderOpenOutline', title: t('app.menu.openFile'), disabled: !ports.openFile },
-        ]} onSelect={({ key }) => {
-          const action = explorerAction(key);
-          if (key === 'open-file') shell.command(key);
-          else if (action) void shell.fileAction(action);
-        }} />
+  const activeLists = () => store.project() ? lists : lists.slice(0, 1);
+  const collapsed = (key: List) => !shell.highlights(anchors[key]) && !!store.workspace().sidebar?.collapsedLists.includes(key);
+  let bodyRef: ViewRef | null = null;
+  const toggle = (key: List, only = false) => {
+    const duration = theme.duration(theme.number('duration'));
+    if (duration) bodyRef?.animateLayout({ duration, type: 'bezier', bezier: [0.2, 0, 0, 1] });
+    store.updateWorkspace(ws => {
+      const previous = ws.sidebar ?? { collapsedLists: [], listWeights: {} };
+      const ids = new Set(previous.collapsedLists);
+      if (only) {
+        for (const item of activeLists()) if (item !== key) ids.add(item);
+        ids.delete(key);
+      } else if (!ids.delete(key)) ids.add(key);
+      return { ...ws, sidebar: { ...previous, collapsedLists: [...ids] } };
+    });
+  };
+  const heights = new Map<List, number>();
+  const preview = signal<Record<string, number> | undefined>(undefined);
+  const scale = signal(0);
+  const weight = (key: List) => preview()?.[key] ?? store.workspace().sidebar?.listWeights[key] ?? 1;
+  const openLists = computed(() => activeLists().filter(key => !collapsed(key)));
+  const total = computed(() => openLists().reduce((sum, key) => sum + weight(key), 0));
+  const minHeight = () => theme.number('sidebar-tree-min-height');
+  const resize = (key: List, next: List) => {
+    const pair = () => weight(key) + weight(next);
+    const weights = (value: number) => ({ [key]: value, [next]: pair() - value });
+    return <OcResizeHandle testID={'resize-' + key} label={t('app.shell.resizeSidebarLists')} appearance="invisible"
+      style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} value={weight(key)}
+      maximum={pair()} minimum={0} unitsPerPixel={scale()} step={pair() / 20}
+      onResizeStart={() => {
+        const room = (heights.get(key) ?? 0) + (heights.get(next) ?? 0) - minHeight() * 2;
+        scale.set(room > 0 ? pair() / room : 0);
+      }}
+      onUpdateValue={value => preview.set(weights(value))} onResizeCancel={() => preview.set(undefined)}
+      onResizeEnd={({ value }) => {
+        // Workspace persistence only accepts positive weights, including at the minimum-height stop.
+        const change = { [key]: Math.max(value, Number.EPSILON), [next]: Math.max(pair() - value, Number.EPSILON) };
+        store.updateWorkspace(ws => ({ ...ws, sidebar: {
+          collapsedLists: ws.sidebar?.collapsedLists ?? [], listWeights: { ...ws.sidebar?.listWeights, ...change },
+        } }));
+        preview.set(undefined);
+      }} />;
+  };
+  const after = (key: List) => {
+    const index = openLists().indexOf(key);
+    return index < 0 ? undefined : openLists()[index + 1];
+  };
+  const directory = (key: string) => {
+    const entry = files().items.get(key);
+    return entry?.expandable || entry?.childCount !== undefined || files().children.has(key);
+  };
+  const creationFolder = () => {
+    const entry = selected()[0];
+    if (!entry || !files().items.has(entry)) return '';
+    const parent = directory(entry) ? entry : getPathDirectory(entry);
+    return relativeWorkspacePath(store.project(), parent) ? parent : '';
+  };
+  const section = (key: List, label: string, body: () => JSX.Element) => {
+    const query = key === 'opened-editors' ? openedFilter : filter;
+    const hint = anchors[key];
+    return <View testID={'list-' + key} ref={hint ? shell.anchor(hint) : undefined}
+      onLayout={event => { heights.set(key, event.bounds.size.height); }}
+      style={{ position: 'relative', overflow: 'hidden', gap: theme.number('space-2xs'),
+        flexBasis: collapsed(key) ? theme.number('size-md') : minHeight(), minHeight: collapsed(key) ? 0 : minHeight(),
+        flexShrink: collapsed(key) ? 0 : 1, flexGrow: collapsed(key) ? 0 : weight(key) / total() }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.number('space-md') }}>
+        <OcButton icon={collapsed(key) ? 'mdiChevronRight' : 'mdiChevronDown'} iconSide="right" size="sm"
+          style={{ borderWidth: 0, paddingHorizontal: theme.number('space-xs'), flexShrink: 1, justifyContent: 'flex-start' }}
+          testID={'section-' + key} accessibilityLabel={label} accessibilityState={{ expanded: !collapsed(key) }}
+          onPress={event => toggle(key, event.clickCount === 2)}>
+          <OcText truncate style={{ fontWeight: '500', flexShrink: 1 }}>{label}</OcText>
+        </OcButton>
+        {key !== 'project-management' && <View style={{ flexDirection: 'row', alignItems: 'center',
+          flexShrink: 1, minWidth: 0, gap: theme.number('space-2xs') }}>
+          <ListFilter id={key === 'project-files' ? 'explorer-filter' : 'opened-filter'} value={query()} change={query.set}
+            expand={() => { if (collapsed(key)) toggle(key); }} />
+          {key === 'project-files' && <OcActionBar items={[
+            { key: 'reveal', icon: 'mdiFolderOpenOutline', title: t('sidebar.fileActions.reveal'), disabled: !shell.bridge.reveal },
+            { key: 'create', icon: 'mdiFilePlusOutline', title: t('sidebar.fileActions.newFile'), disabled: !ports.fileAction,
+              children: createEntries().filter(entry => entry.key !== 'new-folder') },
+            { key: 'new-folder', icon: 'mdiFolderPlusOutline', title: t('sidebar.fileActions.newFolder'), disabled: !ports.fileAction },
+          ]} onSelect={({ key }) => {
+            const action = explorerAction(key);
+            if (key === 'reveal') void shell.run(() => shell.bridge.reveal?.(store.project()));
+            else if (action) void shell.fileAction(action, creationFolder());
+          }} />}
+        </View>}
       </View>
-      {!collapsed().includes('project-files') && <OcFieldInput testID="explorer-filter" fullWidth size="sm"
-        placeholder={t('app.menu.filter')} value={filter()} onChange={filter.set} />}
-      {!collapsed().includes('project-files') && <OcTree testID="project-tree" data={files()} fill filter={filter()}
+      {!collapsed(key) && <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>{body()}</View>}
+      {after(key) && resize(key, after(key)!)}
+    </View>;
+  };
+  const expandDirectory = (key: string, open: boolean) => {
+    const path = relativeWorkspacePath(store.project(), key);
+    if (!path) return;
+    const next = new Set(store.workspace().expandedDirectories);
+    if (open) next.add(path); else next.delete(path);
+    store.updateWorkspace(ws => ({ ...ws, expandedDirectories: [...next] }));
+    void shell.run(() => ports.expand?.(key, open));
+  };
+  const openEntry = (key: string) => {
+    if (!directory(key) && key !== activePath()) void shell.openFile(key);
+  };
+  let beginRename: ((key: string) => void) | undefined;
+  return <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+    <OcButton block testID={store.project() ? 'new-open-card' : 'open-project'}
+      icon={store.project() ? 'mdiFilePlusOutline' : 'mdiFolderOpenOutline'}
+      label={t(store.project() ? 'app.menu.newOpenCard' : 'sidebar.openProject')}
+      disabled={store.project() ? !ports.fileAction : !shell.bridge.chooseFolder}
+      style={{ borderWidth: 0, paddingHorizontal: theme.number('space-sm'), gap: theme.number('space-xs'), justifyContent: 'flex-start' }}
+      onPress={() => shell.command(store.project() ? 'new-open-card' : 'open-project')} />
+    <View ref={ref => { bodyRef = ref; }} style={{ flex: 1, minHeight: 0,
+      overflow: 'hidden', gap: theme.number('space-2xs'), paddingVertical: theme.number('space-xs') }}>
+      {section('opened-editors', t('sidebar.openedEditors'), () => <EditorTabs shell={shell} filter={openedFilter() ?? ''} />)}
+      {!!store.project() && section('project-management', t('sidebar.projectManagement'), () =>
+        <OcTree testID="project-management-tree" fill data={management()} selectedKeys={managementSelected()}
+          selectionMode="single" activationMode="none"
+          onSelectionChange={({ selectedKeys: [key] }) => { if (key && management().items.has(key)) void shell.openFile(key); }} />)}
+      {!!store.project() && section('project-files', store.project().split('/').pop() || t('sidebar.files'), () =>
+      <OcTree testID="project-tree" data={files()} fill virtualized filter={filter() ?? ''}
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}
         onExternalDrop={event => void shell.run(() => ports.importFiles?.(event.payload, event.targetKey))}
-        selectedKeys={selected()} expandedKeys={expanded()} selectionMode="single" activationMode="double-click"
-        placeholder={t('sidebar.emptyProject')} emptyText={t('app.menu.filterEmpty')} onClearFilter={() => filter.set('')}
-        registerApi={api => { beginRename = api.beginRename; }} onSelectionChange={event => selected.set(event.selectedKeys)}
-        onExpansionChange={({ key, expanded: open }) => {
-          const path = relativeWorkspacePath(store.project(), key);
-          if (!path) return;
-          const next = new Set(expanded().map(id => relativeWorkspacePath(store.project(), id)!).filter(Boolean));
-          if (open) next.add(path); else next.delete(path);
-          store.updateWorkspace(ws => ({ ...ws, expandedDirectories: [...next] }));
-          void shell.run(() => ports.expand?.(key, open));
+        selectedKeys={selected()} expandedKeys={expanded()} selectionMode="multiple" activationMode="double-click"
+        placeholder={t(filter()?.trim() ? 'app.menu.filterEmpty' : 'sidebar.emptyProject')} onClearFilter={() => filter.set(null)}
+        registerApi={api => { beginRename = api.beginRename; }}
+        onSelectionChange={({ selectedKeys }) => {
+          selected.set(selectedKeys);
+          if (selectedKeys.length === 1) openEntry(selectedKeys[0]!);
         }}
+        onExpansionChange={({ key, expanded: open }) => expandDirectory(key, open)}
         onNodeActivate={({ key }) => {
-          if (!files().items.get(key)?.expandable && !files().children.has(key)) void shell.openFile(key);
+          if (directory(key)) expandDirectory(key, !expanded().includes(key));
+          else openEntry(key);
         }}
         onAction={({ actionKey, key }) => {
           const action = explorerAction(actionKey);
           if (action === 'rename') beginRename?.(key);
           else if (action) void shell.fileAction(action, key);
         }}
-        onRenameCommit={({ key, name }) => void shell.fileAction('rename', key, name)} />}
+        onRenameCommit={({ key, name }) => void shell.fileAction('rename', key, name)} />)}
     </View>
-  </>;
+  </View>;
 }

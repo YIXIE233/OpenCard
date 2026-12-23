@@ -1,28 +1,58 @@
 import { computed, Scroll, signal, untracked, View } from 'nsh';
 import type { ViewRef } from 'nsh';
-import { OcButton, OcContextMenu, OcIcon, OcText, useOcContextMenu } from '../../components';
+import { createFilterMatcher, OcButton, OcContextMenu, OcIcon, OcRow, OcText, useOcContextMenu } from '../../components';
 import { t } from '../../foundation';
 import { hairline, useOcTheme } from '../../theme';
 import type { EditorTab } from '../app-state';
+import { resolveEditorType } from '../workspace';
 import type { EditorSlot } from './ports';
 import { shellText } from './WorkbenchLayout';
 import type { FrameProps } from './WorkbenchLayout';
 
 interface PaneProps extends FrameProps { pane: number }
 
-function TabBar(props: PaneProps) {
-  const { shell, pane } = props;
+function editorTitle(tab: EditorTab) {
+  return tab.editorId === 'card-designer' ? tab.title.replace(/\.ocdocument$/i, '') : tab.title;
+}
+
+// One set of editor actions: the sidebar lists sessions, split bars list the copies in each pane.
+export function EditorTabs(props: FrameProps & { pane?: number; filter?: string }) {
+  const { shell } = props;
+  const sidebar = props.pane === undefined;
   const theme = useOcTheme();
   const menu = useOcContextMenu();
   const { store } = shell;
   const target = signal('');
-  const state = () => store.workspace().panes[pane];
-  const select = (id: string) => store.tabs({ kind: 'activate', id }, pane);
+  const hover = signal('');
+  const focus = signal('');
+  const split = () => store.workspace().panes.length > 1;
+  const group = () => store.workspace().panes[props.pane ?? store.workspace().activePane];
+  const visible = computed(() => {
+    if (!sidebar) return group()?.tabs ?? [];
+    const matches = createFilterMatcher(props.filter ?? '');
+    return matches ? shell.allTabs().filter(tab => matches(editorTitle(tab))) : shell.allTabs();
+  });
+  const refs = new Map<string, ViewRef>();
+  const move = (id: string, key: string) => {
+    const items = visible();
+    const index = items.findIndex(t => t.id === id);
+    const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 : index + (key === 'ArrowDown' ? 1 : -1);
+    const node = refs.get(items[(next + items.length) % items.length]?.id ?? '');
+    node?.focus();
+    node?.reveal();
+  };
   const renderTab = (tab: EditorTab) => {
     const { id, pinned } = tab;
+    const { panes, activePane } = store.workspace();
+    const contains = (p: typeof panes[number]) => p.tabs.some(item => item.id === id);
+    const pane = props.pane ?? (contains(panes[activePane]!) ? activePane : panes.findIndex(contains));
+    const suffix = (sidebar && split() ? 'opened' : pane) + ':' + id;
     let node: ViewRef | null = null;
-    const active = () => state()?.active === id;
+    const active = () => group()?.active === id;
     const dirty = () => shell.ports.session?.(id)?.dirty;
+    const select = () => {
+      if (store.workspace().activePane !== pane || !active()) store.tabs({ kind: 'activate', id }, pane);
+    };
     const close = () => void shell.closeTab(id, pane);
     const options = () => [
       { key: 'close', title: t('sidebar.closeEditor'), icon: 'mdiClose' },
@@ -41,9 +71,12 @@ function TabBar(props: PaneProps) {
     };
     const dragged = (value: unknown) => {
       if (!value || typeof value !== 'object' || !('tab' in value) || !('pane' in value) || value.pane !== pane) return;
-      return state()?.tabs.find(item => item.id === value.tab && item.id !== id && !!item.pinned === !!pinned);
+      return store.workspace().panes[pane]?.tabs.find(item => item.id === value.tab && item.id !== id && !!item.pinned === !!pinned);
     };
-    return <View testID={'tab:' + pane + ':' + id} ref={r => { node = r; }}
+    const { icon, iconTone } = resolveEditorType(tab.path, store.project());
+    const closeButton = () => <OcButton iconOnly icon="mdiClose" size="sm" accessibilityLabel={t('sidebar.closeEditor')}
+      testID={'close:' + suffix} onPress={close} />;
+    return <View testID={sidebar ? 'opened:' + id : 'tab:' + suffix} ref={r => { node = r; }}
       dragValue={{ pane, tab: id }} canDrop={value => !!dragged(value)}
       onDragOver={() => target.set(id)} onDragLeave={() => target.set('')}
       onDrop={event => {
@@ -53,32 +86,62 @@ function TabBar(props: PaneProps) {
       }}
       onAuxClick={event => { if (event.button === 'middle') close(); }}
       onContextMenu={event => menu.trigger(event, options, action)}
-      style={{ flexDirection: 'row', alignItems: 'center', maxWidth: 220, gap: theme.number('space-2xs'),
-        paddingHorizontal: theme.number('space-xs'), borderLeftWidth: hairline(),
-        borderLeftColor: target() === id ? theme.staticColor('accent') : theme.staticColor('border-muted'),
-        backgroundColor: active() ? theme.color('bg-surface') : undefined,
-        borderTopWidth: 2, borderTopColor: active() ? theme.staticColor('accent') : 'transparent' }}>
-      <View testID={'activate:' + pane + ':' + id} focusable role="button"
-        accessibilityLabel={tab.title} accessibilityState={{ selected: active() }}
-        onPress={() => select(id)} captureKeys={['enter', 'space', 'shift+f10']}
-        onKeyDown={event => { if (event.key === 'F10') menu.triggerAt(node, options, action); else select(id); }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 1, height: 32 }}>
-        {pinned && <OcIcon name="mdiPin" size="sm" />}
-        <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{tab.title}</OcText>
-        {dirty() && <OcText testID={'dirty:' + pane + ':' + id} tone="accent">●</OcText>}
-      </View>
-      <OcButton iconOnly icon="mdiClose" size="sm" accessibilityLabel={t('sidebar.closeEditor')}
-        testID={'close:' + pane + ':' + id} onPress={close} />
+      onMouseEnter={() => hover.set(id)} onMouseLeave={() => hover.set('')}
+      onFocusIn={() => focus.set(id)} onFocusOut={() => focus.set('')}
+      style={sidebar ? { paddingBottom: theme.number('space-2xs'),
+        backgroundColor: target() === id ? theme.color('bg-accent-subtle') : undefined }
+        : { flexDirection: 'row', alignItems: 'center', maxWidth: 220, gap: theme.number('space-2xs'),
+          paddingHorizontal: theme.number('space-xs'), borderLeftWidth: hairline(),
+          borderLeftColor: target() === id ? theme.staticColor('accent') : theme.staticColor('border-muted'),
+          backgroundColor: active() ? theme.color('bg-surface') : undefined,
+          borderTopWidth: 2, borderTopColor: active() ? theme.staticColor('accent') : 'transparent' }}>
+      {sidebar ? <OcRow testID={'activate:' + suffix} role="option" selected={active()} focusable
+        ref={r => { if (r) refs.set(id, r); else refs.delete(id); }}
+        accessibilityLabel={editorTitle(tab)} onPress={select}
+        captureKeys={['enter', 'space', 'shift+f10', 'up', 'down', 'home', 'end']}
+        onKeyDown={event => {
+          if (event.key === 'F10') menu.triggerAt(node, options, action);
+          else if (['Home', 'End', 'ArrowUp', 'ArrowDown'].includes(event.key)) move(id, event.key);
+          else select();
+        }}
+        leading={<OcIcon name={icon} tone={iconTone} size="md" />}
+        title={<View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+          {pinned && <OcIcon name="mdiPin" size="sm" />}
+          <OcText truncate style={{ flexShrink: 1 }}>{editorTitle(tab)}</OcText>
+          {dirty() && <OcText testID={'dirty:' + suffix}> *</OcText>}
+        </View>}
+        append={<>
+          {!split() && active() && (hover() === id || focus() === id) &&
+            <OcButton iconOnly icon="mdiViewSplitVertical" size="sm" testID="split:0"
+              accessibilityLabel={shellText('拆分编辑器', 'Split Editor')} onPress={() => action('right')} />}
+          {(active() || hover() === id || focus() === id) && closeButton()}
+        </>} /> : <>
+        <View testID={'activate:' + suffix} focusable role="button"
+          accessibilityLabel={tab.title} accessibilityState={{ selected: active() }}
+          onPress={select} captureKeys={['enter', 'space', 'shift+f10']}
+          onKeyDown={event => { if (event.key === 'F10') menu.triggerAt(node, options, action); else select(); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 1, height: 32 }}>
+          {pinned && <OcIcon name="mdiPin" size="sm" />}
+          <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{tab.title}</OcText>
+          {dirty() && <OcText testID={'dirty:' + suffix} tone="accent">●</OcText>}
+        </View>
+        {closeButton()}
+      </>}
     </View>;
   };
-  return <View style={{ flexDirection: 'row', height: 36, alignItems: 'center',
+  if (sidebar) return <Scroll role="listbox" testID="opened-editors" style={{ flex: 1, minHeight: 0 }}>
+    {visible().length ? visible().map(renderTab)
+      : <OcText tone="subtle" size="sm">{t(props.filter?.trim() ? 'app.menu.filterEmpty' : 'sidebar.noOpenedEditors')}</OcText>}
+    <OcContextMenu menu={menu} />
+  </Scroll>;
+  return <View testID={'tab-bar:' + props.pane} style={{ flexDirection: 'row', height: 36, alignItems: 'center',
     backgroundColor: theme.backdrop() ? 'transparent' : theme.color('bg-base', 0.4) }}>
     <Scroll horizontal style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>{state()?.tabs.map(renderTab)}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>{visible().map(renderTab)}</View>
     </Scroll>
-    <OcButton iconOnly icon="mdiViewSplitVertical" size="sm" testID={'split:' + pane}
-      accessibilityLabel={shellText('拆分编辑器', 'Split Editor')} disabled={!state()?.active}
-      onPress={() => store.tabs({ kind: 'split', id: state()!.active, direction: 'vertical' }, pane)} />
+    <OcButton iconOnly icon="mdiViewSplitVertical" size="sm" testID={'split:' + props.pane}
+      accessibilityLabel={shellText('拆分编辑器', 'Split Editor')} disabled={!group()?.active}
+      onPress={() => store.tabs({ kind: 'split', id: group()!.active, direction: 'vertical' }, props.pane)} />
     <OcContextMenu menu={menu} />
   </View>;
 }
@@ -128,7 +191,7 @@ export function EditorPaneView(props: PaneProps) {
   return <View testID={'pane:' + pane} onFocusIn={activate} onMouseUp={activate}
     style={{ flex: 1, minHeight: 0, minWidth: 0,
       backgroundColor: theme.backdrop() ? 'transparent' : theme.color('bg-surface'), overflow: 'hidden' }}>
-    <TabBar shell={shell} pane={pane} />
+    {shell.store.workspace().panes.length > 1 && <EditorTabs shell={shell} pane={pane} />}
     <Stage shell={shell} pane={pane} />
   </View>;
 }
