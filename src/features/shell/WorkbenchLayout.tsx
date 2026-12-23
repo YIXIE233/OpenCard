@@ -3,6 +3,7 @@ import type { JSX } from 'nsh';
 import { OcButton, OcResizeHandle, OcText } from '../../components';
 import { getLocale, t } from '../../foundation';
 import { useOcTheme } from '../../theme';
+import { hairline } from '../../theme/ThemeProvider';
 import { MAX_SIDEBAR_WIDTH, SIDEBAR_COLLAPSE_THRESHOLD } from '../app-state';
 import type { ShellController } from './controller';
 import type { ShellCommand } from './ports';
@@ -41,6 +42,7 @@ export function SpaceRail(props: FrameProps) {
 
 export function WorkbenchLayout(props: FrameProps & { sidebar: JSX.Element; children?: JSX.Element }) {
   const shell = props.shell;
+  const theme = useOcTheme();
   const width = signal<number | undefined>(undefined);
   const sidebarWidth = () => width() ?? shell.layout().sidebarWidth;
   // Workspace writes (e.g. expanding a list for search) must not remount the sidebar.
@@ -58,7 +60,8 @@ export function WorkbenchLayout(props: FrameProps & { sidebar: JSX.Element; chil
         onResizeEnd={e => { shell.store.resizeSidebar(e.value); width.set(undefined); }} />
     </View>}
     <View ref={shell.anchor('shell.content')} style={{ flex: 1, minWidth: 0, minHeight: 0,
-      overflow: 'hidden', borderTopLeftRadius: 12, borderBottomLeftRadius: 12 }}>
+      backgroundColor: theme.color('bg-surface'), borderLeftWidth: hairline(), borderLeftColor: theme.staticColor('border-muted'),
+      overflow: 'hidden', borderTopLeftRadius: visible() ? 12 : 0, borderBottomLeftRadius: visible() ? 12 : 0 }}>
       {props.children}
     </View>
   </View>;
