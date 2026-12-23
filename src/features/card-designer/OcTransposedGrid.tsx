@@ -343,6 +343,6 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
       style={{ position: 'absolute', right: 0, top: editorHeight(), bottom: viewport().bottom,
         width: viewport().right, padding: hairline() }}
       thumbStyle={{ width: '100%', ...thumb('y') }} />}
-    <OcContextMenu menu={menu} />
+    <OcContextMenu menu={menu} overlayKey="grid-menu" />
   </View>;
 }

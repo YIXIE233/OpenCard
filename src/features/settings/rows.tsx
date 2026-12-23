@@ -170,8 +170,8 @@ export function TextRow(props: RowProps & {
           } : undefined}
           value={props.commitOnBlur ? draft() : props.value} placeholder={props.placeholder} mono={props.mono}
           disabled={props.disabled} fullWidth accessibilityLabel={props.title}
-          onKeyDown={event => {
-            if (!props.commitOnBlur || event.isComposing || event.key !== 'Escape') return;
+          onKeyPress={event => {
+            if (!props.commitOnBlur || event.key !== 'Escape') return;
             draft.set(props.value);
             input?.blur();
           }}

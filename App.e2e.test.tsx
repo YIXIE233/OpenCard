@@ -199,10 +199,11 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   ]) {
     await press('grid-configure:block:base');
     const categoryItem = `role:menuitem[${category}]`;
-    const fieldItem = `role:menuitem[${field}]`;
+    const fieldItem = `id:grid-menu/sub:choice:field:${key}`;
     await app.waitFor(categoryItem);
     await app.hover(categoryItem);
     await app.waitFor(fieldItem);
+    expect(app.accessibility(fieldItem)?.label).toBe(field);
     await app.press(fieldItem);
     await ready('grid-row:4:base' + key);
   }

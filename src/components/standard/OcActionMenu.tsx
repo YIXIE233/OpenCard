@@ -143,6 +143,7 @@ export function OcActionMenu(props: OcActionMenuProps) {
     const titleText = actionTitleText(entry);
     return (
       <View
+        testID={props.overlayKey + ':' + entry.key}
         ref={(n: ViewRef | null) => {
           if (n) branchRefs.set(entry.key, n); else branchRefs.delete(entry.key);
         }}

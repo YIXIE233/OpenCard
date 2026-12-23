@@ -5,8 +5,8 @@ import {
 import { importedPreset } from './presets';
 
 const start = () => open('./SettingsTestApp.tsx', { platform: 'windows', width: 1100, height: 800 });
-const startPage = (width = 1440) => open('./SettingsTestApp.tsx', {
-  platform: 'windows', width, height: 900, host: { params: { fullPage: true } },
+const startPage = (width = 1440, platform: 'windows' | 'linux' = 'windows') => open('./SettingsTestApp.tsx', {
+  platform, width, height: 900, host: { params: { fullPage: true } },
 });
 
 const has = (texts: string[], needle: string) => expect(texts.some((x) => x.includes(needle))).toBe(true);
@@ -82,7 +82,8 @@ test('collaboration keeps the default author stable and normalizes nested commit
 });
 
 test('full-page category focus moves independently from selection, with the reference header and field sizes', async () => {
-  const app = await startPage();
+  // The pinned headless runner only sends raw View key events on simulated Linux.
+  const app = await startPage(1440, 'linux');
   const first = 'id:settings-tab-general';
   const last = 'id:settings-tab-versionControl';
   const toggle = app.layout('id:settings-list-toggle')!;
@@ -116,7 +117,7 @@ test('collaboration stacks editors on narrow windows and aligns them with the la
 });
 
 test('collaboration cancels drafts on Escape and keeps committed edits dirty across category changes until Save', async () => {
-  const app = await startPage();
+  const app = await startPage(1440, 'linux');
   const save = 'id:settings-save';
   const name = 'id:settings-input-committerName';
   await app.press('id:settings-tab-versionControl');
