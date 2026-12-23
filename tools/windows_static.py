@@ -27,7 +27,7 @@ def run(reference, output, executable):
         subprocess.run(["nsh", "test", "App.e2e.test.tsx", "--target", "windows", "--headless",
                         "--filter", "Repeatability:"], cwd=ROOT, check=True, stdout=log, stderr=subprocess.STDOUT)
     for name, path in files.items():
-        if path.stat().st_mtime_ns == previous.get(path):
+        if not path.is_file() or path.stat().st_mtime_ns == previous.get(path):
             raise ValueError(f"Stale screenshot: {path}")
         shutil.copyfile(path, output / ("ours-" + name))
     # Run a private copy so cargo test can relink its own executable during comparison.
