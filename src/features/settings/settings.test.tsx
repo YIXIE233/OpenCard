@@ -120,7 +120,7 @@ test('collaboration cancels drafts on Escape and keeps committed edits dirty acr
   const save = 'id:settings-save';
   const name = 'id:settings-input-committerName';
   await app.press('id:settings-tab-versionControl');
-  await app.press(name);
+  await app.clear(name);
   await app.type(name, 'Discard');
   expect(app.value(name)).toBe('Discard');
   expect(app.enabled(save)).toBe(false);
