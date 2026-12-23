@@ -94,6 +94,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const theme = useOcTheme();
   const page = linkedSignal<SettingsCategoryKey>(() => props.initialPage ?? 'general');
   const activeTab = linkedSignal(() => page());
+  const listFocused = signal(false);
+  let tabList: ViewRef | null = null;
   const tabs = new Map<SettingsCategoryKey, ViewRef>();
   const query = signal('');
   const search = signal(false);
@@ -158,10 +160,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
     return SEARCH_INDEX.filter(e =>
       normalize(e.zh).includes(q) || normalize(e.en).includes(q) || normalize(e.focusKey).includes(q));
   };
-  const focusTab = (index: number) => {
-    const key = CATEGORIES[(index + CATEGORIES.length) % CATEGORIES.length]!.key;
-    activeTab.set(key);
-    queueMicrotask(() => tabs.get(key)?.focus());
+  // Keep native focus on one tab stop. Moving the list cursor must not unmount
+  // the focused target or race an Enter press against a pending focus change.
+  const onCategoryKey = (key: string) => {
+    const i = CATEGORIES.findIndex(c => c.key === activeTab());
+    const count = CATEGORIES.length;
+    if (key === 'ArrowDown') activeTab.set(CATEGORIES[(i + 1) % count]!.key);
+    else if (key === 'ArrowUp') activeTab.set(CATEGORIES[(i + count - 1) % count]!.key);
+    else if (key === 'Home') activeTab.set(CATEGORIES[0]!.key);
+    else if (key === 'End') activeTab.set(CATEGORIES[count - 1]!.key);
+    else if ((key === 'Enter' || key === ' ') && i >= 0) go(activeTab());
   };
   const sidebar = (
     <View style={{ flexDirection: 'column', gap: theme.number('space-2xs'), minWidth: 0,
@@ -201,19 +209,21 @@ export function SettingsDialog(props: SettingsDialogProps) {
           ))}
         </View>
       ) : null}
-      {!collapsed() && <View role="listbox" accessibilityLabel={t('settings.title')} style={{ gap: theme.number('space-2xs') }}>
-        {CATEGORIES.map((c, i) => (
+      {!collapsed() && <View role="listbox" accessibilityLabel={t('settings.title')} style={{ gap: theme.number('space-2xs') }}
+        ref={node => { tabList = node; }} focusable
+        onFocus={() => listFocused.set(true)} onBlur={() => listFocused.set(false)}
+        accessibilityActiveDescendant={listFocused() ? tabs.get(activeTab()) : undefined}
+        captureKeys={['up', 'down', 'home', 'end', 'enter', 'space']}
+        onKeyDown={event => { if (!event.isComposing) onCategoryKey(event.key); }}>
+        {CATEGORIES.map(c => (
           <OcRow testID={'settings-tab-' + c.key} role="option" selected={page() === c.key}
             ref={node => { if (node) tabs.set(c.key, node); else tabs.delete(c.key); }}
-            focusable={activeTab() === c.key} onFocus={() => activeTab.set(c.key)}
+            focusable={false} active={listFocused() && activeTab() === c.key}
             accessibilityLabel={labelOf(c)} leading={<OcIcon name={c.icon} />} title={<OcText truncate>{labelOf(c)}</OcText>}
-            onPress={() => { go(c.key); focusTab(i); }} captureKeys={['up', 'down', 'home', 'end', 'enter', 'space']}
-            onKeyDown={event => {
-              if (event.key === 'ArrowDown') focusTab(i + 1);
-              else if (event.key === 'ArrowUp') focusTab(i - 1);
-              else if (event.key === 'Home') focusTab(0);
-              else if (event.key === 'End') focusTab(CATEGORIES.length - 1);
-              else if (event.key === 'Enter' || event.key === ' ') go(c.key);
+            onPress={() => {
+              go(c.key);
+              activeTab.set(c.key);
+              queueMicrotask(() => tabList?.focus());
             }} />
         ))}
       </View>}
