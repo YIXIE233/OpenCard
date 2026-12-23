@@ -45,6 +45,7 @@ fn normalize_reference_path(value: &str) -> bool {
     if path.is_empty() { return false; }
     let segments: Vec<&str> = path.split('/').collect();
     if segments.iter().any(|seg| seg.is_empty() || *seg == "." || *seg == ".."
+        || !unicode_normalization::is_nfc(seg)
         || seg.chars().any(|c| c < ' ' || c == '\u{7f}' || "<>:\"|?*#".contains(c))
         || seg.ends_with('.') || seg.ends_with(' ') || is_windows_reserved(seg)) { return false; }
     !(segments[0].eq_ignore_ascii_case(".opencard")
@@ -63,7 +64,7 @@ pub fn parse_package_qualifier(value: &str) -> Option<PackageQualifier> {
     if segments.len() != 2 { return None; }
     Some(PackageQualifier { author: normalize_segment(segments[0])?, name: normalize_segment(segments[1])?, version })
 }
-/// scopedResourcePath.referenceSyntaxIsValid (minus the NFC segment check).
+/// scopedResourcePath.referenceSyntaxIsValid, including the NFC requirement on each segment.
 pub fn reference_syntax_is_valid(reference: &str) -> bool {
     let r = reference.trim();
     match r.find('#') { None => normalize_reference_path(r), Some(0) => normalize_reference_path(&r[1..]),

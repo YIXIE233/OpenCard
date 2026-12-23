@@ -74,8 +74,29 @@ pub struct CellProjection {
     pub inherited_from: Option<String>,
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct WorkbookReport {
+    pub added_cards: usize,
+    pub renamed_blocks: usize,
+    pub updated_cells: usize,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct CellMetadata {
+    pub control_type: String,
+    pub field_type: String,
+    pub enum_options: Vec<String>,
+    pub nullable: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GridCommand {
+    SetAdditionalFieldDefinition {
+        block_id: String,
+        field_key: String,
+        definition_json: String,
+    },
     Edit {
         card_id: String,
         block_id: String,

@@ -225,7 +225,7 @@ fn inherited_from_blueprint(cell: &CardDataCell) -> bool {
     cell.inherited && cell.inherited_from.as_deref().map_or(true, str::is_empty)
 }
 
-fn validation_values(definition: &CardFieldDefinition) -> Vec<String> {
+pub fn validation_values(definition: &CardFieldDefinition) -> Vec<String> {
     if definition.field_type == "boolean" {
         return vec!["true".into(), "false".into()];
     }

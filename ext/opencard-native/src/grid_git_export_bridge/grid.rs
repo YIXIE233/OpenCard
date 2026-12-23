@@ -360,8 +360,9 @@ impl OcTransposedGridHandle {
     /// Project one cell value with inheritance state and read origin.
     pub fn cell_projection(&self, card_id: String, block_id: String, field_key: String) -> Result<String, String> {
         let session = self.session()?;
-        let projection = CardIndex::new(session)
-            .map_err(|error| oc_string(&error))?
+        let index = CardIndex::new(session).map_err(|error| oc_string(&error))?;
+        let metadata = index.cell_metadata(&block_id, &field_key).map_err(|error| oc_string(&error))?;
+        let projection = index
             .project(&card_id, &block_id, &field_key, &mut ReadTicket::default())
             .map_err(|error| oc_string(&error))?;
         let state = match projection.state {
@@ -371,6 +372,12 @@ impl OcTransposedGridHandle {
         };
         Ok(json!({
             "state": state,
+            "controlType": metadata.control_type,
+            "fieldType": metadata.field_type,
+            "enumOptions": metadata.enum_options,
+            "nullable": metadata.nullable,
+            "inherited": state == "inherited",
+            "overridden": state == "overridden",
             "value": projection.value,
             "inheritedFrom": projection.inherited_from,
             "at": {
@@ -417,6 +424,13 @@ impl OcTransposedGridHandle {
     /// Rename one blueprint block.
     pub fn rename_block(&mut self, block_id: String, name: String) -> Result<String, String> {
         self.apply_commands(&[GridCommand::RenameBlock { block_id, name }])
+    }
+
+    /// Merge the supplied field schema into this block as a single undoable edit.
+    pub fn set_additional_field_definition(
+        &mut self, block_id: String, field_key: String, definition_json: String,
+    ) -> Result<String, String> {
+        self.apply_commands(&[GridCommand::SetAdditionalFieldDefinition { block_id, field_key, definition_json }])
     }
 
     /// Set the parent cards of one combination instance from a JSON array.
@@ -528,9 +542,9 @@ impl OcTransposedGridHandle {
         };
         let outcome = tokio::task::spawn_blocking(move || {
             let base = session.revision();
-            let result = (|| -> Result<Vec<ReadDependency>, String> {
+            let result = (|| -> Result<_, String> {
                 let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
-                session.import_card_data(base, &model, &bytes).map_err(|error| oc_string(&error))
+                session.import_card_data_report(base, &model, &bytes).map_err(|error| oc_string(&error))
             })();
             let rev = session.revision().0;
             (session, model, rev, result)
@@ -542,9 +556,11 @@ impl OcTransposedGridHandle {
             handle.session = Some(session);
             handle.model = Some(model);
         });
-        let changes = result?;
+        let (changes, report) = result?;
         this.with_mut(|handle| handle.rebuild())?;
-        Ok(json!({"rev": rev.to_string(), "changes": encode_changes(&changes)}).to_string())
+        Ok(json!({"rev": rev.to_string(), "changes": encode_changes(&changes),
+            "addedCards":report.added_cards, "renamedBlocks":report.renamed_blocks,
+            "updatedCells":report.updated_cells, "warnings":report.warnings}).to_string())
     }
 
     /// Export the locale dictionary workbook to a native file path.

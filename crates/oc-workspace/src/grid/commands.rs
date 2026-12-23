@@ -23,6 +23,15 @@ impl CardIndex<'_> {
         };
         let field = |c: &str, b: &str, k: &str| ReadDependency::Field(dependency(c, b, k));
         match cmd {
+            GridCommand::SetAdditionalFieldDefinition {
+                block_id,
+                field_key,
+                definition_json,
+            } => {
+                let node = block(block_id)?;
+                let patch = definition_patch(s, node, field_key, definition_json)?;
+                Ok((Some(patch), field(BLUEPRINT_CARD_ID, block_id, field_key)))
+            }
             GridCommand::AddInstance { name } | GridCommand::AddWithId { name, .. } => {
                 let mut n = self.cards.len() + 1;
                 while self.cards.contains_key(&format!("instance-{n}")) {
@@ -128,6 +137,75 @@ impl CardIndex<'_> {
         }
     }
 }
+fn definition_patch(
+    s: &Source,
+    node: oc_domain::source::NodeId,
+    key: &str,
+    patch: &str,
+) -> Result<Splice, OcError> {
+    use oc_domain::{
+        card::is_non_overridable_field, card_schema::parse_additional_field_definitions,
+        json_value::JsonValue,
+    };
+    if is_non_overridable_field(key) || matches!(key, "__proto__" | "prototype" | "constructor") {
+        return Err(err("reserved field"));
+    }
+    let definitions = child(s, node, "additionalFieldDefinition");
+    let mut definition = definitions
+        .and_then(|fields| child(s, fields, key))
+        .and_then(|id| value(s, id))
+        .unwrap_or_else(|| json!({}));
+    let patch: Value = serde_json::from_str(patch).map_err(err)?;
+    let delta = patch
+        .as_object()
+        .ok_or_else(|| err("expected field definition"))?;
+    let object = definition
+        .as_object_mut()
+        .ok_or_else(|| err("invalid existing field definition"))?;
+    for (k, v) in delta {
+        match k.as_str() {
+            "title" if !v.is_string() && !v.is_null() => return Err(err("invalid field title")),
+            "defaultValue" if !v.is_null() && !stored(v) => {
+                return Err(err("invalid defaultValue"));
+            }
+            "options"
+                if !v
+                    .as_array()
+                    .is_some_and(|options| options.iter().all(Value::is_string)) =>
+            {
+                return Err(err("invalid options"));
+            }
+            "nullable" | "multiline" if !v.is_boolean() => return Err(err("invalid field flag")),
+            _ => (),
+        }
+        object.insert(
+            if k == "type" {
+                "fieldType".to_owned()
+            } else {
+                k.clone()
+            },
+            v.clone(),
+        );
+    }
+    let wrapper = json!({(key):definition}).to_string();
+    let parsed = JsonValue::parse(&wrapper).map_err(err)?;
+    let schema = parse_additional_field_definitions(&parsed, &[], text(s, node, "type"));
+    let field = schema
+        .get(key)
+        .ok_or_else(|| err("unsupported field definition"))?;
+    if definition
+        .get("fieldType")
+        .is_some_and(|v| v != &field.field_type.as_str())
+    {
+        return Err(err("invalid field type"));
+    }
+    match definitions {
+        Some(fields) => s.set_member(fields, key, definition.to_string().as_bytes()),
+        None => s.set_member(node, "additionalFieldDefinition", wrapper.as_bytes()),
+    }
+    .map_err(err)
+}
+
 fn stored(v: &Value) -> bool {
     match v {
         Value::String(_) => true,
@@ -191,6 +269,15 @@ impl Session {
         grid: &TransposedGridModel,
         bytes: &[u8],
     ) -> Result<Vec<ReadDependency>, OcError> {
+        self.import_card_data_report(base, grid, bytes)
+            .map(|(changes, _)| changes)
+    }
+    pub fn import_card_data_report(
+        &mut self,
+        base: DocRev,
+        grid: &TransposedGridModel,
+        bytes: &[u8],
+    ) -> Result<(Vec<ReadDependency>, WorkbookReport), OcError> {
         let input = CardIndex::new(self)?.workbook(grid)?;
         let result = import_card_workbook(
             bytes,
@@ -198,6 +285,12 @@ impl Session {
             &input.export_instance_ids,
             &input.face_groups,
         )?;
+        let report = WorkbookReport {
+            added_cards: result.new_instances.len(),
+            renamed_blocks: result.block_renames.len(),
+            updated_cells: result.updates.len(),
+            warnings: result.warnings,
+        };
         let mut commands = vec![];
         for instance in result.new_instances {
             commands.push(GridCommand::AddWithId {
@@ -230,6 +323,7 @@ impl Session {
             })
         }
         self.grid_batch(base, &commands)
+            .map(|changes| (changes, report))
     }
 }
 
@@ -260,6 +354,48 @@ mod tests {
             value: c.value,
             ticket,
         }
+    }
+
+    #[test]
+    fn definition_patch_projects_typed_defaults_and_preserves_siblings() {
+        let mut session = sample();
+        let update = |key: &str, value: Value| GridCommand::SetAdditionalFieldDefinition {
+            block_id: "b".into(),
+            field_key: key.into(),
+            definition_json: value.to_string(),
+        };
+        session.grid_batch(session.revision(), &[
+            update("team", json!({"title":"Team","type":"string","defaultValue":"A","options":["A","B"],"nullable":true})),
+            update("flag", json!({"fieldType":"boolean","defaultValue":"true"})),
+            update("team", json!({"title":"Group","defaultValue":"B"})),
+        ]).unwrap();
+        let index = CardIndex::new(&session).unwrap();
+        let meta = index.cell_metadata("b", "team").unwrap();
+        assert_eq!(meta.control_type, "select");
+        assert_eq!(meta.enum_options, ["A", "B"]);
+        assert!(meta.nullable);
+        assert_eq!(
+            index.cell_metadata("b", "flag").unwrap().control_type,
+            "boolean"
+        );
+        let cell = index
+            .project("a", "b", "team", &mut ReadTicket::default())
+            .unwrap();
+        assert_eq!(cell.value, "B");
+        assert_eq!(cell.state, CellProjectionState::Inherited);
+        let base = session.revision();
+        assert!(
+            session
+                .grid_batch(
+                    base,
+                    &[
+                        update("team", json!({"defaultValue":"A"})),
+                        update("id", json!({"fieldType":"string"}))
+                    ]
+                )
+                .is_err()
+        );
+        assert_eq!(session.revision(), base);
     }
     fn edit(id: &str, v: &str) -> GridCommand {
         GridCommand::Edit {

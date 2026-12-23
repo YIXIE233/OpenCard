@@ -188,7 +188,7 @@ pub fn parse_additional_field_definitions(
                 field_type,
                 title,
                 category,
-                default: None,
+                default: raw.get("defaultValue").and_then(card_stored_value_from_json),
                 non_overridable: false,
                 editor_options,
             },
