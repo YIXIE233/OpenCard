@@ -15,7 +15,7 @@ export function editorSearch(
   const close = () => {
     generation++;
     open.set(false);
-    restore();
+    queueMicrotask(restore);
   };
   const show = async (replace: boolean) => {
     const request = ++generation;

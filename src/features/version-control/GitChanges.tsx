@@ -69,7 +69,7 @@ export function CommitDialog(props: { git: GitController; open: boolean; close()
     if (props.git.notice() && !props.git.error()) props.close();
   };
   return <OcDialog open={props.open} title={t('editorUi.checkpoint')} onRequestClose={props.close} dismissible={!props.git.busy()}>
-    {props.git.error() && <OcText tone="danger">{props.git.error()}</OcText>}
+    {props.git.error() ? <OcText tone="danger">{props.git.error()}</OcText> : null}
     <View style={{ flexDirection: 'row', gap: 4 }}>
       <OcButton testID="git-stage-all" size="sm" label={label('全部暂存', 'Stage all')}
         disabled={props.git.busy() || props.git.blocked() ||

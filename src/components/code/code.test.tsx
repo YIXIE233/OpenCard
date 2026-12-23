@@ -149,9 +149,9 @@ test('code and diff editors use scoped find, replace and adaptive minimaps witho
   expect(app.shows('id:oc-code-minimap-viewport')).toBe(true);
   await app.waitFor('id:oc-code-minimap-frame', { timeout: 10000 });
   expect(app.shows('id:oc-code-minimap-unavailable')).toBe(false);
-  await app.press('id:oc-code-editor-surface');
   await app.keyboard.press('ctrl+f');
   await app.waitFor('id:oc-code-needle');
+  expect(app.shows('id:oc-diff-needle')).toBe(false);
   expect(app.shows('id:oc-code-replacement')).toBe(false);
   await app.keyboard.press('escape');
   await app.waitUntil(() => !app.shows('id:oc-code-needle'));

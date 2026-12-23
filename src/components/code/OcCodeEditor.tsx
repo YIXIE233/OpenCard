@@ -15,6 +15,7 @@ export interface OcCodeEditorProps {
   language?: string;
   filename?: string;
   readOnly?: boolean;
+  autoFocus?: boolean;
   showMinimap?: boolean;
   testID?: string;
   onChange?: (value: string) => void;
@@ -64,6 +65,7 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
         <View style={{ backgroundColor: theme.color('bg-raised'), gap: 4, paddingHorizontal: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Input testID="oc-code-needle" value={query()} autoFocus style={{ flex: 1, minWidth: 0 }}
+              onFocus={find.focus} onBlur={find.blur} onKeyPress={e => { if (e.key === 'Escape') find.close(); }}
               placeholder={t('editorUi.code.find')}
               onChange={(e) => query.set(e.value)}
               onSubmit={() => editorRef()?.run('findNext')} />
@@ -80,6 +82,7 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
           </View>
           {find.replacing() && !props.readOnly && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Input testID="oc-code-replacement" value={replacement()} placeholder={t('editorUi.code.replaceWith')}
+              onFocus={find.focus} onBlur={find.blur} onKeyPress={e => { if (e.key === 'Escape') find.close(); }}
               style={{ flex: 1, minWidth: 0 }}
               onChange={(e) => replacement.set(e.value)} />
             <OcButton testID="oc-code-replace" size="sm" label={t('editorUi.code.replace')} disabled={props.readOnly || !query()}
@@ -98,6 +101,9 @@ export function OcCodeEditor(props: OcCodeEditorProps) {
           value={text()}
           language={language()}
           readOnly={props.readOnly}
+          autoFocus={props.autoFocus}
+          onFocus={find.focus}
+          onBlur={find.blur}
           fontFamily={theme.token('font-mono')}
           fontSize={13}
           lineHeight={20}
