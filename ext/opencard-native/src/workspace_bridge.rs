@@ -176,7 +176,7 @@ impl OcWorkspaceSession {
 
     /// Resolve a project's active language to the bindings consumed by exports and editor labels.
     pub fn dictionary_values(&self, language: String) -> Result<String, String> {
-        let project = self.project_ref()?;
+        let Some(project) = self.project.as_ref() else { return Ok("{}".into()) };
         if !project.root.join(".opencard/locale.json").is_file() {
             return Ok("{}".into());
         }
@@ -263,6 +263,16 @@ impl OcWorkspaceSession {
     /// Open a structured document session; returns ids and rev 0 as JSON.
     pub fn open_document(&mut self, path: String) -> Result<String, String> {
         self.open_document_sync(&path)
+    }
+
+    /// Create a clean, in-memory OpenCard even without a project.
+    pub fn create_card_draft(&mut self, name: String) -> Result<String, String> {
+        self.create_card_draft_sync(&name)
+    }
+
+    /// Bind the live session to the chosen file only after a successful write.
+    pub fn save_card_as(&mut self, session_id: String, path: String) -> Result<(), String> {
+        self.save_card_as_sync(&session_id, &path)
     }
 
     /// Drop a document session (unsaved edits are discarded).
@@ -538,7 +548,9 @@ impl OcWorkspaceSession {
     /// revision counters are independent; only the aggregate gets a new id.
     pub(crate) fn freeze_all(&self) -> Result<CommittedFreeze, String> {
         let mut sources = BTreeMap::new();
-        for session in self.sessions.values().filter(|s| s.target.family == oc_workspace::ResourceFamily::Card) {
+        for session in self.sessions.values().filter(|s| {
+            s.target.family == oc_workspace::ResourceFamily::Card && !documents::detached(s)
+        }) {
             for (path, source) in session.freeze().sources() {
                 if sources.insert(path.clone(), source.clone()).is_some() {
                     return Err(format!("duplicate source path in freeze: {path}"));

@@ -120,7 +120,7 @@ impl OcCardViewportHandle {
         let (doc, env) = workspace.with(|s| -> Result<_, String> {
             let live = s.sessions.get(&session_id).ok_or("session closed")?;
             let view = crate::studio::card_view(live)?;
-            Ok((parse_document(view.source().as_bytes())?, s.resource_env().ok_or("project closed")?))
+            Ok((parse_document(view.source().as_bytes())?, s.resource_env().unwrap_or_else(|| ProjectResourceEnv::new(""))))
         })?;
         self.install(doc, env, face, instance, scope)
     }

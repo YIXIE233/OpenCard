@@ -87,6 +87,79 @@ fn write_card(root: &Path, name: &str) {
 }
 
 #[test]
+fn blank_cards_have_independent_ids_and_no_file_until_first_save() {
+    let root = tempfile::tempdir().unwrap();
+    let (handle, _events) = WorkspaceHandle::new();
+    let mut ws = OcWorkspaceSession::new(handle);
+    let draft = parse(&ws.create_card_draft("UNTITLED.ocdocument".into()).unwrap());
+    let id = draft["sessionId"].as_str().unwrap();
+    assert_eq!(draft["dirty"], false);
+    assert_eq!(ws.dictionary_values("en-US".into()).unwrap(), "{}");
+    assert!(ws.save_document_sync(id).is_err());
+    assert!(ws.freeze_all().is_err());
+    assert!(ws.create_card_draft("../invalid.ocdocument".into()).is_err());
+    let view = parse(&ws.designer(id.into(), "front".into()).unwrap());
+    assert_eq!(view["title"], "UNTITLED");
+    let bytes = ws.sessions[id].source().as_bytes().to_vec();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert!(text.starts_with("{\n  \"type\": \"card-document\",\n  \"id\": \"card-document-"));
+    assert!(text.ends_with("\n  \"instances\": []\n}"));
+    let doc = parse(text);
+    assert_eq!(doc["width"], "63");
+    assert_eq!(doc["height"], "88");
+    assert_eq!(doc["faces"]["front"]["children"], json!([]));
+    assert_eq!(doc["faces"]["back"]["background"], "#FFFFFF");
+    assert_ne!(doc["faces"]["front"]["id"], doc["faces"]["back"]["id"]);
+    let second = parse(&ws.create_card_draft("UNTITLED-2.ocdocument".into()).unwrap());
+    let id2 = second["sessionId"].as_str().unwrap();
+    let other = parse(std::str::from_utf8(ws.sessions[id2].source().as_bytes()).unwrap());
+    assert_ne!(other["id"], doc["id"]);
+    assert_eq!(other["name"], "UNTITLED-2");
+    ws.open_project_sync(root.path().to_str().unwrap()).unwrap();
+    assert!(!root.path().join("UNTITLED.ocdocument").exists());
+    ws.save_card_as(id.into(), "chosen.ocdocument".into()).unwrap();
+    assert_eq!(fs::read(root.path().join("chosen.ocdocument")).unwrap(), bytes);
+    assert_eq!(parse(&ws.open_document_sync("chosen.ocdocument").unwrap())["sessionId"], id);
+    assert!(ws.save_card_as(id2.into(), "chosen.ocdocument".into()).is_err());
+    assert!(ws.save_card_as(id2.into(), "../escape.ocdocument".into()).is_err());
+    assert!(ws.save_card_as(id2.into(), "bad.txt".into()).is_err());
+    assert_eq!(ws.freeze_all().unwrap().sources().len(), 1);
+    ws.close_project_sync().unwrap();
+    assert!(ws.sessions.contains_key(id2));
+    assert!(!ws.sessions.contains_key(id));
+}
+
+#[test]
+fn draft_save_errors_and_project_switches_keep_history_and_external_destination() {
+    let root = tempfile::tempdir().unwrap();
+    let mut ws = session_with_project(root.path());
+    let draft = parse(&ws.create_card_draft("UNTITLED.ocdocument".into()).unwrap());
+    let id = draft["sessionId"].as_str().unwrap();
+    let intent = json!({
+        "sessionId": id, "sessionEpoch": draft["sessionEpoch"], "baseRev": "0",
+        "clientSeq": 1, "segments": ["name"], "op": { "kind": "setJson", "value": "\"编辑\"" },
+    });
+    assert_eq!(parse(&ws.dispatch_intent_sync(&intent.to_string()).unwrap())["status"], "committed");
+    fs::create_dir(root.path().join("directory.ocdocument")).unwrap();
+    assert!(ws.save_card_as(id.into(), "directory.ocdocument".into()).is_err());
+    assert_eq!(ws.sessions[id].target.path, draft["path"]);
+    assert!(ws.sessions[id].is_dirty());
+    let other = tempfile::tempdir().unwrap();
+    ws.open_project_sync(other.path().to_str().unwrap()).unwrap();
+    assert!(ws.sessions[id].is_dirty());
+    ws.close_project_sync().unwrap();
+    let file = root.path().join("saved.ocdocument");
+    ws.save_card_as(id.into(), file.to_str().unwrap().into()).unwrap();
+    assert_eq!(parse(&fs::read_to_string(&file).unwrap())["name"], "编辑");
+    assert!(!ws.sessions[id].is_dirty());
+    ws.undo_document_sync(id).unwrap();
+    assert!(ws.sessions[id].is_dirty());
+    assert!(ws.save_document_sync(id).unwrap());
+    assert_eq!(parse(&fs::read_to_string(&file).unwrap())["name"], "UNTITLED");
+    assert!(!ws.save_document_sync(id).unwrap());
+}
+
+#[test]
 fn document_dispatch_undo_save_and_freeze() {
     let root = temp_root("doc");
     write_card(&root, "a.ocdocument");

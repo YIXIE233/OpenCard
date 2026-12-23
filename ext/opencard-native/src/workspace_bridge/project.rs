@@ -34,7 +34,7 @@ impl OcWorkspaceSession {
         }
         self.flush_pending_reliable();
         if self.project.is_some() {
-            let dirty = self.sessions.values().any(|s| s.is_dirty());
+            let dirty = self.sessions.values().any(|s| !super::documents::detached(s) && s.is_dirty());
             if dirty {
                 return Err("project has unsaved sessions; save or close them first".into());
             }
@@ -81,7 +81,7 @@ impl OcWorkspaceSession {
         self.flush_pending_reliable();
         self.project = None;
         self.covers.clear();
-        self.sessions.clear();
+        self.sessions.retain(|_, s| super::documents::detached(s));
         Ok(json!({ "closed": true }).to_string())
     }
 

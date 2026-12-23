@@ -3,8 +3,45 @@
 
 use super::OcWorkspaceSession;
 use oc_domain::{Ack, DocRev, EditOp, FieldAddr, Intent, SessionId};
-use oc_workspace::{AddressAdapter, TextAddress};
+use oc_workspace::{AddressAdapter, CommittedFreeze, ResourceFamily, Session, TextAddress};
 use serde_json::{Value, json};
+use std::path::Path;
+use uuid::Uuid;
+
+pub(super) fn detached(session: &Session) -> bool {
+    session.target.path.starts_with("draft://") || Path::new(&session.target.path).is_absolute()
+}
+
+// Match the original JSON.stringify(..., null, 2) ordering and lack of trailing LF.
+fn blank_card(name: &str) -> String {
+    let name = json!(name);
+    let card = Uuid::new_v4();
+    let front = Uuid::new_v4();
+    let back = Uuid::new_v4();
+    format!(r##"{{
+  "type": "card-document",
+  "id": "card-document-{card}",
+  "name": {name},
+  "version": "1.0.0",
+  "width": "63",
+  "height": "88",
+  "faces": {{
+    "front": {{
+      "type": "card-face",
+      "id": "card-face-{front}",
+      "background": "#FFFFFF",
+      "children": []
+    }},
+    "back": {{
+      "type": "card-face",
+      "id": "card-face-{back}",
+      "background": "#FFFFFF",
+      "children": []
+    }}
+  }},
+  "instances": []
+}}"##)
+}
 
 impl OcWorkspaceSession {
     /// Mint the next bridge session id (s1, s2, ...).
@@ -14,9 +51,65 @@ impl OcWorkspaceSession {
         id
     }
 
+    pub(super) fn create_card_draft_sync(&mut self, name: &str) -> Result<String, String> {
+        self.flush_pending_reliable();
+        let mut target = TextAddress::parse(crate::desktop::leaf(name)?).map_err(|e| e.to_string())?;
+        let stem = name.strip_suffix(".ocdocument").filter(|s| !s.is_empty()).ok_or("Expected an OpenCard filename")?;
+        let source = oc_domain::source::Source::from_str(&blank_card(stem)).map_err(|e| format!("{e:?}"))?;
+        let id = self.mint_session_id();
+        target.path = format!("draft://{}/{name}", Uuid::new_v4());
+        let session = Session::new(SessionId(id.clone()), 0, target, source);
+        let info = session_info_json(&session);
+        self.sessions.insert(id, session);
+        Ok(info)
+    }
+
+    pub(super) fn save_card_as_sync(&mut self, id: &str, path: &str) -> Result<(), String> {
+        self.flush_pending_reliable();
+        let file = Path::new(path);
+        let adapter = if file.is_absolute() { None } else { Some(self.project_ref()?.adapter.clone()) };
+        let target = if let Some(adapter) = &adapter {
+            adapter.resolve(path).map_err(|e| e.to_string())?
+        } else {
+            let name = file.file_name().and_then(|s| s.to_str()).ok_or("Invalid file name")?;
+            let mut target = TextAddress::parse(name).map_err(|e| e.to_string())?;
+            target.path = path.to_string();
+            target
+        };
+        let current = self.sessions.get(id).ok_or("Session closed")?;
+        if current.target.family != ResourceFamily::Card || target.family != ResourceFamily::Card {
+            return Err("Expected an OpenCard document".into());
+        }
+        let full_path = |p: &str| self.project.as_ref().map_or_else(|| Path::new(p).to_owned(), |proj| proj.root.join(p));
+        let destination = full_path(path);
+        let canonical = destination.canonicalize().ok();
+        for other in self.sessions.values().filter(|s| s.id.0 != id && !s.target.path.starts_with("draft://")) {
+            let existing = full_path(&other.target.path);
+            if existing == destination || canonical.is_some() && existing.canonicalize().ok() == canonical {
+                return Err("Destination already has an open editor".into());
+            }
+        }
+        let session = self.sessions.get_mut(id).ok_or("Session closed")?;
+        let (rev, bytes) = session.begin_save();
+        let written = if let Some(adapter) = adapter {
+            let freeze = CommittedFreeze::new(rev, [(path.to_owned(), session.source().clone())].into());
+            adapter.write_freeze(&freeze, path).map_err(|e| e.to_string())
+        } else {
+            crate::desktop::write(file, &bytes)
+        };
+        if let Err(error) = written {
+            session.abort_save(rev);
+            return Err(error);
+        }
+        session.mark_saved(rev, &bytes).map_err(|e| e.to_string())?;
+        session.target = target;
+        Ok(())
+    }
+
     /// Open a document through the project AddressAdapter.
     pub(super) fn open_document_sync(&mut self, path: &str) -> Result<String, String> {
         self.flush_pending_reliable();
+        TextAddress::parse(path).map_err(|e| e.to_string())?;
         if let Some(session) = self.sessions.values().find(|s| s.target.path == path) {
             return Ok(session_info_json(session));
         }
@@ -87,6 +180,18 @@ impl OcWorkspaceSession {
     /// Save a session through the adapter; false when nothing was dirty.
     pub(super) fn save_document_sync(&mut self, session_id: &str) -> Result<bool, String> {
         self.flush_pending_reliable();
+        let session = self.sessions.get(session_id).ok_or("Session closed")?;
+        if session.target.path.starts_with("draft://") {
+            return Err("Choose a destination for the draft".into());
+        }
+        if Path::new(&session.target.path).is_absolute() {
+            if !session.is_dirty() {
+                return Ok(false);
+            }
+            let path = session.target.path.clone();
+            self.save_card_as_sync(session_id, &path)?;
+            return Ok(true);
+        }
         let adapter = self.project_ref()?.adapter.clone();
         save_with_adapter(&adapter, self.sessions.get_mut(session_id), session_id)
     }
