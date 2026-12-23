@@ -133,6 +133,7 @@ export interface GitDiffSession {
   close(): Promise<void>;
 }
 export interface GitWorkbenchPorts {
+  editIgnore?(): void;
   invoke: GitInvoke;
   openDiff(session: GitDiffSession): void | Promise<void>;
   openConflict(path: string, conflict?: Conflict): void;

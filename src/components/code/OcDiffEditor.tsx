@@ -1,5 +1,8 @@
-import { cleanup, effect, signal, View } from 'nsh';
-import { DiffView } from 'nsh/base';
+import { cleanup, computed, effect, signal, View } from 'nsh';
+import { DiffView, Input } from 'nsh/base';
+import { editorSearch } from './editorSearch';
+import { t } from '../../foundation/i18n';
+import { OcButton } from '../base/OcButton';
 import type { DiffHunkBounds, DiffStats, DiffViewRef } from 'nsh/base';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcText } from '../base/OcText';
@@ -13,6 +16,7 @@ export interface OcDiffEditorProps {
   language?: string;
   title?: string;
   showMinimap?: boolean;
+  revealLine?: number;
   testID?: string;
   onStatsChange?: (stats: DiffStats) => void;
 }
@@ -24,10 +28,31 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
   const bounds = signal<DiffHunkBounds[]>([]);
   const diffRef = signal<DiffViewRef | null>(null);
   const sync = new OcMinimapScrollSync(() => diffRef());
-  const scrollTick = signal(0);
-  const unsubscribe = sync.subscribe(() => scrollTick.set(scrollTick() + 1));
+  const wide = signal(true);
+  const find = editorSearch(() => diffRef()?.selectedText(), () => diffRef()?.node.focus(), () => false);
+  const active = signal(0);
+  const results = computed(() => {
+    const query = find.open() && find.query().toLowerCase();
+    const lines: { side: 'new' | 'old'; start: number; end: number }[] = [];
+    if (query) for (const side of ['new', 'old'] as const) {
+      (side === 'new' ? props.newValue : props.oldValue).split('\n').forEach((line, i) => {
+        if (line.toLowerCase().includes(query)) lines.push({ side, start: i, end: i });
+      });
+    }
+    return lines;
+  });
+  const step = (n: number) => active.set((active() + n + results().length) % Math.max(1, results().length));
+  effect(() => {
+    const index = props.revealLine;
+    if (index != null) diffRef()?.revealLine('new', Math.max(0, Math.floor(index) - 1));
+  });
+  effect(() => {
+    const hit = results()[active()];
+    if (find.open()) diffRef()?.setSelectedLines(hit ?? null);
+    if (hit) diffRef()?.revealLine(hit.side, hit.start);
+  });
   let generation = 0;
-  cleanup(() => { generation++; unsubscribe(); sync.destroy(); });
+  cleanup(() => { generation++; sync.destroy(); });
 
   const refreshHunks = async (gen: number, seenOld: string, seenNew: string) => {
     const diff = diffRef();
@@ -47,7 +72,16 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
   });
 
   return (
-    <View testID={props.testID ?? 'oc-diff-editor'} style={{ flex: 1, minHeight: 0 }}>
+    <View testID={props.testID ?? 'oc-diff-editor'} style={{ flex: 1, minHeight: 0 }}
+      onFocusIn={find.focus} onFocusOut={find.blur} onLayout={e => wide.set(e.bounds.size.width >= 640)}>
+      {find.open() && <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 6 }}>
+        <Input testID="oc-diff-needle" autoFocus placeholder={t('editorUi.code.find')} value={find.query()}
+          style={{ flex: 1 }} onChange={e => { active.set(0); find.query.set(e.value); }} onSubmit={() => step(1)} />
+        <OcText>{(results().length ? active() + 1 : 0) + '/' + results().length}</OcText>
+        <OcButton size="sm" label={t('editorUi.code.previous')} onPress={() => step(-1)} />
+        <OcButton size="sm" label={t('editorUi.code.next')} onPress={() => step(1)} />
+        <OcButton size="sm" icon="mdiClose" iconOnly label={t('editorUi.pdf.closeSearch')} onPress={find.close} />
+      </View>}
       <View
         style={{
           flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10,
@@ -76,7 +110,7 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
           expandAll
           lineNumbers
           highlighting
-          fontFamily="Consolas"
+          focusable fontFamily={theme.token('font-mono')}
           fontSize={13}
           lineHeight={20}
           onScroll={(e) => sync.onScroll({
@@ -100,7 +134,7 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
             wordDeleted: { backgroundColor: '#f45e7755' },
           }}
         />
-        {(props.showMinimap ?? true) && (
+        {wide() && (props.showMinimap ?? true) && (
           <OcCodeMinimap
             testID="oc-diff-minimap"
             text={() => props.newValue}
@@ -111,23 +145,6 @@ export function OcDiffEditor(props: OcDiffEditorProps) {
             sync={sync}
           />
         )}
-      </View>
-      <View
-        style={{
-          flexDirection: 'row', alignItems: 'center', gap: 12, height: 28,
-          paddingHorizontal: 10, backgroundColor: theme.color('bg-raised'),
-        }}
-      >
-        <OcText testID="oc-diff-scroll" size="xs" tone="muted">
-          {scrollTick() >= 0 ? ('视口 ' + Math.round(sync.state.y) + ' / ' +
-            Math.max(0, Math.round(sync.state.totalHeight - sync.state.viewHeight)))
-          : ''}
-        </OcText>
-        <OcText testID="oc-diff-hunks" size="xs" tone="muted">
-          {'变更块 ' + hunks().length}
-        </OcText>
-        <View style={{ flex: 1 }} />
-        <OcText size="xs" tone="muted">{'Consolas 13/20 · split'}</OcText>
       </View>
     </View>
   );

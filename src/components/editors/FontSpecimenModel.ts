@@ -45,6 +45,9 @@ export interface SystemFontFace {
   weightClass?: number;
   italic?: boolean;
   styleName?: string;
+  path?: string;
+  collectionIndex?: number;
+  faceIndex?: number;
 }
 
 export interface SystemFontFamily {
@@ -55,7 +58,7 @@ export interface SystemFontFamily {
 export const SPECIMEN_SIZE_TIERS: readonly number[] = [1, 0.5, 0.25];
 export const GLYPH_GRID_COLUMNS = 8;
 export const GLYPH_GRID_ROWS = 4;
-export const DEFAULT_SPECIMEN_BASE_PX = 128;
+export const DEFAULT_SPECIMEN_BASE_PX = 48;
 // Fixed 8x4 glyph probe (32 cells), same probe character set as the native spike.
 export const GLYPH_GRID_SAMPLE =
   '天地玄黄宇宙洪荒春江花月夜风山海AaBgQyRz01234567';

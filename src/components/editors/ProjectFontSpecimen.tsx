@@ -1,4 +1,5 @@
 import { effect, Image, linkedSignal, signal, View } from 'nsh';
+import { OcNativeImage } from 'opencard-native';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcEmpty } from '../base/OcEmpty';
@@ -25,6 +26,7 @@ import type {
 } from './FontSpecimenPort';
 
 export interface ProjectFontSpecimenProps {
+  plain?: boolean;
   faces: FontFaceSpecimenInput[];
   sample: string;
   baseSizePx?: number;
@@ -41,6 +43,7 @@ type FaceState =
   | { status: 'failed'; message: string };
 
 interface SpecimenFaceProps {
+  plain?: boolean;
   file: FontFaceSpecimenInput['file'];
   identity: FontFaceIdentity;
   sample: string;
@@ -68,13 +71,17 @@ function SpecimenFace(props: SpecimenFaceProps) {
   });
   const metadata = linkedSignal<FontFaceMetadata | null>(() => { void props.identity; void props.specimen; return null; });
   const hovered = signal(false);
+  const width = signal(0);
   effect(() => {
     const identity = props.identity;
     const sample = props.sample;
     const baseSizePx = props.baseSizePx;
     const specimen = props.specimen;
+    const plain = props.plain;
+    const widthPx = plain ? width() : undefined;
+    if (plain && !widthPx) return;
     let stale = false;
-    specimen.renderSpecimen({ identity, sample, baseSizePx, sizes: specimenSizes(baseSizePx),
+    specimen.renderSpecimen({ identity, sample, baseSizePx, sizes: specimenSizes(baseSizePx), plain, widthPx, dark: theme.id() === 'dark',
       grid: { text: GLYPH_GRID_SAMPLE, columns: 8, rows: 4 } })
       .then(image => {
         if (stale) return;
@@ -119,6 +126,11 @@ function SpecimenFace(props: SpecimenFaceProps) {
     return <Image testID={props.imageTestID} src={current.image.src} accessibilityLabel={current.image.familyName}
       style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height), objectFit: 'contain' }} />;
   };
+  if (props.plain) return <View testID={props.sampleTestID} accessibilityLabel={props.sample}
+    onLayout={e => width.set(Math.floor(e.bounds.size.width))}
+    style={{ minWidth: 0, width: '100%', justifyContent: 'center', minHeight: 32 }}>
+    {render(state())}
+  </View>;
   return <View
     onMouseEnter={() => hovered.set(true)}
     onMouseLeave={() => hovered.set(false)}
@@ -151,10 +163,11 @@ export function ProjectFontSpecimen(props: ProjectFontSpecimenProps) {
   return <View testID={props.testID} style={{ gap: 12 }}>
     {props.faces.length === 0 ? <OcEmpty label={t('fontPreview.loadFailed')} /> : null}
     {props.faces.map((face, index) => <SpecimenFace
+      plain={props.plain}
       file={face.file}
       identity={face.identity}
       sample={props.sample}
-      baseSizePx={props.baseSizePx ?? 128}
+      baseSizePx={props.baseSizePx ?? 48}
       specimen={props.specimen}
       onFailure={props.onFailure}
       captionTestID={index === 0 ? props.captionTestID : undefined}
@@ -163,4 +176,3 @@ export function ProjectFontSpecimen(props: ProjectFontSpecimenProps) {
     />)}
   </View>;
 }
-import { OcNativeImage } from 'opencard-native';

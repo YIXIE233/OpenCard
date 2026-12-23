@@ -2,16 +2,16 @@
  * Image preview pure model: fit/anchored zoom/pan math for the NSH editor.
  *
  * Scale is absolute against natural pixels: 1 is 100%, the task range is
- * 10..2000 percent (0.1..20), superseding the Vue editor's 0.1..16 range.
+ * 10..1600 percent (0.1..16), matching the original image preview.
  * All functions are pure so the math is headless-testable.
  */
 export interface ImageSize { width: number; height: number }
 export interface ImagePan { x: number; y: number }
-export interface ImageViewState { scale: number; pan: ImagePan }
+export interface ImageViewState { scale: number; pan: ImagePan; pixelated?: boolean }
 export type ImageDiffMode = 'side-by-side' | 'slider';
 
 export const IMAGE_MIN_SCALE = 0.1;
-export const IMAGE_MAX_SCALE = 20;
+export const IMAGE_MAX_SCALE = 16;
 /** Inset (px per side) reserved around the fitted image, as in the Vue editor. */
 export const IMAGE_VIEWPORT_PADDING = 32;
 export const IMAGE_DIFF_MIN_SPLIT = 0;
@@ -82,7 +82,7 @@ export function zoomImageAtPoint(
 ): ImageViewState {
   const oldScale = clampImageScale(state.scale);
   const nextScale = clampImageScale(oldScale * finiteOr(factor, 1));
-  if (nextScale === oldScale) return { scale: oldScale, pan: state.pan };
+  if (nextScale === oldScale) return { ...state, scale: oldScale };
   const before = imageDisplayRect(image, viewport, { scale: oldScale, pan: state.pan });
   const contentX = (anchor.x - before.x) / oldScale;
   const contentY = (anchor.y - before.y) / oldScale;
@@ -92,7 +92,7 @@ export function zoomImageAtPoint(
     x: anchor.x - ((viewport.width - nextWidth) / 2 + contentX * nextScale),
     y: anchor.y - ((viewport.height - nextHeight) / 2 + contentY * nextScale),
   };
-  return { scale: nextScale, pan: clampImagePan(pan, image, viewport, nextScale) };
+  return { ...state, scale: nextScale, pan: clampImagePan(pan, image, viewport, nextScale) };
 }
 
 export function formatImageZoom(scale: number): string {

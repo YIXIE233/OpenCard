@@ -99,6 +99,6 @@ test('native preview renders blocks, icons, lists and tables, and reports link p
   expect(app.layout('markdown-project-icon')?.width).toBe(20);
   expect(app.texts('link-state')).toEqual(['none']);
   await app.press('Safe link');
-  await app.waitFor('text:pressed:https://example.com/docs');
-  expect(app.texts('link-state')).toEqual(['pressed:https://example.com/docs']);
+  await app.waitFor('text:external:https://example.com/docs');
+  expect(app.texts('link-state')).toEqual(['external:https://example.com/docs']);
 });

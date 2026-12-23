@@ -117,6 +117,7 @@ export function MarkdownTestApp() {
           document={FIXTURE}
           resolveImageSrc={(source) => (source === 'assets/pic.png' ? 'asset://pic.png' : null)}
           onLinkPress={(destination) => linkState.set('pressed:' + destination)}
+          onExternalUrl={(destination) => linkState.set('external:' + destination)}
         />
         <OcText testID="link-state">{linkState()}</OcText>
       </View>

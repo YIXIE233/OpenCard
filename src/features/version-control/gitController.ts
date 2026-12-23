@@ -103,7 +103,7 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
     const conflict = current.repository.hasConflicts || current.entries.some(entry => entry.conflicted);
     if (conflict || current.repository.state !== 'clean') view.set('changes');
     conflicts.set(conflict ? await ports.invoke('git_conflicts', undefined) : []);
-    if (view() === 'history') await readHistory(historyPath(), limit());
+    await readHistory(historyPath(), limit());
     const currentPanel = panel();
     if (currentPanel) await readPanel(currentPanel);
   }

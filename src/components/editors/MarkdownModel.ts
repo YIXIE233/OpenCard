@@ -2,7 +2,7 @@
  * Markdown projection model for the native (NSH) preview editor.
  *
  * The Rust host owns Markdown parsing: pulldown-cmark runs with html=false,
- * GFM tables/strikethrough/task lists enabled and soft breaks preserved,
+ * GFM tables/strikethrough enabled, with literal task markers and soft breaks,
  * after a pre-scan of [[icon:...]] project icon references (FINAL_ARCHITECTURE
  * section 3.8). This module is the typed contract for that projection plus the
  * pure TS sanitizers/parsers the preview needs: project icon reference

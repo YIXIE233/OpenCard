@@ -106,7 +106,7 @@ export function ProjectIconPreview(props: ProjectIconPreviewProps) {
   });
 
   const onWheel = (e: WheelEvent) => {
-    const delta = e.delta.y * (e.deltaMode === 'lines' ? 30 : 1);
+    const delta = e.delta.y * (e.deltaMode === 'lines' ? 16 : 1);
     if (!delta) return;
     zoomBy(Math.exp(-clamp(delta, -WHEEL_MAX_DELTA, WHEEL_MAX_DELTA) * WHEEL_SENSITIVITY));
   };

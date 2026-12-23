@@ -24,6 +24,14 @@ export interface PdfDocumentInfo {
   pageHeightPt: number;
 }
 
+export interface PdfDocumentSearchHit {
+  pageIndex: number;
+  text: string;
+  rect: { x0: number; y0: number; x1: number; y1: number };
+  rects?: readonly { x0: number; y0: number; x1: number; y1: number }[];
+  snippet?: string;
+}
+
 export interface PdfPageReady {
   source?: string;
   page: number;
@@ -57,8 +65,31 @@ export interface PdfViewerPorts {
   PdfPage?: (props: PdfNativePageProps) => JSX.Element;
   /** Resolve page count/size for a document; falls back to props when absent. */
   loadDocument?: (source: string) => Promise<PdfDocumentInfo>;
+  /** Whole-document search supplied by the native PDF handle. */
+  searchDocument?: (source: string, query: string) => Promise<readonly PdfDocumentSearchHit[]>;
   /** Hand the file to the OS default viewer (encrypted/corrupt recovery). */
   openWithSystem?: (source: string) => Promise<void> | void;
+  print?: (source: string) => Promise<void> | void;
+  saveAs?: (source: string) => Promise<void> | void;
+  copyText?: (text: string) => Promise<void> | void;
+}
+
+export function pdfGlyphAt(runs: readonly PdfPageTextRun[], x: number, y: number, tolerance = 4) {
+  let closest = -1;
+  let distance = tolerance * tolerance;
+  runs.forEach((r, i) => {
+    if (r.width <= 0 || r.height <= 0) return;
+    const dx = Math.max(0, r.x - x, x - r.x - r.width);
+    const dy = Math.max(0, r.y - y, y - r.y - r.height);
+    const d = dx * dx + dy * dy;
+    if (d <= distance) { closest = i; distance = d; }
+  });
+  return closest;
+}
+
+export function pdfSelection(runs: readonly PdfPageTextRun[], start: number, end: number) {
+  if (start < 0 || end < 0) return [];
+  return runs.slice(Math.min(start, end), Math.max(start, end) + 1);
 }
 
 export const PDF_MIN_ZOOM = 25;

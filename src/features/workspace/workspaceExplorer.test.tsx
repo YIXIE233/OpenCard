@@ -1,7 +1,7 @@
 import { expect, open, test } from 'nsh/test';
 import { resolveEditorType } from './editorResolver';
 import {
-  classifyExternalOpenPath, collectSupportedExternalOpenPaths, routeExternalOpenPaths,
+  classifyExternalOpenPath, collectSupportedExternalOpenPaths, dispatchExternalOpenPaths, routeExternalOpenPaths,
 } from './externalOpen';
 import {
   WORKSPACE_DIRECTORY_PAGE_SIZE, buildWorkspaceTreeData, formatWorkspaceChildCountBadge,
@@ -12,6 +12,24 @@ import { WorkspaceExplorerController } from './workspaceController';
 import type { WorkspaceEditorResolution } from './editorResolver';
 import type { ExternalOpenRoute } from './externalOpen';
 import { FAKE_WORKSPACE_ROOT, createFakeWorkspacePorts } from './workspaceTestHarness';
+
+test('external open dispatches a mixed OS batch in order without decoding raw filenames', async () => {
+  const events: string[] = [];
+  const record = (kind: string) => async (route: ExternalOpenRoute) => {
+    await Promise.resolve();
+    events.push(kind + ':' + route.path);
+    if (kind === 'template') throw new Error('Failed to open');
+  };
+  const result = await dispatchExternalOpenPaths(
+    ['a%20b.ocdocument', 'm.ocblock', 'c.octemplate', 'd.ocpack', '.opencard/project.json', 'ignore.txt'],
+    { onCard: record('card'), onBlock: record('block'), onTemplate: record('template'),
+      onPackage: record('package'), onProjectResource: record('json') }, 'D:/root',
+  );
+  expect(events.join('|')).toBe('card:D:/root/a%20b.ocdocument|block:D:/root/m.ocblock|template:D:/root/c.octemplate|'
+    + 'package:D:/root/d.ocpack|json:D:/root/.opencard/project.json');
+  expect(result.failed[0]?.route.kind).toBe('template');
+  expect(result.opened.length).toBe(4);
+});
 import {
   isManagedWorkspacePath, isValidEntryName, normalizeWorkspacePath, resolveDotSegments,
 } from './workspacePaths';
