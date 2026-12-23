@@ -155,8 +155,9 @@ export function ShellTitleBar(props: FrameProps) {
   }}>
     <AppearanceShaderPreview progress={tasksProgress()} style={{ position: 'absolute', left: 0, right: 0, top: 0,
       bottom: 0, opacity: shaderOpacity }} />
-    <View ref={shell.anchor('shell.titlebar-menus')} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
-      <OcButton testID="toggle-sidebar" ref={shell.anchor('shell.sidebar-toggle')} iconOnly
+    <View ref={shell.anchor('shell.titlebar-menus')}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 0 }}>
+      <OcButton testID="toggle-sidebar" ref={shell.anchor('shell.sidebar-toggle')} iconOnly iconSize="sm"
         icon={shell.sidebarVisible() ? 'mdiArrowCollapseLeft' : 'mdiArrowExpandRight'}
         accessibilityLabel={t(shell.sidebarVisible() ? 'app.shell.collapseSidebar' : 'app.shell.expandSidebar')}
         onPress={() => shell.command('sidebar')} />
@@ -184,7 +185,7 @@ export function ShellTitleBar(props: FrameProps) {
         <NotificationHistory store={shell.notifications} />
       </View>}
     </View>}
-    <OcButton iconOnly icon={shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen'}
+    <OcButton iconOnly iconSize="sm" icon={shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen'}
       accessibilityLabel={t(shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen')}
       onPress={() => shell.command('fullscreen')} />
     {platform.os !== 'macos' && <WindowsCaption />}

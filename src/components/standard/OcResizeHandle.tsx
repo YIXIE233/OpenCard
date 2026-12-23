@@ -171,7 +171,7 @@ export function OcResizeHandle(props: OcResizeHandleProps) {
         minWidth: 0, minHeight: 0,
         opacity: props.disabled ? theme.number('opacity-disabled')
           : props.appearance === 'invisible' ? 0 : 1,
-        backgroundImage: props.appearance === 'gradient'
+        backgroundImage: props.appearance === 'gradient' && (hovered() || resizing() || focused())
           ? vertical()
             ? 'linear-gradient(to right, transparent, ' + theme.staticColor('border-strong') + ' 45%, transparent)'
             : 'linear-gradient(to bottom, transparent, ' + theme.staticColor('border-strong') + ' 45%, transparent)'

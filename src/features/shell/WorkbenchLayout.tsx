@@ -15,13 +15,14 @@ export interface FrameProps { shell: ShellController }
 export function SpaceRail(props: FrameProps) {
   const { shell } = props;
   const theme = useOcTheme();
+  const selected = () => ['about', 'create-project'].includes(shell.route()) ? shell.returnRoute() : shell.route();
   const action = (key: ShellCommand, icon: string, label: string, disabled = false) =>
     <View ref={key === 'collaboration' ? shell.anchor('shell.collaboration') : undefined}
       tooltip={<View style={{ padding: 6, backgroundColor: theme.color('bg-raised') }}>
         <OcText size="sm">{t(label)}</OcText>
       </View>}>
-      <OcButton iconOnly icon={icon} size="lg" style={{ width: 36, height: 36 }}
-        active={(['about', 'create-project'].includes(shell.route()) ? shell.returnRoute() : shell.route()) === key}
+      <OcButton iconOnly icon={icon} size="lg" style={{ width: 36, height: 36, borderWidth: 0 }}
+        active={selected() === key} iconTone={selected() === key ? 'accent' : 'muted'}
         testID={'rail-' + key} accessibilityLabel={t(label)} disabled={disabled} onPress={() => shell.command(key)} />
     </View>;
   return <View ref={shell.anchor('shell.navigation')} accessibilityLabel={t('app.shell.space.navigation')}
@@ -49,7 +50,7 @@ export function WorkbenchLayout(props: FrameProps & { sidebar: JSX.Element; chil
       <View style={{ flex: 1, minWidth: 0, padding: 8, paddingRight: 0, gap: 4 }}>
         {props.sidebar}
       </View>
-      <OcResizeHandle testID="sidebar-resize" orientation="vertical" minimum={SIDEBAR_COLLAPSE_THRESHOLD}
+      <OcResizeHandle testID="sidebar-resize" appearance="gradient" orientation="vertical" minimum={SIDEBAR_COLLAPSE_THRESHOLD}
         maximum={MAX_SIDEBAR_WIDTH} value={sidebarWidth()} label={t('app.shell.resizeSidebar')}
         onUpdateValue={width.set} onResizeCancel={() => width.set(undefined)}
         onResizeEnd={e => { shell.store.resizeSidebar(e.value); width.set(undefined); }} />

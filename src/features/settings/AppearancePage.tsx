@@ -3,7 +3,6 @@ import { t } from '../../foundation/i18n';
 import type { OcThemeId } from '../../foundation/themeTokens';
 import { OcFieldInput } from '../../components/base/OcFieldInput';
 import { OcText } from '../../components/base/OcText';
-import { OcCard } from '../../components/standard/OcCard';
 import { OcOptionGroup } from '../../components/standard/OcOptionGroup';
 import { deletePreset, parseTheme, savePreset, serializeTheme } from './model';
 import type { ThemeSettings } from './model';
@@ -61,7 +60,7 @@ function ThemeCard(props: SettingsPageProps & { id: OcThemeId }) {
       value().presets, t('settings.values.importedTheme')));
     message.set(t('settings.themeExchange.imported'));
   }
-  return <OcCard variant="plain" title={t('settings.fields.' + id + 'ThemeColors')} icon="mdiPaletteOutline"
+  return <SectionCard title={t('settings.fields.' + id + 'ThemeColors')} icon="mdiPaletteOutline"
     testID={'settings-theme-' + id} actions={[
       { key: 'copy', title: t('settings.actions.copyThemePreset'), icon: 'mdiContentCopy', disabled: !props.ports?.onCopyTheme },
       { key: 'read', title: t('settings.actions.readThemePreset'), icon: 'mdiImport', disabled: !props.ports?.onReadTheme },
@@ -90,14 +89,14 @@ function ThemeCard(props: SettingsPageProps & { id: OcThemeId }) {
       min={-180} max={180} valueText={value().accentNeighborAngle + '°'}
       onChange={accentNeighborAngle => update({ accentNeighborAngle })} />
     {!!message() && <OcText size="sm" tone="muted">{message()}</OcText>}
-  </OcCard>;
+  </SectionCard>;
 }
 
 export function AppearancePage(props: SettingsPageProps) {
   return <PageStack>
     <ThemeCard {...props} id="dark" />
     <ThemeCard {...props} id="light" />
-    <SectionCard title={t('settings.cards.interface')} icon="mdiCogOutline" testID="settings-appearance-theme">
+    <SectionCard title={t('settings.cards.interface')} icon="mdiRulerSquare" testID="settings-appearance-theme">
       <SettingRow title={t('settings.fields.theme')} rowKey="theme" focusKey={props.focusKey} testID="settings-theme-row">
         <OcOptionGroup value={props.value.theme} options={[
           { value: 'system', label: t('settings.values.systemTheme') },

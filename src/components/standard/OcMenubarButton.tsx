@@ -5,7 +5,7 @@ import { actionAccessibleLabel, actionTitleText, formatActionBadge, hasActionBad
 import type { ActionButtonSize, OcActionDefinition } from './actionTypes';
 import { inlineMarkupToText } from './inlineMarkup';
 import { useOcTheme } from '../../theme/ThemeProvider';
-import { View } from 'nsh';
+import { signal, View } from 'nsh';
 import { OcText } from '../base/OcText';
 export interface OcMenubarButtonProps extends OcViewProps {
   action: OcActionDefinition; open: boolean; size: ActionButtonSize; iconOnly?: boolean;
@@ -14,16 +14,18 @@ export interface OcMenubarButtonProps extends OcViewProps {
 }
 export function OcMenubarButton(props: OcMenubarButtonProps) {
   const theme = useOcTheme();
+  const hovered = signal(false);
   const title = () => inlineMarkupToText(actionTitleText(props.action) ?? props.action.key);
   const badge = () => !props.iconOnly && hasActionBadge(props.action.badge) ? formatActionBadge(props.action.badge) : null;
-  return <View onMouseEnter={props.onMouseEnter} onFocusIn={props.onFocus} style={props.style}>
+  return <View onMouseEnter={event => { hovered.set(true); props.onMouseEnter?.(event); }}
+    onMouseLeave={() => hovered.set(false)} onFocusIn={props.onFocus} style={props.style}>
     <OcButton variant="ghost" size={props.size} icon={props.action.icon} iconOnly={props.iconOnly}
       testID={props.testID} ref={props.ref}
       disabled={props.action.disabled} accessibilityState={{ expanded: props.open, hasPopup: true }}
       accessibilityLabel={actionAccessibleLabel(title(), props.action.badgeLabel)}
       active={props.open} onPress={props.onPress}>
       {props.iconOnly ? null : <>
-        <OcText>{title()}</OcText>
+        <OcText tone={props.open || hovered() ? 'default' : 'muted'}>{title()}</OcText>
         {badge() ? <View style={{
           minWidth: theme.number('size-sm'), paddingHorizontal: theme.number('space-2xs'),
           borderRadius: theme.number('radius-pill'), backgroundColor: theme.color('bg-accent'),
