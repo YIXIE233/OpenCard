@@ -13,10 +13,127 @@ pub fn file_identity(path: &Path) -> String {
         use std::os::unix::fs::MetadataExt;
         return format!("file:{}:{}", meta.dev(), meta.ino());
     }
+    #[cfg(windows)]
+    if let Some(id) = windows_identity::file_id(path) {
+        return id;
+    }
     if let Ok(real) = std::fs::canonicalize(path) {
         return format!("file:{}", real.to_string_lossy());
     }
+    // A missing leaf may be under a symlink, or in a case-sensitive Windows
+    // directory. Never change the spelling used by I/O or stored in recents.
+    if let Some((dir, real)) = path.ancestors().skip(1).find_map(|dir| {
+        let real = dir.canonicalize().ok()?;
+        real.is_dir().then_some((dir, real))
+    }) {
+        let suffix = path.strip_prefix(dir).unwrap_or(path);
+        let normalized: String = suffix.to_string_lossy().nfc().collect();
+        let name = if case_sensitive(&real) {
+            normalized
+        } else {
+            normalized.to_lowercase()
+        };
+        return format!("missing:{}:{name}", file_identity(&real));
+    }
     format!("missing:{}", file_identity_key(path, !cfg!(windows)))
+}
+
+#[cfg(windows)]
+mod windows_identity {
+    use std::{
+        fs::{File, OpenOptions},
+        os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+        path::Path,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_INFO, FileCaseSensitiveInfo, FileIdInfo,
+        GetFileInformationByHandleEx,
+    };
+    fn handle(path: &Path) -> Option<File> {
+        OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+            .ok()
+    }
+    pub(super) fn file_id(path: &Path) -> Option<String> {
+        let file = handle(path)?;
+        let mut info = std::mem::MaybeUninit::<FILE_ID_INFO>::uninit();
+        // SAFETY: the handle lives across the call, and FileIdInfo writes
+        // exactly FILE_ID_INFO bytes to a correctly aligned output on success.
+        let info = unsafe {
+            if GetFileInformationByHandleEx(
+                file.as_raw_handle(),
+                FileIdInfo,
+                info.as_mut_ptr().cast(),
+                std::mem::size_of::<FILE_ID_INFO>() as u32,
+            ) == 0
+            {
+                return None;
+            }
+            info.assume_init()
+        };
+        let id = u128::from_le_bytes(info.FileId.Identifier);
+        (id != 0).then(|| format!("file:{}:{id}", info.VolumeSerialNumber))
+    }
+    pub(super) fn sensitive(path: &Path) -> Option<bool> {
+        let dir = handle(path)?;
+        let mut flags = 0_u32;
+        // SAFETY: FILE_CASE_SENSITIVE_INFO consists of one ULONG Flags.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                dir.as_raw_handle(),
+                FileCaseSensitiveInfo,
+                std::ptr::addr_of_mut!(flags).cast(),
+                4,
+            )
+        };
+        (ok != 0).then_some(flags & 1 != 0)
+    }
+}
+
+#[cfg(windows)]
+fn case_sensitive(directory: &Path) -> bool {
+    windows_identity::sensitive(directory).unwrap_or(false)
+}
+
+#[cfg(unix)]
+fn case_sensitive(directory: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // Read-only probe: compare an existing entry against a case variant.
+    // Never create probe files inside a user's project.
+    if let Ok(items) = directory.read_dir() {
+        for entry in items.flatten().take(32) {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let Some(index) = name.find(|ch: char| ch.is_ascii_alphabetic()) else {
+                continue;
+            };
+            let mut alternate = name;
+            let first = &mut alternate[index..index + 1];
+            if first.as_bytes()[0].is_ascii_uppercase() {
+                first.make_ascii_lowercase();
+            } else {
+                first.make_ascii_uppercase();
+            }
+            let other = directory.join(alternate);
+            let Ok(original) = entry.metadata() else {
+                continue;
+            };
+            match other.symlink_metadata() {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
+                Ok(other) => return (original.dev(), original.ino()) != (other.dev(), other.ino()),
+                Err(_) => (),
+            }
+        }
+    }
+    !cfg!(target_os = "macos")
+}
+
+#[cfg(not(any(unix, windows)))]
+fn case_sensitive(_: &Path) -> bool {
+    true
 }
 
 /// Canonical identity for deduplication. The caller supplies the volume's case rule;
@@ -351,6 +468,18 @@ mod tests {
         let composed = root.path().join("Café.ocdocument");
         std::fs::write(&composed, b"x").unwrap();
         let decomposed = root.path().join("Cafe\u{301}.ocdocument");
+        let hard_link = root.path().join("alias.ocdocument");
+        std::fs::hard_link(&composed, &hard_link).unwrap();
+        assert_eq!(file_identity(&composed), file_identity(&hard_link));
+        let missing = root.path().join("Café-missing");
+        let other = root.path().join("Cafe\u{301}-missing");
+        assert_eq!(file_identity(&missing), file_identity(&other));
+        let upper = root.path().join("Z-missing");
+        let lower = root.path().join("z-missing");
+        assert_eq!(
+            file_identity(&upper) == file_identity(&lower),
+            !case_sensitive(root.path())
+        );
         assert_eq!(
             file_identity_key(&composed, true),
             file_identity_key(&decomposed, true)

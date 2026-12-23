@@ -60,18 +60,36 @@ fn read_source(path: &Path, allowed: &[&str]) -> Result<(String, Vec<u8>), Strin
 
 fn store(dir: &Path, prefix: &str, stem: &str, ext: &str, bytes: &[u8]) -> Result<String, String> {
     for entry in fs::read_dir(dir).map_err(err)? {
-        let entry = entry.map_err(err)?;
+        let Ok(entry) = entry else {
+            continue;
+        };
         let path = entry.path();
-        if !entry.file_type().map_err(err)?.is_file()
-            || !path
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case(ext))
-            || entry.metadata().map_err(err)?.len() != bytes.len() as u64
+        let Some(suffix) = path.extension().and_then(|v| v.to_str()) else {
+            continue;
+        };
+        let matches = if prefix == ".opencard/fonts" {
+            ["ttf", "otf", "ttc", "otc"]
+                .iter()
+                .any(|s| suffix.eq_ignore_ascii_case(s))
+        } else {
+            suffix.eq_ignore_ascii_case(ext)
+        };
+        if !matches
+            || !entry.file_type().is_ok_and(|ty| ty.is_file())
+            || !entry
+                .metadata()
+                .is_ok_and(|m| m.len() == bytes.len() as u64)
         {
             continue;
         }
-        if fs::read(&path).map_err(err)? == bytes {
-            return Ok(format!("{prefix}/{}", entry.file_name().to_string_lossy()));
+        let Some(filename) = entry.file_name().into_string().ok() else {
+            continue;
+        };
+        let source = format!("{prefix}/{filename}");
+        if oc_domain::project::reference_syntax_is_valid(&source)
+            && fs::read(&path).is_ok_and(|found| found == bytes)
+        {
+            return Ok(source);
         }
     }
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
@@ -159,10 +177,7 @@ pub(super) fn icons(root: &Path, request: &str, set: &str, files: &str) -> Resul
     let mut result = Vec::new();
     for path in paths {
         let file = Path::new(&path);
-        let (name, bytes) = read_source(
-            file,
-            &["svg", "png", "webp", "jpg", "jpeg", "gif", "bmp", "ico"],
-        )?;
+        let (name, bytes) = read_source(file, &["svg", "png", "webp", "jpg", "jpeg"])?;
         let ext = file
             .extension()
             .and_then(|v| v.to_str())
@@ -218,6 +233,38 @@ pub(super) fn clipboard_layers(text: &str) -> Result<Vec<Value>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn private_ttc_selection_extracts_a_reusable_standalone_face() {
+        let path = Path::new(r"C:\Windows\Fonts\msyh.ttc");
+        if !path.is_file() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let request = root.to_str().unwrap();
+        let batch = json!([{"path":path, "collectionIndex":1}]).to_string();
+        let call =
+            || serde_json::from_str::<Value>(&fonts(root, request, &batch).unwrap()).unwrap();
+        let result = call();
+        assert_eq!(result.as_array().unwrap().len(), 1);
+        let first = &result[0];
+        assert_eq!(first["collectionIndex"], 1);
+        assert_eq!(first["faceIndex"], 0);
+        assert_eq!(first["inputPath"], path.to_str().unwrap());
+        assert_eq!(first["source"], ".opencard/fonts/msyh-2.ttf");
+        let bytes = fs::read(root.join(first["source"].as_str().unwrap())).unwrap();
+        assert_eq!(sfnt_flavor(&bytes), Some("ttf"));
+        assert!(!first["family"].as_str().unwrap().is_empty());
+        assert_eq!(call(), result);
+        assert_eq!(
+            fs::read_dir(root.join(".opencard/fonts")).unwrap().count(),
+            1
+        );
+        let invalid = json!([{"path":path, "collectionIndex":300}]).to_string();
+        assert!(fonts(root, request, &invalid).is_err());
+    }
 
     #[test]
     fn clipboard_matches_original_single_and_multiple_envelopes() {

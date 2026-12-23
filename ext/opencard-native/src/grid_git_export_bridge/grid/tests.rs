@@ -64,7 +64,13 @@ async fn card_workbook_roundtrip() {
     let imported = OcTransposedGridHandle::import_card_workbook(dest.clone(), path_text).await.unwrap();
     let summary: Value = serde_json::from_str(&imported).unwrap();
     assert!(summary["rev"].is_string(), "{imported}");
+    assert_eq!(summary["addedCards"], 0);
+    assert_eq!(summary["renamedBlocks"], 0);
+    assert!(summary["updatedCells"].as_u64().unwrap() >= 1);
+    assert!(summary["warnings"].is_array());
     assert_eq!(projection(&dest, "c")["value"], serde_json::json!("9"));
+    assert_eq!(projection(&dest, "c")["overridden"], true);
+    assert_eq!(projection(&dest, "c")["inherited"], false);
     let _ = std::fs::remove_file(&path);
 }
 
