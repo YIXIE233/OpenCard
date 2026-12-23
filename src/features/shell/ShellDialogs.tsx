@@ -188,6 +188,9 @@ export function SettingsRoute(props: FrameProps & { page: 'general' | 'about' })
     onSave={async () => { await shell.run(store.flush); }}
     onChange={store.updateSettings} onClose={shell.closePage}
     ports={{ ...bridge.settings, materialAvailable: shell.materialAvailable(), projectOpen: !!store.project(),
+      onResetProjectWorkspace: bridge.settings?.onResetProjectWorkspace && !shell.busy() ? shell.resetProjectWorkspace : undefined,
+      onAdaptProject: bridge.settings?.onAdaptProject && !shell.busy()
+        ? () => shell.exclusive(() => store.project() ? bridge.settings?.onAdaptProject?.() : undefined) : undefined,
       seenTutorials: store.state().seenTutorials.map(id => ({ id, title: t(shell.tutorials.definitions[id]?.title ?? id) })),
       forgetTutorial: store.forgetTutorial,
       onOpenExternal: target => {

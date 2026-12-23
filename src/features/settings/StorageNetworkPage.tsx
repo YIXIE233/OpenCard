@@ -57,8 +57,8 @@ export function StoragePage(props: SettingsPageProps) {
         <View style={{ paddingTop: theme.number('space-sm') }}>
           <OcButton size="sm" variant="outline" icon="mdiTrashCanOutline"
             label={kind('清理缓存', 'Clear cache')}
-            disabled={!props.ports?.onClearCache || props.ports.projectOpen === true || total() <= 0}
-            onPress={() => props.ports?.onClearCache?.()} />
+            disabled={!props.ports?.onClearCache || props.ports.projectOpen === true}
+            onPress={() => { if (!props.ports?.projectOpen) props.ports?.onClearCache?.(); }} />
         </View>
         {props.ports?.projectOpen === true ? (
           <OcText size="sm" tone="muted" style={{ marginTop: theme.number('space-xs') }}>
