@@ -48,7 +48,10 @@ pub struct SystemFontFace {
     pub face_name: String,
     pub path: String,
     pub index: u32,
+    pub collection_index: u32,
+    pub face_index: u32,
     pub weight: u16,
+    pub style: &'static str,
     pub italic: bool,
 }
 
@@ -69,7 +72,14 @@ pub async fn list_system_fonts() -> Result<Vec<SystemFontFace>, String> {
                     face_name: face.post_script_name.clone(),
                     path,
                     index: face.index,
+                    collection_index: face.index,
+                    face_index: face.index,
                     weight: face.weight.0,
+                    style: match face.style {
+                        fontdb::Style::Normal => "normal",
+                        fontdb::Style::Italic => "italic",
+                        fontdb::Style::Oblique => "oblique",
+                    },
                     italic: !matches!(face.style, fontdb::Style::Normal),
                 })
             })
@@ -133,7 +143,12 @@ pub fn reveal_path(path: String) -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 fn open_with_default_app(target: &Path) -> Result<(), String> {
-    let operation = std::ffi::OsStr::new("open")
+    shell_execute(target, "open")
+}
+
+#[cfg(target_os = "windows")]
+fn shell_execute(target: &Path, verb: &str) -> Result<(), String> {
+    let operation = std::ffi::OsStr::new(verb)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect::<Vec<_>>();
@@ -187,6 +202,59 @@ pub fn open_path(path: String) -> Result<(), String> {
     open_with_default_app(target).map_err(|error| format!("Failed to open '{}': {}", path, error))
 }
 
+/// Explicit print operation, never invoked as a side effect of opening a PDF.
+pub fn print_pdf(path: &Path) -> Result<(), String> {
+    if !path.is_file()
+        || !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        return Err("Expected a local PDF file".into());
+    }
+    #[cfg(target_os = "windows")]
+    return shell_execute(path, "print");
+    #[cfg(not(target_os = "windows"))]
+    {
+        let output = Command::new("lp")
+            .arg("--")
+            .arg(path)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+        }
+        Ok(())
+    }
+}
+
+fn validate_external_url(url: &str) -> Result<(), String> {
+    if url.chars().any(char::is_control) {
+        return Err("External URL contains a control character".into());
+    }
+    let parsed = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
+    let (_, rest) = url.split_once(':').ok_or("External URL has no scheme")?;
+    let allowed = url.trim() == url
+        && !url.contains('\\')
+        && match parsed.scheme() {
+            "http" | "https" => {
+                rest.starts_with("//") && !rest.starts_with("///") && parsed.has_host()
+            }
+            "mailto" => !rest.starts_with("//") && !parsed.path().trim().is_empty(),
+            _ => false,
+        };
+    if allowed {
+        Ok(())
+    } else {
+        Err("Only valid http://, https://, and mailto: URLs are accepted".into())
+    }
+}
+
+/// Open an external URL directly with the platform shell; no local metadata probe is made.
+pub fn open_external_url(url: String) -> Result<(), String> {
+    validate_external_url(&url)?;
+    open_with_default_app(Path::new(&url))
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
@@ -216,5 +284,25 @@ mod tests {
 
         let arguments: Vec<_> = command.get_args().collect();
         assert_eq!(arguments, [r#"/select,"D:\My Cards\assets""#]);
+    }
+
+    #[test]
+    fn external_urls_are_separate_from_local_file_opening() {
+        for url in [
+            "https://example.org/docs?a=1",
+            "http://localhost:3000",
+            "mailto:help@example.org",
+        ] {
+            assert!(validate_external_url(url).is_ok(), "{url}");
+        }
+        for url in [
+            "file:///tmp/document",
+            "javascript:alert(1)",
+            "https:/missing-host",
+            "mailto:",
+            "https://x\narg",
+        ] {
+            assert!(validate_external_url(url).is_err(), "{url}");
+        }
     }
 }
