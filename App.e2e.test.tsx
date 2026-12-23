@@ -66,6 +66,8 @@ test('Repeatability: reduced motion grid and collaboration from the tutorial', a
   await press('settings-tab-general');
   await press('settings-tab-versionControl');
   await app.waitFor('作者身份');
+  // The reference is already saved. Exercise the real action before capturing its disabled state.
+  await press('settings-save');
   await capture('static-collaboration');
   await capture('static-collaboration-repeat');
 }, 180000);

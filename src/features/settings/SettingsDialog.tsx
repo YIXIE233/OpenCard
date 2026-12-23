@@ -29,7 +29,7 @@ export interface SettingsDialogProps {
   /** Render inside the shell page stack instead of a modal. */
   fullPage?: boolean;
   renderPage?: (sidebar: JSX.Element, content: JSX.Element) => JSX.Element;
-  onSave?: () => Promise<void>;
+  onSave?: () => Promise<void | boolean>;
 }
 
 interface CategoryDef {
@@ -127,7 +127,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
   const save = async () => {
     const value = props.value;
-    await props.onSave?.();
+    if (await props.onSave?.() === false) return;
     if (value === props.value) dirty.set(false);
   };
   const kind = (zh: string, en: string) => langText(props.value, zh, en);

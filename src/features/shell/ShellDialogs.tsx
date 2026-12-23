@@ -185,7 +185,10 @@ export function SettingsRoute(props: FrameProps & { page: 'general' | 'about' })
   </WorkbenchLayout>;
   return <SettingsDialog fullPage open initialPage={props.page} value={store.state().settings}
     renderPage={(sidebar, content) => <WorkbenchLayout shell={shell} sidebar={sidebar}>{content}</WorkbenchLayout>}
-    onSave={async () => { await shell.run(store.flush); }}
+    onSave={async () => {
+      try { await store.flush(); }
+      catch (error) { shell.fail(error); return false; }
+    }}
     onChange={store.updateSettings} onClose={shell.closePage}
     ports={{ ...bridge.settings, materialAvailable: shell.materialAvailable(), projectOpen: !!store.project(),
       onResetProjectWorkspace: bridge.settings?.onResetProjectWorkspace && !shell.busy() ? shell.resetProjectWorkspace : undefined,
