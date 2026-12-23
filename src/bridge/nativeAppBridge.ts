@@ -170,6 +170,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       get cacheUsage() { return cache(); },
       get locales() { return locales.options(); },
       onRefreshLocales: () => void shell.run(locales.refresh),
+      onResetProjectWorkspace: () => tree.reset([]),
       onCopyTheme: text => bridge.copyText!(text),
       onReadTheme: () => Clipboard.readText().catch(() => null),
       onOpenLocaleFolder() {
