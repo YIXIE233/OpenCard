@@ -1,0 +1,364 @@
+//! Thin NSH bridge over oc-workspace / oc-host for the project workspace.
+
+//! Rust stays the single writer: JS sends structured intents carrying
+//! (session_id, session_epoch, base_rev, client_seq); no whole-document
+//! mirror is ever pushed into JS. Revisions travel as decimal strings.
+
+mod documents;
+mod os;
+mod packs;
+mod project;
+#[cfg(test)]
+mod tests;
+
+use nsh_core::prelude::*;
+use oc_host::{OcPackMmapVfs, project_directory::DirectoryScans, watcher::DirectoryWatcher};
+use oc_workspace::{AddressAdapter, CommittedFreeze, ProjectResourceEnv, ReliableEvent, Session, WorkspaceHandle};
+use serde_json::json;
+use std::{
+    collections::{BTreeMap, HashMap, VecDeque},
+    path::PathBuf,
+};
+
+/// State bound to one open project root.
+pub(super) struct ProjectState {
+    pub(super) root: PathBuf,
+    pub(super) epoch: u64,
+    pub(super) adapter: AddressAdapter,
+    pub(super) env: ProjectResourceEnv,
+    pub(super) scans: DirectoryScans,
+    pub(super) _watcher: DirectoryWatcher,
+    pub(super) packs: OcPackMmapVfs,
+}
+
+/// Project workspace session exposed to NSH/JS.
+#[class]
+/// Thin bridge: every method delegates to oc-workspace / oc-host.
+pub struct OcWorkspaceSession {
+    events: WorkspaceHandle,
+    project: Option<ProjectState>,
+    pub(crate) sessions: HashMap<String, Session>,
+    external: oc_host::external_open::ExternalOpenState,
+    pending_reliable: VecDeque<ReliableEvent>,
+    covers: VecDeque<crate::NativeFrame>,
+    next_session: u64,
+    freeze_seq: std::cell::Cell<u64>,
+    next_epoch: u64,
+}
+
+#[class]
+impl OcWorkspaceSession {
+    /// Open a project root (absolute path); starts the file watcher.
+    pub fn open_project(&mut self, root: String) -> Result<String, String> {
+        self.open_project_sync(&root)
+    }
+
+    /// Close the project, stop watching, and drop its sessions.
+    pub fn close_project(&mut self) -> Result<String, String> {
+        self.close_project_sync()
+    }
+
+    /// Return open/root/epoch/sessionCount as JSON.
+    pub fn project_info(&mut self) -> Result<String, String> {
+        self.project_info_sync()
+    }
+
+    /// Read one directory page; reuse request_id to page further.
+    pub fn read_project_directory(
+        &mut self,
+        path: String,
+        request_id: String,
+        include_child_counts: bool,
+    ) -> Result<String, String> {
+        self.read_project_directory_sync(&path, &request_id, include_child_counts)
+    }
+
+    /// Cancel a paged directory scan by request id.
+    pub fn cancel_project_directory(&mut self, request_id: String) -> Result<String, String> {
+        self.cancel_project_directory_sync(&request_id)
+    }
+
+    /// Open a structured document session; returns ids and rev 0 as JSON.
+    pub fn open_document(&mut self, path: String) -> Result<String, String> {
+        self.open_document_sync(&path)
+    }
+
+    /// Drop a document session (unsaved edits are discarded).
+    pub fn close_document(&mut self, session_id: String) -> Result<String, String> {
+        self.close_document_sync(&session_id)
+    }
+
+    /// Return session epoch, path, family, rev, dirty and history depths.
+    pub fn document_info(&mut self, session_id: String) -> Result<String, String> {
+        self.document_info_sync(&session_id)
+    }
+
+    /// Dispatch one structured intent JSON; returns the Ack as JSON.
+    pub fn dispatch_intent(&mut self, intent_json: String) -> Result<String, String> {
+        self.dispatch_intent_sync(&intent_json)
+    }
+
+    /// Undo once in a session; returns changed/rev/dirty as JSON.
+    pub fn undo_document(&mut self, session_id: String) -> Result<String, String> {
+        self.undo_document_sync(&session_id)
+    }
+
+    /// Redo once in a session; returns changed/rev/dirty as JSON.
+    pub fn redo_document(&mut self, session_id: String) -> Result<String, String> {
+        self.redo_document_sync(&session_id)
+    }
+
+    /// Save a session atomically, then publish SaveFinished on the stream.
+    pub async fn save_document(this: Instance<Self>, session_id: String) -> Result<String, String> {
+        let saved = this.with_mut(|s| s.save_document_sync(&session_id))?;
+        let handle = this.with(|s| s.events_handle());
+        let reliable =
+            handle.send_reliable(ReliableEvent::SaveFinished(oc_domain::SessionId(session_id.clone()))).await.is_ok();
+        Ok(json!({
+            "saved": saved, "sessionId": session_id, "reliableDelivered": reliable
+        })
+        .to_string())
+    }
+
+    /// Read one field token by segments JSON; returns raw token text.
+    pub fn read_field(&mut self, session_id: String, segments_json: String) -> Result<String, String> {
+        self.read_field_sync(&session_id, &segments_json)
+    }
+
+    /// Read a structured config/text file as raw text (registry-validated families).
+    pub fn read_text(&mut self, path: String) -> Result<String, String> {
+        self.read_text_sync(&path)
+    }
+
+    /// Replace a structured config file whole; registry validation applies.
+    pub fn write_text(&mut self, path: String, text: String) -> Result<String, String> {
+        self.write_text_sync(&path, &text)?;
+        Ok(json!({ "path": path, "written": true }).to_string())
+    }
+
+    /// Read .opencard/project.json as raw text.
+    pub fn read_project_config(&mut self) -> Result<String, String> {
+        self.read_text_sync(".opencard/project.json")
+    }
+
+    /// Replace .opencard/project.json (registry-validated).
+    pub fn write_project_config(&mut self, text: String) -> Result<String, String> {
+        self.write_text_sync(".opencard/project.json", &text)?;
+        Ok(json!({ "path": ".opencard/project.json", "written": true }).to_string())
+    }
+
+    /// Read .opencard/fonts/fonts.json as raw text.
+    pub fn read_fonts(&mut self) -> Result<String, String> {
+        self.read_text_sync(".opencard/fonts/fonts.json")
+    }
+
+    /// Replace .opencard/fonts/fonts.json (registry-validated).
+    pub fn write_fonts(&mut self, text: String) -> Result<String, String> {
+        self.write_text_sync(".opencard/fonts/fonts.json", &text)?;
+        Ok(json!({ "path": ".opencard/fonts/fonts.json", "written": true }).to_string())
+    }
+
+    /// Read the aggregated icon-series document as JSON text.
+    pub fn read_icons(&mut self) -> Result<String, String> {
+        self.read_text_sync(".opencard/icons")
+    }
+
+    /// Replace the icon-series aggregate (per-series backing files).
+    pub fn write_icons(&mut self, text: String) -> Result<String, String> {
+        self.write_text_sync(".opencard/icons", &text)?;
+        Ok(json!({ "path": ".opencard/icons", "written": true }).to_string())
+    }
+
+    /// Read .opencard/blocks/blocks.json as raw text.
+    pub fn read_blocks(&mut self) -> Result<String, String> {
+        self.read_text_sync(".opencard/blocks/blocks.json")
+    }
+
+    /// Replace .opencard/blocks/blocks.json (registry-validated).
+    pub fn write_blocks(&mut self, text: String) -> Result<String, String> {
+        self.write_text_sync(".opencard/blocks/blocks.json", &text)?;
+        Ok(json!({ "path": ".opencard/blocks/blocks.json", "written": true }).to_string())
+    }
+
+    /// Read .opencard/locale.json as raw text.
+    pub fn read_locale(&mut self) -> Result<String, String> {
+        self.read_text_sync(".opencard/locale.json")
+    }
+
+    /// Replace .opencard/locale.json (registry-validated).
+    pub fn write_locale(&mut self, text: String) -> Result<String, String> {
+        self.write_text_sync(".opencard/locale.json", &text)?;
+        Ok(json!({ "path": ".opencard/locale.json", "written": true }).to_string())
+    }
+
+    /// Read one .opencard/exports/<name>.json as raw text.
+    pub fn read_export(&mut self, name: String) -> Result<String, String> {
+        let path = export_path(&name)?;
+        self.read_text_sync(&path)
+    }
+
+    /// Replace one export JSON file (export family, trailing LF on write).
+    pub fn write_export(&mut self, name: String, text: String) -> Result<String, String> {
+        let path = export_path(&name)?;
+        self.write_text_sync(&path, &text)?;
+        Ok(json!({ "path": path, "written": true }).to_string())
+    }
+
+    /// Inspect a .ocpack: manifest JSON plus declared fingerprint.
+    pub async fn pack_inspect(this: Instance<Self>, path: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        packs::pack_inspect_json(&path).await
+    }
+
+    /// Read a UTF-8 entry or return a resource reference for binary entries.
+    pub fn pack_read_entry(&mut self, path: String, entry: String) -> Result<String, String> {
+        self.pack_read_entry_sync(&path, &entry)
+    }
+
+    /// Decode a cover directly into an engine-owned image, never JS bytes.
+    pub async fn pack_cover(this: Instance<Self>, path: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        let src = packs::pack_cover_image(&path).await?;
+        let frame = this.with_mut(|s| {
+            src.map(|image| {
+                let frame = crate::NativeFrame::new(image);
+                let id = frame.id();
+                if s.covers.len() >= 8 {
+                    s.covers.pop_front();
+                }
+                s.covers.push_back(frame);
+                id
+            })
+        });
+        Ok(json!({ "path": path, "frame": frame }).to_string())
+    }
+
+    /// Build a .ocpack from request JSON; progress rides the progress lane.
+    pub async fn pack_build(this: Instance<Self>, request_json: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        let handle = this.with(|s| s.events_handle());
+        packs::pack_build_json(request_json, handle).await
+    }
+
+    /// Queue external-open paths (JSON array); delivers OpenRequest events.
+    pub fn enqueue_external_open(&mut self, paths_json: String) -> Result<String, String> {
+        self.enqueue_external_open_sync(&paths_json)
+    }
+
+    /// Drain startup external-open queue as a JSON string array.
+    pub fn drain_external_open_requests(&mut self) -> String {
+        self.drain_external_open_sync()
+    }
+
+    /// Reveal a path in the OS file manager.
+    pub fn reveal_path(&self, path: String) -> Result<(), String> {
+        os::reveal_path_sync(path)
+    }
+
+    /// Open a path with its default OS application.
+    pub fn open_path(&self, path: String) -> Result<(), String> {
+        os::open_path_sync(path)
+    }
+
+    /// Move a path to the OS trash.
+    pub fn trash_path(&self, path: String) -> Result<(), String> {
+        os::trash_path_sync(path)
+    }
+
+    /// Measure directory sizes; returns a JSON array of byte-count strings.
+    pub async fn measure_directories_bytes(this: Instance<Self>, directories_json: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        os::measure_directories_json(&directories_json).await
+    }
+
+    /// List installed system font faces as JSON.
+    pub async fn list_system_fonts(this: Instance<Self>) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        os::list_system_fonts_json().await
+    }
+
+    /// List installed system font family names as a JSON array.
+    pub async fn list_system_font_families(this: Instance<Self>) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        os::list_system_font_families_json().await
+    }
+
+    /// Register .ocpack/.ocblock file-type icons from a directory.
+    pub fn register_file_type_icons(&self, icon_dir: String) -> Result<String, String> {
+        os::register_file_type_icons_sync(&icon_dir)
+    }
+}
+
+impl OcWorkspaceSession {
+    /// Create a session bridged to an existing workspace event handle.
+    pub(crate) fn new(events: WorkspaceHandle) -> Self {
+        Self {
+            events,
+            project: None,
+            sessions: HashMap::new(),
+            external: oc_host::external_open::ExternalOpenState::default(),
+            pending_reliable: VecDeque::new(),
+            covers: VecDeque::new(),
+            next_session: 1,
+            freeze_seq: std::cell::Cell::new(0),
+            next_epoch: 1,
+        }
+    }
+
+    /// Clone of the shared workspace handle (same one the stream owns).
+    pub(crate) fn events_handle(&self) -> WorkspaceHandle {
+        self.events.clone()
+    }
+
+    /// Resource environment of the open project, if any.
+    pub(crate) fn resource_env(&self) -> Option<ProjectResourceEnv> {
+        self.project.as_ref().map(|p| p.env.clone())
+    }
+
+    /// Freeze one session for export; Overlay is never included.
+    pub(crate) fn freeze(&self, session_id: String) -> Result<CommittedFreeze, String> {
+        let session = self.sessions.get(&session_id).ok_or_else(|| format!("Unknown session: {session_id}"))?;
+        Ok(session.freeze())
+    }
+
+    /// Capture every open card under one immutable engine borrow. Per-document
+    /// revision counters are independent; only the aggregate gets a new id.
+    pub(crate) fn freeze_all(&self) -> Result<CommittedFreeze, String> {
+        let mut sources = BTreeMap::new();
+        for session in self.sessions.values().filter(|s| s.target.family == oc_workspace::ResourceFamily::Card) {
+            for (path, source) in session.freeze().sources() {
+                if sources.insert(path.clone(), source.clone()).is_some() {
+                    return Err(format!("duplicate source path in freeze: {path}"));
+                }
+            }
+        }
+        if sources.is_empty() {
+            return Err("no open cards to freeze".into());
+        }
+        let seq = self.freeze_seq.get().checked_add(1).ok_or("freeze counter exhausted")?;
+        self.freeze_seq.set(seq);
+        Ok(CommittedFreeze::new(oc_domain::DocRev(seq), sources))
+    }
+
+    /// Push queued reliable events without blocking; stops at Full/Closed.
+    pub(super) fn flush_pending_reliable(&mut self) {
+        loop {
+            let Some(event) = self.pending_reliable.front().cloned() else {
+                break;
+            };
+            if self.events.try_send_reliable(event).is_err() {
+                break;
+            }
+            self.pending_reliable.pop_front();
+        }
+    }
+}
+
+/// Validate an export name and map it under .opencard/exports/.
+pub(super) fn export_path(name: &str) -> Result<String, String> {
+    let bad = name.is_empty() || name.contains('/') || name.contains(char::from(92u8)) || name.contains("..");
+    if bad {
+        return Err(format!("Invalid export name: {name}"));
+    }
+    Ok(format!(".opencard/exports/{name}.json"))
+}
