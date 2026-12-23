@@ -61,19 +61,29 @@ fn reserved_windows_name(segment: &str) -> bool {
             && matches!(stem.as_bytes()[3], b'1'..=b'9')
 }
 
-/// Validates and NFC-normalizes a portable project-relative path.
+/// Portable resource references reserve '#' and require canonical Unicode.
 pub fn normalize_project_path(path: &str) -> Result<String, AddressError> {
+    if let Some(segment) = path.split('/').find(|s| s.contains('#')) {
+        return Err(AddressError::InvalidSegment(segment.to_owned()));
+    }
+    document_path(path)
+}
+
+fn document_path(path: &str) -> Result<String, AddressError> {
+    if !path.nfc().eq(path.chars()) {
+        return Err(AddressError::NonCanonical);
+    }
+    validate_entry(path)?;
+    Ok(path.to_owned())
+}
+
+fn validate_entry(path: &str) -> Result<(), AddressError> {
     if path.is_empty() {
         return Err(AddressError::Empty);
     }
     if path.starts_with('/') || path.starts_with('\\') || path.contains(':') {
         return Err(AddressError::Absolute);
     }
-    let normalized: String = path.nfc().collect();
-    if normalized != path {
-        return Err(AddressError::NonCanonical);
-    }
-    let mut output = Vec::new();
     for segment in path.split('/') {
         if segment.is_empty()
             || segment == "."
@@ -83,18 +93,17 @@ pub fn normalize_project_path(path: &str) -> Result<String, AddressError> {
             || reserved_windows_name(segment)
             || segment
                 .chars()
-                .any(|ch| ch < ' ' || ch == '\u{7f}' || "<>\"|?*#\\".contains(ch))
+                .any(|ch| ch < ' ' || ch == '\u{7f}' || "<>\"|?*\\".contains(ch))
         {
             return Err(AddressError::InvalidSegment(segment.to_owned()));
         }
-        output.push(segment);
     }
-    Ok(output.join("/"))
+    Ok(())
 }
 
 impl TextAddress {
     pub fn parse(path: &str) -> Result<Self, AddressError> {
-        let path = normalize_project_path(path)?;
+        let path = document_path(path)?;
         let lower = path.to_ascii_lowercase();
         let (family, kind) = if lower.ends_with(".ocdocument") {
             (ResourceFamily::Card, FileKind::OcDocument)
@@ -156,9 +165,15 @@ impl AddressAdapter {
         }
     }
 
+    /// Explorer entries are literal disk names, not URI fragments or normalized package keys.
+    pub fn entry_path(&self, path: &str) -> Result<PathBuf, AddressError> {
+        validate_entry(path)?;
+        checked_components(&self.root, path)
+    }
+
     pub fn resolve(&self, path: &str) -> Result<TextAddress, AddressError> {
         let mut address = TextAddress::parse(path)?;
-        guarded_path(&self.root, &address.path)?;
+        checked_components(&self.root, &address.path)?;
         if address.is_multi_file() {
             let icon_root = self.root.join(".opencard/icons");
             if let Ok(entries) = fs::read_dir(icon_root) {
@@ -435,8 +450,12 @@ impl AddressAdapter {
 }
 
 pub(crate) fn guarded_path(root: &Path, relative: &str) -> Result<PathBuf, AddressError> {
+    checked_components(root, &normalize_project_path(relative)?)
+}
+
+fn checked_components(root: &Path, relative: &str) -> Result<PathBuf, AddressError> {
     let mut path = root.to_owned();
-    for component in normalize_project_path(relative)?.split('/') {
+    for component in relative.split('/') {
         path.push(component);
         if path.is_symlink() || (path.exists() && !is_project_contained(root, &path)) {
             return Err(AddressError::InvalidSegment(component.into()));

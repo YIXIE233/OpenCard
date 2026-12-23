@@ -192,6 +192,55 @@ fn draft_save_errors_and_project_switches_keep_history_and_external_destination(
 }
 
 #[test]
+fn project_rename_preserves_dirty_sessions_and_history_without_writing_them() {
+    let root = tempfile::tempdir().unwrap();
+    write_card(root.path(), "a.ocdocument");
+    write_card(root.path(), "taken.ocdocument");
+    let mut ws = session_with_project(root.path());
+    let initial = if cfg!(windows) { "Cards/a.ocdocument" } else { "cards/a.ocdocument" };
+    let opened = parse(&ws.open_document_sync(initial).unwrap());
+    let id = opened["sessionId"].as_str().unwrap();
+    let intent = json!({
+        "sessionId": id, "sessionEpoch": opened["sessionEpoch"], "baseRev": "0", "clientSeq": 1,
+        "segments": ["title"], "op": { "kind": "setJson", "value": "\"B\"" },
+    });
+    assert_eq!(parse(&ws.dispatch_intent_sync(&intent.to_string()).unwrap())["status"], "committed");
+    let read = |p: &str| fs::read_to_string(root.path().join(p)).unwrap();
+    assert!(ws.rename_project_entry_sync("cards/a.ocdocument", "taken.ocdocument").is_err());
+    assert!(ws.rename_project_entry_sync("cards/a.ocdocument", "../bad.ocdocument").is_err());
+    assert!(ws.rename_project_entry_sync("cards/a.ocdocument", "a.md").is_err());
+    assert_eq!(ws.sessions[id].target.path, initial);
+    assert_eq!(read("cards/taken.ocdocument"), r#"{"title":"A"}"#);
+    ws.rename_project_entry_sync("cards/a.ocdocument", "b#2.ocdocument").unwrap();
+    ws.rename_project_entry_sync("cards", "deck").unwrap();
+    let next = "deck/b#2.ocdocument";
+    assert_eq!(read(next), r#"{"title":"A"}"#);
+    assert_eq!(ws.sessions[id].target.backing_files, vec![ws.project_ref().unwrap().root.join(next)]);
+    let reopened = parse(&ws.open_document_sync(next).unwrap());
+    assert_eq!(reopened["sessionId"], id);
+    assert_eq!(reopened["dirty"], true);
+    assert_eq!(parse(&ws.undo_document_sync(id).unwrap())["dirty"], false);
+    assert_eq!(parse(&ws.redo_document_sync(id).unwrap())["dirty"], true);
+    assert!(ws.save_document_sync(id).unwrap());
+    assert_eq!(parse(&read(next))["title"], "B");
+    assert!(!root.path().join("cards").exists());
+    assert!(!root.path().join("deck/a.ocdocument").exists());
+}
+
+#[test]
+fn project_rename_uses_literal_entry_names_and_protects_internal_files() {
+    let root = tempfile::tempdir().unwrap();
+    let mut ws = session_with_project(root.path());
+    let literal = "e\u{301}#1.md";
+    fs::write(root.path().join(literal), b"unchanged").unwrap();
+    assert!(ws.rename_project_entry_sync(literal, ".opencard").is_err());
+    assert!(ws.rename_project_entry_sync("../outside.md", "x.md").is_err());
+    ws.rename_project_entry_sync(literal, "draft#2.md").unwrap();
+    assert_eq!(fs::read(root.path().join("draft#2.md")).unwrap(), b"unchanged");
+    assert!(!root.path().join(literal).exists());
+}
+
+#[test]
 fn document_dispatch_undo_save_and_freeze() {
     let root = temp_root("doc");
     write_card(&root, "a.ocdocument");

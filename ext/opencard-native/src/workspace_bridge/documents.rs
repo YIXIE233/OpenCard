@@ -12,6 +12,26 @@ pub(super) fn detached(session: &Session) -> bool {
     session.target.path.starts_with("draft://") || Path::new(&session.target.path).is_absolute()
 }
 
+// Dialogs return drive/UNC paths, whereas project roots on Windows use verbatim paths.
+fn editor_path(path: &Path) -> String {
+    let value = path.to_string_lossy().replace('\\', "/");
+    if let Some(unc) = value.strip_prefix("//?/UNC/") {
+        return format!("//{unc}");
+    }
+    value.strip_prefix("//?/").unwrap_or(&value).to_owned()
+}
+
+fn entry_suffix<'a>(mut path: &'a str, prefix: &str) -> Option<&'a str> {
+    for component in prefix.split('/') {
+        let (head, tail) = path.split_once('/').unwrap_or((path, ""));
+        if head != component && !(cfg!(windows) && head.to_lowercase() == component.to_lowercase()) {
+            return None;
+        }
+        path = tail;
+    }
+    Some(path)
+}
+
 // Match the original JSON.stringify(..., null, 2) ordering and lack of trailing LF.
 pub(super) fn blank_card(filename: &str) -> Result<String, String> {
     let stem = crate::desktop::leaf(filename)?
@@ -106,6 +126,53 @@ impl OcWorkspaceSession {
         }
         session.mark_saved(rev, &bytes).map_err(|e| e.to_string())?;
         session.target = target;
+        Ok(())
+    }
+
+    pub(super) fn rename_project_entry_sync(&mut self, path: &str, name: &str) -> Result<(), String> {
+        self.flush_pending_reliable();
+        let project = self.project_ref()?;
+        let name = crate::desktop::leaf(name)?;
+        let next = path.rsplit_once('/').map_or_else(|| name.to_owned(), |(dir, _)| format!("{dir}/{name}"));
+        for value in [path, &next] {
+            let lower = value.to_ascii_lowercase();
+            if lower == ".opencard" || lower.starts_with(".opencard/") && !lower.starts_with(".opencard/packages/") {
+                return Err("Protected project file".into());
+            }
+        }
+        let source = project.adapter.entry_path(path).map_err(|e| e.to_string())?;
+        let destination = project.adapter.entry_path(&next).map_err(|e| e.to_string())?;
+        if destination.try_exists().map_err(|e| e.to_string())? {
+            return Err("Name already in use".into());
+        }
+        let source_key = editor_path(&source);
+        let destination_key = editor_path(&destination);
+        // Resolve all addresses before the move. A failed rename must not retarget any writer.
+        let mut moves = Vec::new();
+        for session in self.sessions.values().filter(|s| !s.target.path.starts_with("draft://")) {
+            let old = editor_path(&project.root.join(&session.target.path));
+            let Some(suffix) = entry_suffix(&old, &source_key) else {
+                if entry_suffix(&old, &destination_key).is_some() {
+                    return Err("Destination already has an open editor".into());
+                }
+                continue;
+            };
+            let relative = if suffix.is_empty() { next.clone() } else { format!("{next}/{suffix}") };
+            let mut target = project.adapter.resolve(&relative).map_err(|e| e.to_string())?;
+            if target.family != session.target.family && session.is_dirty() {
+                return Err("Save edits before changing the document type".into());
+            }
+            if detached(session) && target.family == ResourceFamily::Card {
+                target.path = editor_path(&project.root.join(&relative));
+            }
+            moves.push((session.id.0.clone(), target));
+        }
+        std::fs::rename(source, destination).map_err(|e| e.to_string())?;
+        for (id, target) in moves {
+            if let Some(session) = self.sessions.get_mut(&id) {
+                session.target = target;
+            }
+        }
         Ok(())
     }
 

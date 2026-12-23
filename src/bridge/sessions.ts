@@ -1,10 +1,11 @@
 import { signal } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import type { OcWorkspaceSession } from 'opencard-native';
-import type { EditorTab } from '../features/app-state';
+import type { EditorTab, WorkspaceState } from '../features/app-state';
 import { detachedCard } from '../features/app-state';
 import type { EditorCommand, SessionSummary } from '../features/shell/ports';
-import { resolveWorkspacePath } from '../features/workspace/workspacePaths';
+import { relativeWorkspacePath, resolveWorkspacePath } from '../features/workspace/workspacePaths';
+import { dirname, join, tabFor } from './nativeFiles';
 import type { GitDiffSession } from '../features/version-control/gitPorts';
 import type { ImageViewState } from '../components/editors/ImageViewerModel';
 
@@ -23,7 +24,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
   const path = (tab: EditorTab) => resolveWorkspacePath(root(), tab.path);
   function create(tab: EditorTab, initialDraft?: Info) {
     const native = ['card-designer', 'dictionary', 'ocstate-editor'].includes(tab.editorId);
-    const absolute = path(tab);
+    let absolute = path(tab);
     const initial: Info | undefined = initialDraft ?? (native ? JSON.parse(ws.openDocument(tab.path)) : undefined);
     const id = initial?.sessionId ?? '';
     const info = signal(initial);
@@ -124,8 +125,8 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
     // A tab outlives its mounted editor. View-only changes never touch the document or undo stack.
     const view: { image?: ImageViewState } = {};
-    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command, view,
-      detached: () => detachedCard(tab), bind: (saved: EditorTab) => { tab = saved; refresh(); } };
+    return { id, get absolute() { return absolute; }, info, refresh, status, field, set, text, update, cursor, command, view,
+      detached: () => detachedCard(tab), bind: (saved: EditorTab) => { tab = saved; absolute = path(saved); refresh(); } };
   }
   function newDocument(title: string): EditorTab {
     const info: Info = JSON.parse(ws.createCardDraft(title));
@@ -140,6 +141,55 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     active.delete(tab.id);
     active.set(saved.id, doc);
     doc.bind(saved);
+  }
+  function renameEntry(state: WorkspaceState, from: string, name: string): WorkspaceState {
+    const source = resolveWorkspacePath(root(), from);
+    const target = join(dirname(from), name);
+    const destination = resolveWorkspacePath(root(), target);
+    const moved = (value: string) => {
+      const suffix = relativeWorkspacePath(source, resolveWorkspacePath(root(), value));
+      return suffix === null ? value : join(target, suffix);
+    };
+    const changes = new Map<string, { saved: EditorTab; reopen: boolean }>();
+    const tabs = state.panes.flatMap(pane => pane.tabs);
+    for (const tab of tabs) {
+      if (!tab.path || tab.mode === 'diff' || changes.has(tab.id)) continue;
+      if (relativeWorkspacePath(destination, path(tab)) !== null) throw new Error('Destination already has an open editor');
+      const next = moved(tab.path);
+      if (next === tab.path) continue;
+      const saved = tabFor(root(), next);
+      // A draft saved outside the previous project stays app-owned when its folder is opened later.
+      if (detachedCard(tab) && saved.editorId === 'card-designer') saved.path = path(saved);
+      if (tab.id !== tab.path) saved.id = tab.id;
+      const reopen = saved.editorId !== tab.editorId;
+      if (reopen && active.get(tab.id)?.status().dirty) {
+        throw new Error('Save edits before changing the document type');
+      }
+      if (saved.id !== tab.id && (active.has(saved.id) || tabs.some(t => t.id === saved.id))) {
+        throw new Error('Destination already has an open editor');
+      }
+      changes.set(tab.id, { saved, reopen });
+    }
+    // No save/reopen: a failed filesystem move leaves both maps, all panes and undo history untouched.
+    ws.renameProjectEntry(from, name);
+    for (const [key, { saved, reopen }] of changes) {
+      const doc = active.get(key);
+      if (!doc) continue;
+      active.delete(key);
+      if (reopen) {
+        if (doc.id) ws.closeDocument(doc.id);
+      } else {
+        active.set(saved.id, doc);
+        doc.bind(saved);
+      }
+    }
+    const id = (key: string) => changes.get(key)?.saved.id ?? key;
+    return { ...state, expandedDirectories: state.expandedDirectories.map(moved),
+      previewId: state.previewId && id(state.previewId),
+      panes: state.panes.map(pane => ({ ...pane, active: id(pane.active),
+        tabs: pane.tabs.map(tab => changes.has(tab.id) ? { ...tab, ...changes.get(tab.id)!.saved } : tab),
+      })),
+    };
   }
   function get(tab: EditorTab) {
     let doc = active.get(tab.id);
@@ -157,7 +207,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
   }
   return {
-    get, path, root, ws, home, diffs, release, newDocument, bindCard,
+    get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry,
     clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
     session: (id: string) => active.get(id)?.status(),
     editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),

@@ -133,8 +133,17 @@ export function OcResizeHandle(props: OcResizeHandleProps) {
     placement: vertical() ? 'right' as const : 'top' as const,
   });
 
-  const gripColor = () =>
-    resizing() || focused() || hovered() ? theme.color('border-accent') : theme.color('border-muted');
+  const tone = () => resizing() || focused() || hovered() ? 'border-accent' : 'border-muted';
+  const gripColor = () => theme.color(tone());
+  // The sidebar clips half of the centered CSS stroke. Preserve fractional pixel coverage at non-integer DPI.
+  const halfStroke = () => parseFloat(theme.token('border-width')) / 2;
+  const coverage = () => vertical() ? Math.min(1, halfStroke() / hairline()) : 1;
+  const fade = (end: boolean) => {
+    const direction = vertical() ? 'bottom' : 'right';
+    const clear = theme.staticColor(tone(), 0);
+    const ink = theme.staticColor(tone(), coverage());
+    return 'linear-gradient(to ' + direction + ', ' + (end ? ink + ', ' + clear : clear + ', ' + ink) + ')';
+  };
 
   return (
     <View
@@ -171,13 +180,15 @@ export function OcResizeHandle(props: OcResizeHandleProps) {
         minWidth: 0, minHeight: 0,
         opacity: props.disabled ? theme.number('opacity-disabled')
           : props.appearance === 'invisible' ? 0 : 1,
-        backgroundImage: props.appearance === 'gradient' && (hovered() || resizing() || focused())
-          ? vertical()
-            ? 'linear-gradient(to right, transparent, ' + theme.staticColor('border-strong') + ' 45%, transparent)'
-            : 'linear-gradient(to bottom, transparent, ' + theme.staticColor('border-strong') + ' 45%, transparent)'
-          : undefined,
       }, props.style]}
     >
+      {props.appearance === 'gradient' && <View style={[{ pointerEvents: 'none' }, vertical()
+        ? { position: 'absolute', top: theme.number('space-md'), right: 0, bottom: 0, width: Math.max(hairline(), halfStroke()) }
+        : { width: '100%', height: hairline(), flexDirection: 'row' }]}>
+        <View style={{ flexBasis: 4 * theme.number('space-lg'), flexShrink: 1, backgroundImage: fade(false) }} />
+        <View style={{ flex: 1, backgroundColor: theme.color(tone(), coverage()) }} />
+        <View style={{ flexBasis: 4 * theme.number('space-lg'), flexShrink: 1, backgroundImage: fade(true) }} />
+      </View>}
       {props.appearance === 'grip' || !props.appearance ? (
         <View style={{
           width: vertical() ? theme.number('space-2xs') : theme.number('size-md'),

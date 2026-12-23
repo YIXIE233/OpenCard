@@ -36,7 +36,11 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       ...state, panes: state.panes.map(p => ({ ...p, tabs: p.tabs.map(tab => tab.id === id ? { ...tab, title } : tab) })),
     }));
   });
-  const tree = explorer(ws, root, () => settings().hideDotFiles);
+  const tree = explorer(ws, root, () => settings().hideDotFiles, (from, name) => {
+    const next = docs.renameEntry(shell.store.workspace(), from, name);
+    shell.store.updateWorkspace(() => next);
+    return next.expandedDirectories;
+  });
   const resourceMenu = computed(() => {
     tree.files();
     if (!root()) return [];

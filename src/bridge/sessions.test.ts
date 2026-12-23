@@ -1,0 +1,99 @@
+import { expect, test } from 'nsh/test';
+import { OpenCardNative } from 'opencard-native';
+import { detachedCard, normalizeWorkspaceState } from '../features/app-state';
+import { join, normalize, tabFor } from './nativeFiles';
+import { sessions } from './sessions';
+
+test('rename: split editors retain draft, history, preview and save destination across file and folder moves', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    const root = join(home, 'project');
+    const file = (name: string) => join(root, name);
+    ws.fileAction('mkdir', file('cards/notes'), '');
+    ws.fileAction('create', file('cards/notes/a.md'), 'original');
+    ws.fileAction('create', file('cards/notes/taken.md'), 'untouched');
+    await ws.activateProject(root);
+    const docs = sessions(ws, () => root, home, () => 100);
+    const a = tabFor(root, 'cards/notes/a.md');
+    const preview = tabFor(root, 'cards/notes/taken.md');
+    const doc = docs.get(a);
+    doc.update('unsaved');
+    const state = normalizeWorkspaceState({
+      expandedDirectories: ['cards', 'cards/notes', 'cards2'], activePane: 1, previewId: preview.id,
+      panes: [{ tabs: [{ ...a, pinned: true }, preview], active: preview.id }, { tabs: [a], active: a.id }],
+    });
+    let failed = false;
+    try { docs.renameEntry(state, a.path, 'taken.md'); } catch { failed = true; }
+    expect(failed).toBe(true);
+    expect(ws.readFile(file(preview.path))).toBe('untouched');
+    expect(docs.get(a)).toBe(doc);
+    expect(doc.absolute).toBe(file(a.path));
+    const renamed = docs.renameEntry(state, a.path, 'b.md');
+    const moved = docs.renameEntry(renamed, 'cards', 'deck');
+    const next = tabFor(root, 'deck/notes/b.md');
+    expect(moved.expandedDirectories).toEqual(['deck', 'deck/notes', 'cards2']);
+    expect(moved.panes.map(p => p.active)).toEqual(['deck/notes/taken.md', next.id]);
+    expect(moved.previewId).toBe('deck/notes/taken.md');
+    expect(moved.panes[0]!.tabs[0]!.pinned).toBe(true);
+    for (const pane of moved.panes) expect(docs.get(pane.tabs[0]!)).toBe(doc);
+    expect(docs.session(a.id)).toBe(undefined);
+    expect(docs.get(next)).toBe(doc);
+    expect(doc.absolute).toBe(file(next.path));
+    expect(doc.status().dirty).toBe(true);
+    expect(ws.readFile(doc.absolute)).toBe('original');
+    await doc.command('undo');
+    expect(doc.status().dirty).toBe(false);
+    await doc.command('redo');
+    expect(await doc.command('save')).toBe(true);
+    expect(ws.readFile(doc.absolute)).toBe('unsaved');
+    expect(ws.fileKind(file('cards'))).toBe('');
+    expect(ws.fileKind(file('deck/notes/a.md'))).toBe('');
+    await docs.clear();
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});
+
+test('rename: a saved external draft follows its directory when that project opens', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    let root = '';
+    const docs = sessions(ws, () => root, home, () => 100);
+    const project = join(home, 'B');
+    ws.fileAction('mkdir', join(project, 'cards'), '');
+    const draft = docs.newDocument('A.ocdocument');
+    const saved = { ...tabFor(root, join(project, 'cards/A.ocdocument')), id: draft.id };
+    docs.bindCard(draft, saved);
+    const doc = docs.get(saved);
+    doc.set(['name'], 'changed');
+    await ws.activateProject(project);
+    root = project;
+    const state = normalizeWorkspaceState({ panes: [{ tabs: [saved], active: draft.id }] });
+    const moved = docs.renameEntry(state, 'cards', 'deck');
+    const tab = moved.panes[0]!.tabs[0]!;
+    expect(detachedCard(tab)).toBe(true);
+    expect(tab.id).toBe(draft.id);
+    expect(docs.get(tab)).toBe(doc);
+    expect(doc.absolute).toBe(join(project, 'deck/A.ocdocument'));
+    expect(normalize(doc.info()!.path)).toBe(doc.absolute);
+    expect(JSON.parse(ws.readFile(doc.absolute)).name).toBe('A');
+    expect(doc.status().dirty).toBe(true);
+    await docs.clear(true);
+    ws.closeProject();
+    root = '';
+    expect(await doc.command('save')).toBe(true);
+    expect(JSON.parse(ws.readFile(doc.absolute)).name).toBe('changed');
+    expect(ws.fileKind(saved.path)).toBe('');
+    await docs.clear();
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});

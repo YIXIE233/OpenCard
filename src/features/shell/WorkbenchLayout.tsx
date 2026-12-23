@@ -51,10 +51,11 @@ export function WorkbenchLayout(props: FrameProps & { sidebar: JSX.Element; chil
     <SpaceRail shell={shell} />
     {visible() && props.sidebar != null && <View testID="shell-sidebar" ref={shell.anchor('shell.sidebar')}
       style={{ flexDirection: 'row', width: sidebarWidth(), minHeight: 0, overflow: 'hidden' }}>
-      <View style={{ flex: 1, minWidth: 0, padding: 8, paddingRight: 0, gap: 4 }}>
+      <View style={{ flex: 1, minWidth: 0, padding: theme.number('space-sm'), gap: 4 }}>
         {props.sidebar}
       </View>
       <OcResizeHandle testID="sidebar-resize" appearance="gradient" orientation="vertical" minimum={SIDEBAR_COLLAPSE_THRESHOLD}
+        style={{ position: 'absolute', right: 0, top: 0, width: (theme.number('space-sm') + theme.number('space-2xs')) / 2 }}
         maximum={MAX_SIDEBAR_WIDTH} value={sidebarWidth()} label={t('app.shell.resizeSidebar')}
         onUpdateValue={width.set} onResizeCancel={() => width.set(undefined)}
         onResizeEnd={e => { shell.store.resizeSidebar(e.value); width.set(undefined); }} />

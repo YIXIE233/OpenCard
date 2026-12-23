@@ -154,6 +154,11 @@ impl OcWorkspaceSession {
         crate::desktop::read_text(&path)
     }
 
+    /// Rename a project entry without saving or replacing its live editors.
+    pub fn rename_project_entry(&mut self, path: String, name: String) -> Result<(), String> {
+        self.rename_project_entry_sync(&path, &name)
+    }
+
     /// Perform an explicit explorer operation, using atomic replacement for writes.
     pub fn file_action(&self, action: String, path: String, argument: String) -> Result<(), String> {
         if action == "create-card" {

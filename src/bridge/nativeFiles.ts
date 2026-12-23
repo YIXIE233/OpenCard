@@ -14,6 +14,7 @@ import {
   joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
 } from '../features/workspace/workspacePaths';
 import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
+import { t } from '../foundation/i18n';
 
 export { basename, dirname, join, normalize };
 
@@ -85,7 +86,8 @@ export function projectRoot(ws: OcWorkspaceSession, path: string) {
   return parent;
 }
 
-export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFiles: () => boolean) {
+export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFiles: () => boolean,
+  rename: (relative: string, name: string) => readonly string[]) {
   const expanded = new Set<string>();
   const folders = new Map<string, WorkspaceDirectoryEntry[]>();
   const revision = signal(0);
@@ -95,6 +97,12 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   function build() {
     return buildWorkspaceTreeData({
       rootPath: root(), entriesByDirectory: folders, loadedDirs: new Set(folders.keys()),
+      labels: {
+        rename: t('sidebar.fileActions.rename'), reveal: t('sidebar.fileActions.reveal'),
+        openExternal: t('unsupportedFile.openWithSystem'), delete: t('sidebar.fileActions.delete'),
+        confirmDeleteFile: fileName => t('sidebar.fileActions.confirmDeleteFile', { fileName }),
+        confirmDeleteSelected: count => t('sidebar.fileActions.confirmDeleteSelected', { count }),
+      },
       loadingDirs: new Set(), failedDirs: new Map(), hideDotFiles: !!root() && hideDotFiles(), selectedKeys: [], expandedKeys: [...expanded],
     }).data;
   }
@@ -138,14 +146,16 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     if (action === 'open-external') return ws.openPath(key);
     if (action === 'trash' || action === 'rename') {
       if (!key || isManagedWorkspacePath(root(), key)) throw new Error('Protected project file');
-      if (action === 'trash') ws.trashPath(key);
-      else {
-        if (!name || name === basename(key)) return;
-        if (!isValidEntryName(name)) throw new Error('Invalid entry name');
-        ws.fileAction('rename', key, name);
+      if (action === 'rename') {
+        const trimmed = name?.trim();
+        if (!trimmed || trimmed === basename(key)) return;
+        if (!isValidEntryName(trimmed)) throw new Error('Invalid entry name');
+        reset(rename(relativeWorkspacePath(root(), key)!, trimmed));
+        return join(dirname(key), trimmed);
       }
+      ws.trashPath(key);
       refresh();
-      return action === 'rename' && name ? join(dirname(key), name) : undefined;
+      return;
     }
     const op = { 'new-text': 'create', 'new-markdown': 'create', 'new-open-card': 'create-card',
       'new-state': 'create-state', 'new-folder': 'create-folder' }[action];
