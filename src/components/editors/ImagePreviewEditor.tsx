@@ -6,19 +6,20 @@
  * side-by-side panes and a clipped slider overlay. No document mutation:
  * view state changes fire onViewChange only.
  */
-import { Canvas, computed, effect, Image, linkedSignal, PanResponder, signal, View } from 'nsh';
+import { Canvas, computed, effect, Image, linkedSignal, PanResponder, signal, untracked, View } from 'nsh';
 import type { GestureResponderEvent, KeyEvent } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../base/OcButton';
 import type { OcViewProps } from '../base/control';
 import { OcEmpty } from '../base/OcEmpty';
+import { OcFieldInput } from '../base/OcFieldInput';
 import { OcPanel } from '../base/OcPanel';
 import { OcText } from '../base/OcText';
 import { AlphaChecker } from '../standard/AlphaChecker';
 import { OcSlider } from '../standard/OcSlider';
 import {
-  clampDiffSplit, clampImagePan, fitImageScale, formatImageMetadata, formatImageZoom,
+  clampDiffSplit, clampImagePan, clampImageScale, fitImageScale, formatImageMetadata, formatImageZoom,
   imageDisplayRect, zoomImageAtPoint,
 } from './ImageViewerModel';
 import type { ImageDiffMode, ImageMetadataInfo, ImagePan, ImageSize, ImageViewState } from './ImageViewerModel';
@@ -43,6 +44,7 @@ export interface ImagePreviewEditorProps extends OcViewProps {
   defaultDiffMode?: ImageDiffMode;
   diffMode?: ImageDiffMode;
   onDiffModeChange?: (mode: ImageDiffMode) => void;
+  initialView?: ImageViewState;
   onViewChange?: (state: ImageViewState) => void;
 }
 
@@ -51,11 +53,18 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
   const isDiff = () => !!(props.before || props.after);
   const viewport = signal<ImageSize>({ width: 0, height: 0 });
   const identity = computed(() => [props.src, props.before?.src, props.after?.src].join('\u0000'));
-  const manualScale = linkedSignal<number | null>(() => { identity(); return null; });
-  const pan = linkedSignal<ImagePan>(() => { identity(); return { x: 0, y: 0 }; });
-  const pixelated = linkedSignal(() => { identity(); return props.pixelated ?? false; });
+  const restored = computed(() => { identity(); return untracked(() => props.initialView); });
+  const manualScale = linkedSignal<number | null>(() => {
+    identity();
+    const value = restored()?.scale;
+    return value == null ? null : clampImageScale(value);
+  });
+  const pan = linkedSignal<ImagePan>(() => { identity(); return restored()?.pan ?? { x: 0, y: 0 }; });
+  const pixelated = linkedSignal(() => { identity(); return restored()?.pixelated ?? props.pixelated ?? false; });
   const checker = signal(props.checkerboard ?? false);
   const metaOpen = signal(false);
+  const zoomDraft = signal<string | null>(null);
+  const presets = signal(false);
   const mode = signal<ImageDiffMode>(props.defaultDiffMode ?? props.diffMode ?? 'side-by-side');
   const split = signal(50);
   const natSingle = linkedSignal<ImageSize | null>(() => { identity(); return props.naturalSize ?? null; });
@@ -118,7 +127,11 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     pixelated: pixelated(),
   });
 
-  effect(() => { props.onViewChange?.({ scale: scale(), pan: pan(), pixelated: pixelated() }); });
+  effect(() => {
+    if (!viewport().width || !primaryNatural()) return;
+    const view = { scale: scale(), pan: pan(), pixelated: pixelated() };
+    untracked(() => props.onViewChange?.(view));
+  });
 
   const panHandlers = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -154,9 +167,6 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     <OcButton testID={testID} label={label} variant="ghost" size="sm" radius="full"
       active={active} onPress={onPress} />
   );
-  const toolbarButton = (testID: string, label: string, onPress: () => void) => (
-    <OcButton testID={testID} label={label} variant="ghost" size="sm" radius="full" onPress={onPress} />
-  );
   const divider = () => (
     <View style={{ width: hairline(), height: 20, backgroundColor: theme.color('border-default') }} />
   );
@@ -187,8 +197,8 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
     const src = () => single ? props.src : before ? props.before?.src : props.after?.src;
     const rect = () => {
       const natural = size() ?? { width: 1, height: 1 };
-      const sideFit = sideBySide() && manualScale() == null
-        ? fitImageScale(natural, frameViewport())
+      const sideFit = sideBySide()
+        ? fitImageScale(natural, frameViewport()) * scale() / fitImageScale(primaryNatural() ?? natural, frameViewport())
         : scale();
       return imageDisplayRect(natural, frameViewport(), { scale: sideFit, pan: pan() });
     };
@@ -213,8 +223,8 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
       <View testID="image-diff-divider" style={{ position: 'absolute', top: 0, bottom: 0, left: splitPct(),
         width: 2, backgroundColor: theme.color('accent') }} />
     </>}
-    {sideLabel('image-before-label', props.before?.label ?? 'Before', sideBySide() ? 12 : viewport().width - 80)}
-    {sideLabel('image-after-label', props.after?.label ?? 'After', sideBySide() ? viewport().width / 2 + 12 : 12)}
+    {sideLabel('image-before-label', props.before?.label ?? t('editorUi.before'), sideBySide() ? 12 : viewport().width - 80)}
+    {sideLabel('image-after-label', props.after?.label ?? t('editorUi.after'), sideBySide() ? viewport().width / 2 + 12 : 12)}
   </>;
 
   return (
@@ -235,7 +245,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
         }}
         onLayout={(e) => viewport.set(e.bounds.size)}
         onKeyDown={handleBedKey}
-        onPress={(e) => { if (e.clickCount === 2) applyFit(); }}
+        onPress={(e) => { presets.set(false); if (e.clickCount === 2) applyFit(); }}
         onWheel={(e) => {
           const unit = e.deltaMode === 'lines' ? 16 : 1;
           const dy = Math.max(-240, Math.min(240, e.delta.y * unit));
@@ -249,8 +259,8 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
             style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }}
             draw={(ctx, size) => {
               ctx.fillStyle = theme.id() === 'dark' ? '#ffffff20' : '#00000018';
-              for (let y = 8; y < size.height; y += 16) {
-                for (let x = 8; x < size.width; x += 16) ctx.fillRect(x, y, 1.25, 1.25);
+              for (let y = 0; y < size.height; y += 18) {
+                for (let x = 0; x < size.width; x += 18) ctx.fillRect(x, y, 1.5, 1.5);
               }
             }} />}
         {isDiff() ? renderDiff() : image('image')}
@@ -280,7 +290,7 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
             boxShadow: theme.token('shadow-md'),
           }}
         >
-          <OcText size="sm" tone="muted">{props.before?.label ?? 'Before'}</OcText>
+          <OcText size="sm" tone="muted">{props.before?.label ?? t('editorUi.before')}</OcText>
           <OcSlider
             testID="image-diff-split"
             accessibilityLabel="Diff split"
@@ -292,33 +302,47 @@ export function ImagePreviewEditor(props: ImagePreviewEditorProps) {
             onPreview={(v) => split.set(clampDiffSplit(v))}
             onChange={(v) => split.set(clampDiffSplit(v))}
           />
-          <OcText size="sm" tone="muted">{props.after?.label ?? 'After'}</OcText>
+          <OcText size="sm" tone="muted">{props.after?.label ?? t('editorUi.after')}</OcText>
         </View>
       ) : null}
+      {presets() && <View style={{ position: 'absolute', bottom: 54, alignSelf: 'center', flexDirection: 'row',
+        backgroundColor: theme.color('bg-raised'), borderRadius: theme.number('radius-control'), boxShadow: theme.token('shadow-md') }}>
+        {[100, 200].map(p => <OcButton testID={'image-zoom-' + p} size="sm" variant="ghost" label={p + '%'}
+          onPress={() => { zoomDraft.set(null); setZoomPercent(p); }} />)}
+        <OcButton testID="image-checkerboard" icon="mdiCheckerboard" iconOnly active={checker()} variant="ghost" size="sm"
+          label={t('cardDesigner.shortcuts.previewBackgroundChecker')} onPress={() => checker.set(!checker())} />
+        <OcButton testID="image-metadata-toggle" icon="mdiDotsHorizontal" iconOnly active={metaOpen()} variant="ghost" size="sm"
+          label={t('imagePreview.controls')} onPress={() => { metaOpen.set(!metaOpen()); presets.set(false); zoomDraft.set(null); }} />
+      </View>}
       <View
         testID="image-toolbar"
         style={{
-          position: 'absolute', bottom: 16, alignSelf: 'center',
+          position: 'absolute', bottom: theme.number('space-xs'), alignSelf: 'center',
           flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'),
           paddingHorizontal: theme.number('space-xs'), paddingVertical: theme.number('space-2xs'),
-          borderRadius: theme.number('radius-pill'), borderWidth: hairline(),
+          borderRadius: theme.number('radius-control'), borderWidth: hairline(),
           borderColor: theme.color('border-default'), backgroundColor: theme.color('bg-raised'),
           boxShadow: theme.token('shadow-lg'),
         }}
       >
-        {toolbarButton('image-zoom-out', '-', () => zoomAt(centerAnchor(), 1 / 1.25))}
-        <OcText testID="image-zoom-label" size="sm" numeric style={{ width: 48, textAlign: 'center' }}>
-          {formatImageZoom(scale())}
-        </OcText>
-        {toolbarButton('image-zoom-in', '+', () => zoomAt(centerAnchor(), 1.25))}
+        <OcButton testID="image-zoom-out" iconOnly icon="mdiMagnifyMinusOutline" variant="ghost" size="sm"
+          label={t('cardDesigner.shortcuts.zoomOut')} onPress={() => zoomAt(centerAnchor(), 1 / 1.25)} />
+        <OcFieldInput testID="image-zoom-label" size="sm" accessibilityLabel={t('app.menu.zoomLevel')}
+          value={zoomDraft() ?? formatImageZoom(scale())} onChange={zoomDraft.set}
+          onFocus={() => presets.set(true)} onBlur={() => zoomDraft.set(null)}
+          onSubmit={e => {
+            const n = Number.parseFloat(e.text);
+            if (n > 0) setZoomPercent(n);
+            presets.set(false);
+            zoomDraft.set(null);
+          }} style={{ width: 48, textAlign: 'center' }} />
+        <OcButton testID="image-fit" iconOnly icon="mdiFitToScreenOutline" variant="ghost" size="sm"
+          label={t('cardDesigner.shortcuts.fitViewport')} onPress={() => { applyFit(); presets.set(false); }} />
+        <OcButton testID="image-zoom-in" iconOnly icon="mdiMagnifyPlusOutline" variant="ghost" size="sm"
+          label={t('cardDesigner.shortcuts.zoomIn')} onPress={() => zoomAt(centerAnchor(), 1.25)} />
         {divider()}
-        {toolbarButton('image-fit', 'Fit', () => applyFit())}
-        {toolbarButton('image-zoom-100', '100%', () => setZoomPercent(100))}
-        {toolbarButton('image-zoom-200', '200%', () => setZoomPercent(200))}
-        {divider()}
-        {toggleButton('image-pixelated', 'Pixelated', pixelated(), () => pixelated.set(!pixelated()))}
-        {toggleButton('image-checkerboard', 'Checkerboard', checker(), () => checker.set(!checker()))}
-        {toggleButton('image-metadata-toggle', 'Info', metaOpen(), () => metaOpen.set(!metaOpen()))}
+        <OcButton testID="image-pixelated" iconOnly icon="mdiCubeUnfolded" variant={pixelated() ? 'soft' : 'ghost'}
+          active={pixelated()} size="sm" label={t('projectConfig.icons.pixelated')} onPress={() => pixelated.set(!pixelated())} />
         {isDiff() ? (
           toggleButton(
             'image-diff-mode',

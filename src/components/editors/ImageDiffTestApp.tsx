@@ -9,7 +9,7 @@ export function ImageDiffTestApp() {
         <ImagePreviewEditor
           fileName="compare.png"
           before={{ src: 'fake://before.png', label: 'Before', naturalSize: { width: 400, height: 300 } }}
-          after={{ src: 'fake://after.png', label: 'After', naturalSize: { width: 400, height: 300 } }}
+          after={{ src: 'fake://after.png', label: 'After', naturalSize: { width: 800, height: 600 } }}
           defaultDiffMode="side-by-side"
         />
       </View>

@@ -32,7 +32,6 @@ export function FontPreviewEditor(props: FontPreviewEditorProps) {
   const identity = signal(props.identity);
   const failed = signal('');
   const repairing = signal(false);
-  const editing = signal(false);
   const size = () => props.baseSizePx ?? 48;
   let revision = 0;
   effect(() => {
@@ -72,12 +71,12 @@ export function FontPreviewEditor(props: FontPreviewEditorProps) {
         <OcText tone="muted">{t('fontPreview.tryLabel')}</OcText>
         <View style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
           <OcFieldInput testID="sample" accessibilityLabel={t('fontPreview.tryLabel')} multiline
-            onFocus={() => editing.set(true)} onBlur={() => editing.set(false)}
             style={{ flex: 1, padding: 16, fontFamily: props.previewFamily ?? theme.token('font-sans'), fontSize: size(),
-              lineHeight: Math.round(size() * 1.33), color: editing() ? theme.color('fg-default') : 'transparent' }}
+              lineHeight: Math.round(size() * 1.33), color: props.previewFamily ? theme.color('fg-default') : 'transparent',
+              caretColor: theme.staticColor('fg-default') }}
             value={sample()} onChange={sample.set} placeholder={t('fontPreview.tryPlaceholder')} fullWidth />
           <View style={{ position: 'absolute', left: 16, top: 16, right: 16, pointerEvents: 'none',
-            opacity: editing() || !sample() ? 0 : 1 }}>
+            opacity: props.previewFamily || !sample() ? 0 : 1 }}>
             <ProjectFontSpecimen plain faces={[face(identity()!)]} sample={sample()}
               baseSizePx={size()} specimen={props.ports.specimen} onFailure={failed.set} />
           </View>
