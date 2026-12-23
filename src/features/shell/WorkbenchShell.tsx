@@ -149,7 +149,7 @@ function StatusBar(props: FrameProps) {
 
 export function WorkbenchShell(props: FrameProps) {
   const { shell } = props;
-  return <WorkbenchLayout shell={shell} sidebar={<Explorer shell={shell} />}>
+  return <WorkbenchLayout shell={shell} sidebar={shell.ports.gitVisible?.() ? shell.ports.gitPanel?.() : <Explorer shell={shell} />}>
     <View testID="workbench" style={{ flex: 1, minHeight: 0 }}>
       <InspectorStage shell={shell} />
       {shell.bottomVisible() && <BottomPanel shell={shell} />}

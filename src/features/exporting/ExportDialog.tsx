@@ -201,6 +201,7 @@ export function ExportDialog(props: ExportDialogProps) {
       {running() ? (
         <OcButton label="Cancel export" variant="ghost" onPress={cancelExport} />
       ) : null}
+      <OcButton testID="close-export" variant="ghost" label="Close" disabled={busy()} onPress={props.onRequestClose} />
       <OcButton
         label="Delete profile"
         variant="ghost"
@@ -208,13 +209,13 @@ export function ExportDialog(props: ExportDialogProps) {
         onPress={deleteProfile}
       />
       <OcButton
-        label="Save profile"
+        label="Save profile" testID="save-profile"
         variant="outline"
         disabled={!draft() || busy()}
         onPress={saveProfile}
       />
       <OcButton
-        label={busy() ? 'Exporting...' : 'Start export'}
+        label={busy() ? 'Exporting...' : 'Start export'} testID="start-export"
         variant="solid"
         disabled={!canStart()}
         onPress={startExport}

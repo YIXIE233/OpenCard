@@ -58,7 +58,8 @@ function TabBar(props: PaneProps) {
         borderLeftColor: target() === id ? theme.staticColor('accent') : theme.staticColor('border-muted'),
         backgroundColor: active() ? theme.color('bg-surface') : undefined,
         borderTopWidth: 2, borderTopColor: active() ? theme.staticColor('accent') : 'transparent' }}>
-      <View focusable role="button" accessibilityLabel={tab.title} accessibilityState={{ selected: active() }}
+      <View testID={'activate:' + pane + ':' + id} focusable role="button"
+        accessibilityLabel={tab.title} accessibilityState={{ selected: active() }}
         onPress={() => select(id)} captureKeys={['enter', 'space', 'shift+f10']}
         onKeyDown={event => { if (event.key === 'F10') menu.triggerAt(node, options, action); else select(id); }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 1, height: 32 }}>

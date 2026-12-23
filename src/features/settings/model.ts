@@ -99,7 +99,7 @@ export interface SettingsPorts {
   onOpenLocaleFolder?: () => void;
   onRegeneratePublisherKey?: () => string | void;
   onCopyTheme?: (text: string) => void;
-  onReadTheme?: () => string | null;
+  onReadTheme?: () => string | null | Promise<string | null>;
   onAdaptProject?: () => void;
   onResetProjectWorkspace?: () => void;
   onOpenExternal?: (target: string) => void;

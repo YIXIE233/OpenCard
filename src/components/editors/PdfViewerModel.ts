@@ -44,6 +44,7 @@ export type PdfViewerErrorKind = 'encrypted' | 'corrupt' | 'unsupported' | 'unkn
 
 /** Props of the native page host injected through PdfViewerPorts.PdfPage. */
 export interface PdfNativePageProps extends OcViewProps {
+  query?: string;
   source: string;
   page: number;
   zoomPercent: number;

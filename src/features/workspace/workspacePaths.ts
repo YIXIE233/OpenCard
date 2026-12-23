@@ -4,7 +4,9 @@
  * that crosses the native bridge is normalized to slash separators first.
  */
 export function normalizeWorkspacePath(path: string): string {
-  const slashed = path.replace(/\\/g, '/');
+  // std::fs::canonicalize returns Windows verbatim paths, while file dialogs
+  // return ordinary drive/UNC paths. Both must refer to one workspace.
+  const slashed = path.replace(/\\/g, '/').replace(/^\/\/\?\/UNC\//i, '//').replace(/^\/\/\?\/(?=[A-Za-z]:\/)/, '');
   const isUnc = slashed.startsWith('//');
   const collapsed = slashed.replace(/\/{2,}/g, '/');
   const restored = isUnc && !collapsed.startsWith('//') ? '//' + collapsed.replace(/^\//, '') : collapsed;

@@ -1,0 +1,28 @@
+{
+  "base": {
+    "block.base": "底色",
+    "block.oval": "椭圆",
+    "block.number": "数字",
+    "block.cornerTop": "左上角标",
+    "block.cornerBottom": "右下角标",
+    "block.backOval": "背面椭圆",
+    "color.red": "红色",
+    "color.yellow": "黄色",
+    "color.green": "绿色",
+    "color.blue": "蓝色"
+  },
+  "languages": {
+    "en-US": {
+      "block.base": "Base",
+      "block.oval": "Oval",
+      "block.number": "Number",
+      "block.cornerTop": "Top corner",
+      "block.cornerBottom": "Bottom corner",
+      "block.backOval": "Reverse oval",
+      "color.red": "Red",
+      "color.yellow": "Yellow",
+      "color.green": "Green",
+      "color.blue": "Blue"
+    }
+  }
+}

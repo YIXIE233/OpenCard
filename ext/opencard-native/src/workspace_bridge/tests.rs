@@ -27,6 +27,50 @@ fn parse(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
 }
 
+#[test]
+fn tutorial_stages_package_and_edits_a_reopened_custom_block() {
+    let (handle, _events) = WorkspaceHandle::new();
+    let mut ws = OcWorkspaceSession::new(handle);
+    let home = parse(&ws.desktop(true).unwrap())["home"].as_str().unwrap().to_owned();
+    let request = json!({
+        "parentPath":home, "projectName":"Tutorial","template":{"key":"builtin:tutorial"},"resourcePackageKeys":["game-icons"]
+    });
+    let result = parse(&crate::desktop::create(&request.to_string(), &home).unwrap());
+    assert!(crate::desktop::create(&request.to_string(), &home).is_err());
+    let root = Path::new(result["path"].as_str().unwrap());
+    assert!(root.join(".opencard/packages/game-icons.ocpack").is_file());
+    ws.open_project_sync(root.to_str().unwrap()).unwrap();
+    let entry = result["entry"].as_str().unwrap();
+    assert_eq!(entry, "四色数字牌.ocdocument");
+    let info = parse(&ws.open_document_sync(entry).unwrap());
+    let id = info["sessionId"].as_str().unwrap().to_owned();
+    let view = parse(&ws.designer(id.clone(), "front".into()).unwrap());
+    assert!(view["instances"].as_array().unwrap().len() >= 4);
+    let path = root.join("number.ocblock");
+    let action = json!({"face":"front","type":"exportBlock","id":"number","path":path,"fieldKeys":["content"]});
+    ws.design_edit(id, "0".into(), action.to_string()).unwrap();
+    let opened = parse(&ws.open_document_sync("number.ocblock").unwrap());
+    let block_id = opened["sessionId"].as_str().unwrap();
+    let fields = parse(&ws.designer(block_id.into(), "front".into()).unwrap())["fields"].clone();
+    let mut grid = crate::OcTransposedGridHandle::from_session(
+        ws.sessions[block_id].clone(), serde_json::from_value(fields).unwrap(), 115.,
+    ).unwrap();
+    grid.edit("__blueprint__".into(), "number".into(), "content".into(), json!("19").to_string()).unwrap();
+    grid.commit_to(&mut ws).unwrap();
+    ws.save_document_sync(block_id).unwrap();
+    let saved = parse(&fs::read_to_string(path).unwrap());
+    assert_eq!(saved["block"]["content"], "19");
+    assert!(saved.get("faces").is_none());
+    assert_eq!(saved["fieldKeys"][0], "content");
+}
+
+#[test]
+fn template_path_must_be_one_component() {
+    for invalid in ["", ".", "..", "../Tutorial", "C:Tutorial", "a\\b", "a/b"] {
+        assert!(crate::desktop::leaf(invalid).is_err());
+    }
+}
+
 /// Session over a fresh handle with the project already open.
 fn session_with_project(root: &Path) -> OcWorkspaceSession {
     let (handle, _events) = WorkspaceHandle::new();

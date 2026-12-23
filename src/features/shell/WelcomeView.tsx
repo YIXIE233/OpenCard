@@ -142,6 +142,8 @@ export function WelcomeView(props: FrameProps) {
             label={t('app.menu.newProject')} onPress={() => shell.command('new')} />
           <OcButton testID="welcome-open" icon="mdiFolderOpenOutline" variant="outline" size="lg"
             label={t('sidebar.openProject')} onPress={() => shell.command('open-project')} />
+          {shell.bridge.openTutorial && <OcButton testID="welcome-tutorial" icon="mdiSchoolOutline" variant="outline" size="lg"
+            label={shellText('体验教程', 'Try tutorial')} onPress={() => void shell.run(() => shell.bridge.openTutorial?.())} />}
         </View>
       </View>
       <OcButton testID="welcome-background" iconOnly icon="mdiPanoramaVariantOutline" variant={visible() ? 'soft' : 'ghost'}

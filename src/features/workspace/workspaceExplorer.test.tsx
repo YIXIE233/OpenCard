@@ -91,6 +91,8 @@ test('path helpers normalize UNC, resolve dot segments and flag managed paths', 
   const bs = String.fromCharCode(92);
   const unc = bs + bs + 'server' + bs + 'share' + bs + 'a' + bs + bs + 'b.ocpack';
   expect(normalizeWorkspacePath(unc)).toBe('//server/share/a/b.ocpack');
+  expect(normalizeWorkspacePath('\\\\?\\UNC\\server\\share\\x')).toBe('//server/share/x');
+  expect(normalizeWorkspacePath('\\\\?\\D:\\Tutorial\\exports\\Cards.pdf')).toBe('D:/Tutorial/exports/Cards.pdf');
   expect(resolveDotSegments('D:/Project/cards/../cards/x.txt'))
     .toBe('D:/Project/cards/x.txt');
   expect(resolveDotSegments('/')).toBe('/');

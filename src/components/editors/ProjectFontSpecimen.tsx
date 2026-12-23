@@ -112,6 +112,8 @@ function SpecimenFace(props: SpecimenFaceProps) {
   const render = (current: FaceState) => {
     if (current.status === 'loading') return <OcText tone="muted">{t('fontPreview.loading')}</OcText>;
     if (current.status === 'failed') return <OcText tone="danger">{current.message}</OcText>;
+    if (current.image.frame) return <OcNativeImage testID={props.imageTestID} frame={current.image.frame}
+      style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height) }} />;
     return <Image testID={props.imageTestID} src={current.image.src} accessibilityLabel={current.image.familyName}
       style={{ width: '100%', aspectRatio: current.image.width / Math.max(1, current.image.height), objectFit: 'contain' }} />;
   };
@@ -160,3 +162,4 @@ export function ProjectFontSpecimen(props: ProjectFontSpecimenProps) {
     />)}
   </View>;
 }
+import { OcNativeImage } from 'opencard-native';

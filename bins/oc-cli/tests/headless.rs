@@ -43,7 +43,7 @@ fn real_assets_through_headless_binary() {
             "validate-project",
             "assets/resources/templates/tutorial/content"
         ])
-        .contains("checked=1")
+        .contains("checked=2") // The card document and its project dictionary.
     );
     let plan = run(&["export-plan", DECK]);
     assert!(plan.contains("entries=18") && !plan.contains("{{"));

@@ -8,6 +8,9 @@ mod event_stream {
         stream.handle.clone()
     }
 }
+mod desktop;
+mod studio;
+mod templates;
 mod frame;
 mod grid_git_export_bridge;
 mod media_bridge;

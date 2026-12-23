@@ -44,10 +44,98 @@ pub struct OcWorkspaceSession {
     next_session: u64,
     freeze_seq: std::cell::Cell<u64>,
     next_epoch: u64,
+    temp: Option<tempfile::TempDir>,
+    layer_clipboard: Vec<serde_json::Value>,
 }
 
 #[class]
 impl OcWorkspaceSession {
+    /// Prepare per-user storage or an isolated, lifetime-bound temporary workspace.
+    pub fn desktop(&mut self, temporary: bool) -> Result<String, String> {
+        crate::desktop::bootstrap(temporary, &mut self.temp)
+    }
+
+    /// Create a project from an embedded or imported template in a staging directory.
+    pub async fn create_project(this: Instance<Self>, request: String, home: String) -> Result<String, String> {
+        this.with_mut(|s| s.flush_pending_reliable());
+        tokio::task::spawn_blocking(move || crate::desktop::create(&request, &home))
+            .await.map_err(|e| e.to_string())?
+    }
+
+    /// Index package archives off the UI thread before attaching the project watcher.
+    pub async fn activate_project(this: Instance<Self>, root: String) -> Result<String, String> {
+        let (path, env) = tokio::task::spawn_blocking(move || {
+            let path = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
+            let env = ProjectResourceEnv::open(path.clone()).map_err(|e| e.to_string())?;
+            Ok::<_, String>((path, env))
+        }).await.map_err(|e| e.to_string())??;
+        this.with_mut(|s| s.install_project(path, env))
+    }
+
+    /// Import or export a local .octemplate archive.
+    pub fn template_archive(&self, home: String, request: String, importing: bool) -> Result<String, String> {
+        crate::templates::archive(&home, &request, importing)
+    }
+
+    /// List the direct entries of a directory, excluding symlinks.
+    pub fn files(&self, path: String) -> Result<String, String> {
+        crate::desktop::files(&path)
+    }
+
+    /// Return directory, file, or the empty string when absent.
+    pub fn file_kind(&self, path: String) -> String {
+        let p = std::path::Path::new(&path);
+        if p.is_dir() { "directory" } else if p.is_file() { "file" } else { "" }.into()
+    }
+
+    /// Read a size-limited UTF-8 editor file.
+    pub fn read_file(&self, path: String) -> Result<String, String> {
+        crate::desktop::read_text(&path)
+    }
+
+    /// Perform an explicit explorer operation, using atomic replacement for writes.
+    pub fn file_action(&self, action: String, path: String, argument: String) -> Result<(), String> {
+        crate::desktop::file_action(&action, &path, &argument)
+    }
+
+    /// Write a snapshot without changing the active session's target.
+    pub fn save_copy(&self, session_id: String, path: String) -> Result<(), String> {
+        let session = self.sessions.get(&session_id).ok_or("Session closed")?;
+        crate::desktop::write(std::path::Path::new(&path), session.source().as_bytes())
+    }
+
+    /// Project the current face, layers and instance metadata.
+    pub fn designer(&self, session_id: String, face: String) -> Result<String, String> {
+        let session = self.sessions.get(&session_id).ok_or("Session closed")?;
+        crate::studio::summary(session, &face)
+    }
+
+    /// Resolve a project's active language to the bindings consumed by exports and editor labels.
+    pub fn dictionary_values(&self, language: String) -> Result<String, String> {
+        let project = self.project_ref()?;
+        if !project.root.join(".opencard/locale.json").is_file() {
+            return Ok("{}".into());
+        }
+        let source = project.adapter.read_text(".opencard/locale.json").map_err(|e| e.to_string())?;
+        let Some(locale) = oc_domain::project_json::parse_locale_registry_json(&source) else {
+            return Ok("{}".into());
+        };
+        let resolved = oc_domain::project::resolve_project_dictionary(&locale, Some(&language));
+        let pairs: BTreeMap<_, _> = resolved.values.into_iter().collect();
+        Ok(json!(pairs).to_string())
+    }
+
+    /// Apply an edit only if the displayed revision still matches.
+    pub fn design_edit(&mut self, session_id: String, revision: String, request: String) -> Result<(), String> {
+        let session = self.sessions.get_mut(&session_id).ok_or("Session closed")?;
+        crate::studio::edit(session, &revision, &request, &mut self.layer_clipboard)
+    }
+
+    /// Plan the export against the current committed freeze.
+    pub fn export_plan(&self, profile: String) -> Result<String, String> {
+        crate::studio::plan(self, &profile)
+    }
+
     /// Open a project root (absolute path); starts the file watcher.
     pub fn open_project(&mut self, root: String) -> Result<String, String> {
         self.open_project_sync(&root)
@@ -302,6 +390,8 @@ impl OcWorkspaceSession {
             next_session: 1,
             freeze_seq: std::cell::Cell::new(0),
             next_epoch: 1,
+            temp: None,
+            layer_clipboard: Vec::new(),
         }
     }
 

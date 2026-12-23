@@ -130,7 +130,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   });
 
   return <View testID="card-design-editor" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-base') }}>
-    <CdeHeaderBar state={state()} frozen={frozen()} table={table()} issues={issues()} open={open}
+    <CdeHeaderBar state={state()} frozen={frozen()} table={table()} issues={issues()} open={open} editText={props.editText}
       toggleTable={() => { gridApi?.finishEdit(); tableOpen.set(!table()); }}
       toggleIssues={() => issues.set(!issues())} export={() => { gridApi?.finishEdit(); send({ type: 'export' }); }} />
     <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>

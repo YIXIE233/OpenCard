@@ -135,6 +135,8 @@ impl OcTransposedGridHandle {
         column_width: f64,
     ) -> Result<Self, String> {
         let width = if column_width.is_finite() && column_width > 0.0 { column_width } else { DEFAULT_COLUMN_WIDTH };
+        let base = session.revision();
+        let session = crate::studio::card_view(&session)?;
         let model = if session.target.family == oc_workspace::ResourceFamily::Locale {
             // A dictionary workbook is a session operation; it has no card columns.
             TransposedGridModel::new(Vec::new(), Vec::new())
@@ -142,6 +144,7 @@ impl OcTransposedGridHandle {
             CardIndex::new(&session).map_err(|error| oc_string(&error))?.grid(&selection, width)
         };
         let mut handle = Self::new(session, model);
+        handle.base = base;
         handle.selection = selection;
         handle.column_width = width;
         Ok(handle)
@@ -153,7 +156,11 @@ impl OcTransposedGridHandle {
         if live.target != session.target || live.epoch != session.epoch || live.revision() != self.base {
             return Err("stale grid revision".into());
         }
-        *live = session.clone();
+        if live.target.family == oc_workspace::ResourceFamily::Block {
+            crate::studio::commit_block(live, session)?;
+        } else {
+            *live = session.clone();
+        }
         self.base = live.revision();
         Ok(self.base.0.to_string())
     }

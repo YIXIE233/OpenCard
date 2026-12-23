@@ -6,7 +6,7 @@
  * intents (page, zoom, pan, search) are plain signals/callbacks here.
  * Zoom range 25..400 percent; Ctrl+F searches the current page only.
  */
-import { computed, effect, keymap, signal, untracked, View } from 'nsh';
+import { cleanup, computed, effect, keymap, signal, untracked, View } from 'nsh';
 import type { KeyEvent } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../base/OcButton';
@@ -141,8 +141,8 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   effect(() => { props.onPageChange?.(page()); });
   effect(() => { props.onZoomChange?.(zoom()); });
 
-  keymap.bind('mod+f', () => searchOpen.set(true));
-  keymap.bind('escape', () => searchOpen.set(false), { when: 'always' });
+  cleanup(keymap.bind('mod+f', () => searchOpen.set(true)));
+  cleanup(keymap.bind('escape', () => searchOpen.set(false), { when: 'always' }));
 
   const handleBedKey = (e: KeyEvent) => {
     if (e.key === 'PageDown') goPage(page() + 1);
@@ -210,7 +210,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
               page={page()}
               zoomPercent={zoom()}
               style={{ flex: 1 }}
-              onReady={(e) => {
+              query={query()} onReady={(e) => {
                 if (e.page !== page() || (e.source && e.source !== props.source)) return;
                 if (e.widthPt && e.widthPt > 0) pageW.set(e.widthPt);
                 if (e.heightPt && e.heightPt > 0) pageH.set(e.heightPt);

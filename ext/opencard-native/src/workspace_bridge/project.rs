@@ -23,6 +23,15 @@ impl OcWorkspaceSession {
 
     /// Open a project root and start forwarding watcher batches to the lanes.
     pub(super) fn open_project_sync(&mut self, root: &str) -> Result<String, String> {
+        let root = std::fs::canonicalize(root).map_err(|e| format!("cannot canonicalize project root: {e}"))?;
+        let env = ProjectResourceEnv::open(root.clone()).map_err(|e| e.to_string())?;
+        self.install_project(root, env)
+    }
+
+    pub(super) fn install_project(&mut self, root: PathBuf, env: ProjectResourceEnv) -> Result<String, String> {
+        if !root.is_dir() {
+            return Err(format!("project root is not a directory: {}", root.display()));
+        }
         self.flush_pending_reliable();
         if self.project.is_some() {
             let dirty = self.sessions.values().any(|s| s.is_dirty());
@@ -31,12 +40,6 @@ impl OcWorkspaceSession {
             }
             self.close_project_sync()?;
         }
-        let root_path = Path::new(root);
-        if !root_path.is_dir() {
-            return Err(format!("project root is not a directory: {root}"));
-        }
-        let root = std::fs::canonicalize(root_path).map_err(|e| format!("cannot canonicalize project root: {e}"))?;
-        let env = ProjectResourceEnv::open(root.clone()).map_err(|e| e.to_string())?;
         let adapter = AddressAdapter::new(root.clone());
         let events = self.events.clone();
         let rescan_root = root.clone();

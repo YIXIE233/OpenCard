@@ -4,6 +4,7 @@ import type { OcNode, OcNodeCollection } from '../../components';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
 import type { FrameProps } from './WorkbenchLayout';
+import { shellText } from './WorkbenchLayout';
 import type { FileAction } from './ports';
 
 const empty: OcNodeCollection = { rootKeys: [], items: new Map(), children: new Map() };
@@ -105,8 +106,15 @@ export function Explorer(props: FrameProps) {
         onRenameCommit={({ key, name }) => void shell.fileAction('rename', key, name)} />}
     </View>
     <View ref={shell.anchor('workbench.management')}>
-      <OcButton testID="project-management" icon="mdiCogOutline" variant="soft" label={t('sidebar.projectManagement')}
-        disabled={!ports.openFile || !store.project()} onPress={() => void shell.openFile('.opencard/project.json')} />
+      {ports.openProfile && !!store.project() && <OcButton testID="open-profile" icon="mdiFileCodeOutline"
+        label={shellText('导出配置', 'Export profile')} onPress={ports.openProfile} />}
+      <View style={{ flexDirection: 'row', gap: theme.number('space-xs') }}>
+        <OcButton testID="project-management" icon="mdiCogOutline" variant="soft" label={t('sidebar.projectManagement')}
+          style={{ flex: 1 }} disabled={!ports.openFile || !store.project()}
+          onPress={() => void shell.openFile('.opencard/project.json')} />
+        <OcButton testID="open-packages" icon="mdiPackageVariantClosed" iconOnly accessibilityLabel={t('packageManager.title')}
+          disabled={!ports.openFile || !store.project()} onPress={() => void shell.openFile('.opencard/packages')} />
+      </View>
     </View>
   </>;
 }

@@ -1,26 +1,34 @@
-import { expect, open, test } from "nsh/test";
+import { expect, open, test } from 'nsh/test';
 
-test("native event stream delivers a burst and parks without polling", async () => {
-  const app = await open("./App.tsx", { width: 960, height: 640 });
-  await app.waitFor("Idle: 0 polls, 0 wakes", { timeout: 10000 });
-  expect(app.texts("event-count")).toContain("50 / 50");
-  expect(app.texts("titlebar")).toContain("OpenCardNative Shell");
-  const timing = app.texts("event-latency").join(" ");
-  const p50 = Number(timing.match(/p50 ([\d.]+) ms/)?.[1]);
-  const p95 = Number(timing.match(/p95 ([\d.]+) ms/)?.[1]);
-  expect(Number.isFinite(p50)).toBe(true);
-  expect(Number.isFinite(p95)).toBe(true);
-  expect(p50).toBeLessThan(100);
-  expect(p95).toBeLessThan(100);
-  try {
-    const info = app.texts("backdrop-info")[0] ?? "";
-    if (info !== "Native headless host") {
-      expect(info).toContain("Backdrop 4");
-      expect(info).toContain("DXC verified");
-    }
-    const screenshot = await app.screenshot("artifacts/wave0-boot.png");
-    expect(screenshot.length).toBeGreaterThan(6000);
-  } catch (error) {
-    if (!String(error).includes("a screenshot needs a real platform")) throw error;
-  }
-});
+test('OpenCard starts parked, switches theme and opens the bundled tutorial', async () => {
+  const app = await open('./App.tsx', { width: 1440, height: 900,
+    host: { params: { temporaryWorkspace: true } } });
+  await app.waitFor('id:welcome', { timeout: 10000 });
+  await app.wait(2400);
+  await app.waitUntil(() => !!app.count('id:idle-0-0-headless') || !!app.count('id:idle-0-0-backdrop-4-dxc-true'));
+  await app.press('id:toggle-theme');
+  await app.wait(1200);
+  await app.press('id:welcome-tutorial');
+  await app.waitFor('id:card-design-editor', { timeout: 15000 });
+  expect(app.texts().join(' ')).toContain('四色数字牌');
+  await app.press('id:cde-table');
+  await app.waitFor('id:grid-corner');
+  await app.press('id:cde-table');
+  await app.press('id:cde-text');
+  await app.waitFor('id:markup-editor');
+  await app.press('id:rich-cancel');
+  await app.press('id:cde-export');
+  await app.waitFor('id:save-profile');
+  await app.press('id:save-profile');
+  await app.press('id:close-export');
+  await app.wait(400);
+  await app.press('id:open-profile');
+  await app.waitFor('id:native-code');
+  await app.press('id:activate:0:四色数字牌.ocdocument');
+  await app.waitFor('id:card-design-editor');
+  await app.press('id:open-packages');
+  await app.waitFor('id:package-install', { timeout: 15000 });
+  expect(app.texts().join(' ').toLowerCase()).toContain('game-icons');
+  await app.press('id:activate:0:四色数字牌.ocdocument');
+  await app.waitFor('id:card-design-editor');
+}, 150000);

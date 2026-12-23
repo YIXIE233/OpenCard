@@ -45,6 +45,10 @@ export interface ShellMenuContribution {
   select(key: string): void;
 }
 export interface WorkspacePorts {
+  gitPanel?(): JSX.Element;
+  gitVisible?(): boolean;
+  exportDialog?(): JSX.Element;
+  openProfile?(): void;
   files?(): OcNodeCollection;
   gitStatus?(): ReadonlyMap<string, string>;
   branch?(): string;
@@ -63,6 +67,7 @@ export interface WorkspacePorts {
 }
 
 export interface ShellBridge {
+  openTutorial?(): Promise<void>;
   persistence?: StatePersistence;
   settings?: SettingsPorts;
   templates?: ProjectTemplateHost;

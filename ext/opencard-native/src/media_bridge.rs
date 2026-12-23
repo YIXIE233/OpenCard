@@ -157,6 +157,12 @@ impl OcFontSpecimenHandle {
         self.load(side as usize, std::fs::read(path).map_err(|e| e.to_string())?, face)
     }
 
+    /// Physical byte digest of the isolated specimen.
+    pub fn digest(&self, side: u32) -> Result<String, String> {
+        let key = self.keys.get(side as usize).and_then(Option::as_ref).ok_or("open a face first")?;
+        Ok(key.digest.iter().map(|b| format!("{b:02x}")).collect())
+    }
+
     /// Rasterize the sample with only the chosen face, returning a native frame id.
     pub fn render(&mut self, side: u32, sample: String) -> Result<u32, String> {
         let i = side as usize;

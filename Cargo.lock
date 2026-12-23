@@ -2350,10 +2350,12 @@ dependencies = [
  "serde",
  "serde_json",
  "syntect",
+ "tempfile",
  "tiny-skia",
  "tokio",
  "two-face",
  "windows-sys 0.61.2",
+ "zip 4.6.1",
 ]
 
 [[package]]

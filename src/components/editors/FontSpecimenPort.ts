@@ -23,6 +23,7 @@ export interface FontSpecimenRequest {
 }
 
 export interface FontSpecimenImage {
+  frame?: number;
   src: string;
   width: number;
   height: number;

@@ -107,7 +107,7 @@ export interface PackageBuildRequest {
 /** Native capabilities the editors may use; every member is optional. */
 export interface PackagePort {
   inspectPackage?: (path: string) => Promise<PackageArchiveProjection>;
-  readCover?: (path: string, mimeType: string) => Promise<string | null>;
+  readCover?: (path: string, mimeType: string) => Promise<string | number | null>;
   unpackPackage?: (path: string, fingerprint: string) => Promise<string>;
   installPackage?: (
     path: string, fingerprint: string, onProgress?: (p: PackageBuildProgress) => void,

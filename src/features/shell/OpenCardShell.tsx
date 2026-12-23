@@ -16,6 +16,7 @@ import type { FrameProps } from './WorkbenchLayout';
 import { BottomPanel, WorkbenchShell } from './WorkbenchShell';
 
 export interface OpenCardShellProps extends ShellControllerOptions {
+  restoreWindow?: boolean;
   controller?: ShellController;
   autoTutorial?: boolean;
   reduceMotion?: boolean;
@@ -53,6 +54,7 @@ function bindShortcuts(shell: ShellController) {
 
 function ShellFrame(props: FrameProps) {
   const { shell } = props;
+  const Export = shell.ports.exportDialog;
   const theme = useOcTheme();
   const dropping = signal(false);
   const { notifications, tutorials, store } = shell;
@@ -95,6 +97,7 @@ function ShellFrame(props: FrameProps) {
       <OcText bold size="lg">{t('app.shell.dropFilesToOpen')}</OcText>
     </View>}
     <ShellDialogs shell={shell} />
+    {Export && <Export />}
     {store.isReady() && <TutorialHost store={tutorials} targetRefs={shell.targets} viewportSize={windowSize()} />}
     <OcTooltipHost />
   </View>;
@@ -171,7 +174,7 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   void store.initialize().then(async () => {
     if (disposed) return;
     if (store.error()) shell.fail(store.error());
-    if (win.state() && !props.controller && !props.store) {
+    if (win.state() && (props.restoreWindow ?? (!props.controller && !props.store))) {
       const { width, height, maximized } = store.state().windowState;
       win.setBounds({ size: { width, height } });
       if (maximized) win.setMode('maximized');

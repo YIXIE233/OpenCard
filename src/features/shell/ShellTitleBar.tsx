@@ -132,7 +132,13 @@ export function ShellTitleBar(props: FrameProps) {
       <OcButton testID="shell-notices" iconOnly icon="mdiBellOutline" active={shell.noticeOpen()}
         accessibilityLabel={shellText('通知', 'Notifications')} onPress={() => shell.command('notifications')} />
     </View>
-    {wide() && <OcButton iconOnly icon="mdiCogOutline" accessibilityLabel={t('settings.title')}
+    {project() && shell.ports.gitPanel && <OcButton testID="toggle-git" iconOnly icon="mdiSourceBranch"
+      active={shell.ports.gitVisible?.()} accessibilityLabel="Git" onPress={() => shell.command('collaboration')} />}
+    <OcButton testID="toggle-theme" iconOnly icon={theme.id() === 'dark' ? 'mdiWeatherSunny' : 'mdiWeatherNight'}
+      accessibilityLabel={shellText('切换主题', 'Toggle theme')} onPress={() => shell.store.updateSettings({
+        ...shell.store.state().settings, theme: theme.id() === 'dark' ? 'light' : 'dark',
+      })} />
+    {wide() && <OcButton testID="open-settings" iconOnly icon="mdiCogOutline" accessibilityLabel={t('settings.title')}
       onPress={() => shell.command('settings')} />}
     <OcButton iconOnly icon={shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen'}
       accessibilityLabel={t(shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen')}

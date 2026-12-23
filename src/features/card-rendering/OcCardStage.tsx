@@ -30,6 +30,7 @@ export interface OcCardStageProps {
   scope?: OcCardStageValue<string>; selectedIds?: OcCardStageValue<string[]>;
   workspace?: ReturnType<typeof OpenCardNative.createWorkspace>; sessionId?: OcCardStageValue<string>;
   revision?: OcCardStageValue<number | string>; panTool?: OcCardStageValue<boolean>;
+  zoom?: number; fitRequest?: number; snapping?: boolean; guides?: boolean;
   cardSizeMm?: { width: number; height: number }; interactive?: OcCardStageValue<boolean>;
   style?: ViewStyle; onBlockClick?: (id: string) => void; onBlankClick?: () => void;
   onSelectionChange?: (ids: string[]) => void;
@@ -140,7 +141,8 @@ export function OcCardStage(props: OcCardStageProps) {
       if (!board && !path && !id) return;
       try {
         const face = readValue(props.face, 'front');
-        const raw = board ? handle.loadBoard(board, root, '', scope)
+        const raw = board && workspace && id ? handle.loadBoardSession(workspace, id, root, '')
+          : board ? handle.loadBoard(board, root, '', scope)
           : workspace && id ? handle.loadSession(workspace, id, face, instance, scope)
           : handle.loadCard(path, root, face, instance, scope);
         const summary = pj(raw) as StageSummary;
@@ -182,6 +184,22 @@ export function OcCardStage(props: OcCardStageProps) {
     });
   });
   const screenPt = (e: GestureResponderEvent): OverlayPoint => ({ x: e.locationX, y: e.locationY });
+  let lastFit = props.fitRequest;
+  effect(() => {
+    const requested = props.fitRequest, zoom = props.zoom;
+    untracked(() => {
+      if (!ready || !laidOut || disposed) return;
+      if (requested !== lastFit) {
+        lastFit = requested;
+        fitToView();
+        void fetchTiles('composite');
+      } else if (zoom && !rafId && Math.abs(zoom - camCur().zoom) > 0.001) {
+        camTarget.set({ ...camCur(), zoom });
+        scheduleDebouncedTiles();
+        rafId = requestAnimationFrame(tick);
+      }
+    });
+  });
   let snapTargets: SnapRect[] = [];
   const makeDrag = (kind: DragKind, p: OverlayPoint, extra?: Partial<DragState>): DragState => ({
     kind, handle: extra?.handle ?? '', startX: p.x, startY: p.y, camStart: camCur(), nodeId: extra?.nodeId ?? '',
@@ -288,10 +306,10 @@ export function OcCardStage(props: OcCardStageProps) {
       const geom = drag.geom, cam = camCur(), ppm = pxPerMm(cam.zoom);
       if (drag.kind === 'move') {
         const aabb = geom.worldAabb, rect: SnapRect = { x: aabb.x, y: aabb.y, w: aabb.width, h: aabb.height };
-        const snapped = snapMove(rect, dxDip / ppm, dyDip / ppm, snapTargets, ppm, drag.locks);
+        const snapped = snapMove(rect, dxDip / ppm, dyDip / ppm, props.snapping === false ? [] : snapTargets, ppm, drag.locks);
         drag.locks = snapped.locks; drag.snapDxMm = snapped.dx; drag.snapDyMm = snapped.dy;
         preview.set({ dxDip: snapped.dx * ppm, dyDip: snapped.dy * ppm, rotateDeltaDeg: 0,
-          guides: snapped.guides.map((g: SnapGuide) => guideToOverlay(g, cam)) });
+          guides: props.guides === false ? [] : snapped.guides.map((g: SnapGuide) => guideToOverlay(g, cam)) });
         return;
       }
       if (drag.kind === 'resize') { preview.set({ dxDip, dyDip, rotateDeltaDeg: 0, guides: [] }); return; }

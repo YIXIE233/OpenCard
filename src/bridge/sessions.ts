@@ -1,0 +1,129 @@
+import { signal } from 'nsh';
+import { FileDialog } from 'nsh/desktop';
+import type { OcWorkspaceSession } from 'opencard-native';
+import type { EditorTab } from '../features/app-state';
+import type { EditorCommand, SessionSummary } from '../features/shell/ports';
+import { resolveWorkspacePath } from '../features/workspace/workspacePaths';
+import type { GitDiffSession } from '../features/version-control/gitPorts';
+
+interface Info extends SessionSummary {
+  sessionId: string;
+  sessionEpoch: number;
+  undoLen: number;
+  redoLen: number;
+}
+
+export function sessions(ws: OcWorkspaceSession, root: () => string, home: string) {
+  const active = new Map<string, ReturnType<typeof create>>();
+  const diffs = new Map<string, GitDiffSession>();
+  const path = (tab: EditorTab) => resolveWorkspacePath(root(), tab.path);
+  function create(tab: EditorTab) {
+    const native = ['card-designer', 'dictionary', 'ocstate-editor'].includes(tab.editorId);
+    const absolute = path(tab);
+    const initial: Info | undefined = native ? JSON.parse(ws.openDocument(tab.path)) : undefined;
+    const id = initial?.sessionId ?? '';
+    const info = signal(initial);
+    const version = signal(0);
+    const cursor = signal<{ line: number; column: number } | undefined>(undefined);
+    const editable = ['monaco', 'project-config', 'font-registry', 'icon-registry', 'custom-block-registry', 'gitignore'];
+    const iconFolder = tab.editorId === 'icon-registry' && ws.fileKind(absolute) === 'directory';
+    const read = () => iconFolder ? ws.readIcons() : ws.readFile(absolute);
+    const original = editable.includes(tab.editorId) ? read() : undefined;
+    const draft = signal<string | undefined>(original);
+    const baseline = signal<string | undefined>(original);
+    const back: string[] = [];
+    const forward: string[] = [];
+    let sequence = 0;
+    const refresh = () => { if (id) info.set(JSON.parse(ws.documentInfo(id))); };
+    function text() {
+      if (draft() === undefined) throw new Error('This editor does not own a text draft');
+      return draft()!;
+    }
+    function update(value: string) {
+      const old = text();
+      if (old === value) return;
+      back.push(old);
+      if (back.length > 50) back.shift();
+      forward.length = 0;
+      draft.set(value);
+      version.update(v => v + 1);
+    }
+    const status = (): SessionSummary => {
+      const current = info();
+      return current ? { ...current, canUndo: !!current.undoLen, canRedo: !!current.redoLen } :
+        { rev: String(version()), dirty: draft() !== baseline(), canUndo: !!back.length, canRedo: !!forward.length, ...cursor() };
+    };
+    const set = (segments: string[], value: unknown) => {
+      const current = info()!;
+      const op = value === undefined ? { kind: 'reset' } : { kind: 'setJson', value: JSON.stringify(value) };
+      const ack = JSON.parse(ws.dispatchIntent(JSON.stringify({
+        sessionId: id, sessionEpoch: current.sessionEpoch, baseRev: current.rev, clientSeq: ++sequence, segments, op,
+      })));
+      if (ack.status !== 'committed') throw new Error(ack.error?.message ?? ack.status);
+      refresh();
+    };
+    async function command(action: EditorCommand) {
+      if (action === 'discard') return true;
+      if (action === 'undo' || action === 'redo') {
+        const undo = action === 'undo';
+        if (id) {
+          if (undo) ws.undoDocument(id);
+          else ws.redoDocument(id);
+          refresh();
+        } else {
+          const next = (undo ? back : forward).pop();
+          if (next === undefined) return false;
+          (undo ? forward : back).push(text());
+          draft.set(next);
+          version.update(v => v + 1);
+        }
+        return true;
+      }
+      if (action === 'save-as') {
+        const destination = await FileDialog.saveFile({ fileName: tab.title });
+        if (!destination) return false;
+        if (id) ws.saveCopy(id, destination);
+        else if (draft() !== undefined) ws.fileAction('write', destination, text());
+        else ws.fileAction('copy', destination, absolute);
+        return true;
+      }
+      if (id) {
+        await ws.saveDocument(id);
+        refresh();
+      } else if (status().dirty) {
+        if (read() !== baseline()) throw new Error('File changed on disk. Use Save As to keep your edits.');
+        if (iconFolder) ws.writeIcons(text());
+        else ws.fileAction('write', absolute, text());
+        baseline.set(text());
+      }
+      return !status().dirty;
+    }
+    function field(name: string, optional = false) {
+      try { return JSON.parse(JSON.parse(ws.readField(id, JSON.stringify([name]))).valueJson); }
+      catch (error) { if (!optional) throw error; }
+    }
+    return { id, absolute, info, refresh, status, field, set, text, update, cursor, command };
+  }
+  function get(tab: EditorTab) {
+    let doc = active.get(tab.id);
+    if (!doc) { doc = create(tab); active.set(tab.id, doc); }
+    return doc;
+  }
+  async function release(ids: readonly string[]) {
+    for (const id of ids) {
+      const doc = active.get(id);
+      const diff = diffs.get(id);
+      active.delete(id);
+      diffs.delete(id);
+      if (doc?.id) ws.closeDocument(doc.id);
+      if (diff) await diff.close();
+    }
+  }
+  return {
+    get, path, root, ws, home, diffs, release, clear: () => release([...active.keys(), ...diffs.keys()]),
+    session: (id: string) => active.get(id)?.status(),
+    editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),
+  };
+}
+export type Sessions = ReturnType<typeof sessions>;
+export type DocumentSession = ReturnType<Sessions['get']>;

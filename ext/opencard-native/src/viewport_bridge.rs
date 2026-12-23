@@ -119,7 +119,8 @@ impl OcCardViewportHandle {
     ) -> Result<String, String> {
         let (doc, env) = workspace.with(|s| -> Result<_, String> {
             let live = s.sessions.get(&session_id).ok_or("session closed")?;
-            Ok((parse_document(live.source().as_bytes())?, s.resource_env().ok_or("project closed")?))
+            let view = crate::studio::card_view(live)?;
+            Ok((parse_document(view.source().as_bytes())?, s.resource_env().ok_or("project closed")?))
         })?;
         self.install(doc, env, face, instance, scope)
     }
@@ -131,6 +132,18 @@ impl OcCardViewportHandle {
             return Err("viewport closed".to_string());
         }
         let text = std::fs::read_to_string(&path).map_err(|e| format!("read {path}: {e}"))?;
+        self.install_board(text, root, selected, scope)
+    }
+
+    /// Render committed board changes without a temporary file or save.
+    pub fn load_board_session(
+        &mut self, workspace: Instance<crate::OcWorkspaceSession>, id: String, root: String, selected: String,
+    ) -> Result<String, String> {
+        let text = workspace.with(|ws| ws.sessions.get(&id).map(|s| String::from_utf8_lossy(s.source().as_bytes()).into_owned()));
+        self.install_board(text.ok_or("Board closed")?, root, selected, "project".into())
+    }
+
+    fn install_board(&mut self, text: String, root: String, selected: String, scope: String) -> Result<String, String> {
         let document = board::parse_ocstate_document(&text)?;
         let scene = build_ocstate_scene(&document);
         self.env = Some(open_env(&root)?);

@@ -136,7 +136,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       <View style={{ flexDirection: 'column', gap: theme.number('space-2xs') }}>
         {CATEGORIES.map(c => (
           <OcButton
-            variant="ghost" block active={page() === c.key} icon={c.icon}
+            testID={'settings-tab-' + c.key} variant="ghost" block active={page() === c.key} icon={c.icon}
             label={labelOf(c)} accessibilityLabel={labelOf(c)}
             onPress={() => go(c.key)}
           />
@@ -156,7 +156,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       open={props.open} title={t('settings.title')} size="xl"
       heightMode="fixed" height="lg" sidebar sidebarTitle={t('settings.title')}
       sidebarTooltip={t('settings.title')} sidebarContent={sidebar}
-      footer={<OcButton variant="soft" label={kind('关闭', 'Close')} onPress={() => props.onClose()} />}
+      footer={<OcButton testID="settings-close" variant="soft" label={kind('关闭', 'Close')} onPress={() => props.onClose()} />}
       onRequestClose={() => props.onClose()}
     >
       {body()}

@@ -113,6 +113,7 @@ export interface DesignerApi {
 }
 
 export interface CardDesignEditorProps {
+  editText?: () => void;
   ports: CardDesignerPorts;
   registerApi?: (api: DesignerApi | null) => void;
 }

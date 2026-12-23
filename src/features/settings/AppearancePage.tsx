@@ -51,17 +51,20 @@ export function AppearancePage(props: SettingsPageProps) {
     props.ports?.onCopyTheme?.(serializeTheme(props.value));
     message.set(t('settings.themeExchange.copied'));
   };
-  const readTheme = () => {
-    const text = props.ports?.onReadTheme?.();
+  const readTheme = async () => {
+    const text = await props.ports?.onReadTheme?.();
     if (!text) { message.set(t('settings.themeExchange.emptyClipboard')); return; }
     const parsed = parseTheme(text);
     if (!parsed) { message.set(t('settings.errors.invalidThemeJson')); return; }
     props.patch(parsed);
     message.set(t('settings.themeExchange.imported'));
   };
-  const previewHeight = theme.number('settings-preview-height-md');
+  const previewHeight = theme.number('settings-preview-height-md') * 2 / 3;
+  const column = { flexGrow: 1, flexShrink: 1, flexBasis: 375, minWidth: 0, gap: theme.number('space-md') };
   return (
     <PageStack>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.number('space-md'), alignItems: 'flex-start' }}>
+      <View style={column}>
       <SectionCard title={t('settings.fields.themeSettings')} icon="mdiPaletteOutline" testID="settings-appearance-theme">
         <SettingRow title={t('settings.fields.theme')} rowKey="theme" focusKey={props.focusKey} testID="settings-theme-row">
           <OcOptionGroup
@@ -119,6 +122,8 @@ export function AppearancePage(props: SettingsPageProps) {
         ) : null}
       </SectionCard>
 
+      </View>
+      <View style={column}>
       <SectionCard title={kind('预览', 'Preview')} icon="mdiEyeOutline" testID="settings-appearance-preview">
         <View style={{
           position: 'relative', height: previewHeight, overflow: 'hidden',
@@ -131,7 +136,7 @@ export function AppearancePage(props: SettingsPageProps) {
             base={seed('--oc-bg-base')} accent={seed('--oc-accent')}
           />
           <View style={{ position: 'relative', flexDirection: 'column', gap: theme.number('space-sm') }}>
-            <View style={{ width: 160 }}>
+            <View style={{ width: 48, height: 48 }}>
               <OcPhaseImage logo alt="OpenCard" durationMs={12000} direction="reverse" fit="contain" />
             </View>
             <OcText bold>{kind('主题预览', 'Theme preview')}</OcText>
@@ -188,6 +193,8 @@ export function AppearancePage(props: SettingsPageProps) {
           onChange={n => props.patch({ phaseImageSpeed: n })}
         />
       </SectionCard>
+      </View>
+      </View>
     </PageStack>
   );
 }

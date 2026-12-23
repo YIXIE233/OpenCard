@@ -1,4 +1,5 @@
 import { effect, linkedSignal, View } from 'nsh';
+import { OcNativeImage } from 'opencard-native';
 import type { JSX } from 'nsh';
 import { OcButton } from '../base/OcButton';
 import { OcEmpty } from '../base/OcEmpty';
@@ -43,7 +44,12 @@ function Row(props: {
 export function PackageManifestContent(props: PackageManifestContentProps) {
   const loaded = linkedSignal<PackageArchiveProjection | null>(() => { void props.path; void props.archive; return null; });
   const archive = () => props.archive ?? loaded();
-  const coverSrc = linkedSignal<string | null>(() => archive()?.coverSrc ?? null);
+  const coverSrc = linkedSignal<string | number | null>(() => archive()?.coverSrc ?? null);
+  const cover = () => {
+    const value = coverSrc();
+    return typeof value === 'number' ? <OcNativeImage frame={value} style={{ flex: 1 }} />
+      : <OcCover visual={{ type: 'image', src: value ?? '', label: t('packageManifest.cover') }} />;
+  };
 
   effect(() => {
     const path = props.path;
@@ -106,7 +112,7 @@ export function PackageManifestContent(props: PackageManifestContentProps) {
 
   return <View style={{ gap: 12 }}>
     {coverSrc() ? <View style={{ height: 160 }}>
-      <OcCover visual={{ type: 'image', src: coverSrc() ?? '', label: t('packageManifest.cover') }} />
+      {cover()}
     </View> : null}
     {card('packageManifest.information', 'mdiPackageVariantClosed',
       <View style={{ gap: 8 }}>
