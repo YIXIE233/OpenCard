@@ -206,6 +206,8 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
     expect(app.accessibility(fieldItem)?.label).toBe(field);
     await app.press(fieldItem);
     await ready('grid-row:4:base' + key);
+    // A departing GTK overlay can still be in the backend's hit-test tree.
+    await app.waitUntil(() => app.count(categoryItem) === 0 && app.count(fieldItem) === 0);
   }
   labels('宽度', '高度', '形状', '填充颜色', '矩形');
   await app.keyboard.press('mod+z');

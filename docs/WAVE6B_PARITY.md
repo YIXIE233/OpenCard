@@ -40,6 +40,33 @@ NSH pin: `d596c3c5da798b9abec6438bd854fea1f6b0d08e`. Local logs below are relati
   `pinned/{rows-d2285c5,merged-e3f0ea9}/diff/pixels.csv`, heat maps and 50% overlays.
   The original frame hashes are identical across runs. This cannot certify live animation or IPC.
 
+### Draft and second visual pass
+
+- `1162698` restores the shared workbench frame; `befed38` integrates single-click preview and
+  editor activation; `15fb668` and `6a88323` align the collaboration layout and save behavior.
+  `b3ed367` integrates the grid scrollbar, selection and resize changes.
+- Independent full-frame captures at the same 2160 × 1350 conditions, with the same IPC-shim
+  reference as above: frame-only checkpoint, **54,851** grid and **34,118** collaboration pixels
+  differ; `b3ed367` **plus in-progress local draft changes**, **47,625** and **28,455** differ.
+  Both repeats within each version matched in the latter run. Evidence:
+  `pinned/round2-b3ed367-draft/diff/` (exact counts, heatmaps and 50% overlays). This is not a clean
+  `14f7873` capture or release acceptance. The tree selection band, file-label suffix and card
+  glyph remain visible differences in the overlay.
+- Clean `14f7873`, Windows native development host: Draft, Desktop tutorial and Images passed
+  (`integration2/{draft,tutorial,images}-win.log`). Rust 385 passed, types and architecture clean.
+  On Ubuntu WSLg GTK4/X11, the same revision passed Rust (379), types and Draft under GL and Cairo
+  (`linux/14f7873/`). Both Linux tutorial runs reached the grid but stopped on an ambiguous
+  `高度` selector. Drafts use a temporary profile and picker substitute, not a system picker.
+- Integration `4a09423`: Rust, types and architecture passed; Windows headless **330/333**
+  (`integration-4a09423/all.log`). Three failures remained in tree and settings key handling.
+  The Linux GL/Cairo tutorial retries also confirmed those duplicate labels can both be menu
+  items. `008823b` now scopes selection by grid submenu/action key and still asserts the label
+  and resulting row. Linux GL still found two nodes for the same scoped action on the next
+  open; the close transition needs its own assertion, not an arbitrary `nth`. The settings
+  fix uses the text field's native Escape event and tests custom raw key
+  handlers on simulated Linux, the mode that supplies them. This is not a Windows key-delivery
+  test. See also [the macOS source-only audit](WAVE6B_MACOS.md) for Quit, file opening and packaging.
+
 ## Distribution evidence
 
 - Rust suite after `e18ecb0` changes: Windows 383/383, Linux 379/379
