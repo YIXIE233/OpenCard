@@ -1,6 +1,6 @@
 import { expect, test } from 'nsh/test';
 import {
-  clampZoom, fitCamera, pxPerMm, screenToWorld, stepCamera, tileGrid, tileScreenRect, wheelZoomAt,
+  clampZoom, fitCamera, pxPerMm, screenToWorld, stepCamera, tablePreviewInsets, tileGrid, tileScreenRect, wheelZoomAt,
 } from './cameraMath';
 import type { Camera } from './cameraMath';
 
@@ -56,6 +56,21 @@ test('fitCamera centres the card and clamps zoom on huge views', () => {
   const expectedZoom = Math.min((960 - 32) / (63 * pxPerMm(1)), (640 - 32) / (88 * pxPerMm(1)));
   near(cam.zoom, expectedZoom);
   expect(fitCamera(63, 88, 100000, 100000).zoom).toBe(20);
+});
+
+test('table preview uses the editor client rect in page space and reserves the right-hand card name', () => {
+  const width = 1099 + 1 / 3, height = 828;
+  const origin = { x: 340 + 2 / 3, y: 72 };
+  const cam = fitCamera(63, 88, width, height, 32, tablePreviewInsets(width, height, origin));
+  const ppm = pxPerMm(cam.zoom);
+  near(ppm * 63, 1099 / 2 - 228 - 16 - 64);
+  near(origin.x + cam.panX, 1099 / 2 + 32);
+  near(origin.y + cam.panY + 44 * ppm, 3 * height / 4);
+  const narrow = tablePreviewInsets(480, 800, { x: 30, y: 80 });
+  expect(narrow).toEqual({ left: 210, top: 320, right: 210, bottom: 80 });
+  const tall = fitCamera(40, 120, 1600, 700, 32, tablePreviewInsets(1600, 700, { x: 80, y: 50 }));
+  near(tall.panY + 50, 350 + 32);
+  near(tall.panX + 80 + 20 * pxPerMm(tall.zoom), 800 + (800 - 244) / 2);
 });
 
 test('tileGrid mirrors the Rust 512px grid incl. halo clipping and off-card pan', () => {

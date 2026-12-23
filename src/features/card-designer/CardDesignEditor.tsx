@@ -1,5 +1,5 @@
 import { batch, cleanup, computed, effect, signal, View } from 'nsh';
-import type { KeyEvent } from 'nsh';
+import type { KeyEvent, ViewRef } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import type { OcTreeApi } from '../../components/standard/OcTree';
@@ -7,11 +7,11 @@ import { OcDock, resolveDockGeometry } from '../../components/standard/OcDock';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { OcContextMenu, useOcContextMenu } from '../../components/standard/OcContextMenu';
-import { fitCamera } from '../card-rendering/cameraMath';
+import { fitCamera, tablePreviewInsets } from '../card-rendering/cameraMath';
 import type { Camera } from '../card-rendering/cameraMath';
 import { useStageHost } from '../card-rendering/stageHost';
 import type { StageControls, StageHost } from '../card-rendering/stageHost';
-import { CardInfo, CdePreview, DotGrid } from './CdeCanvas';
+import { CardInfo, CdePreview, CdeTablePreviewInfo, DotGrid } from './CdeCanvas';
 import { CdeHeaderBar } from './CdeHeaderBar';
 import { CdeLeftLayersPanel } from './CdeLeftLayersPanel';
 import { CdeStructurePanel } from './CdeStructurePanel';
@@ -40,6 +40,15 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const issues = signal(false);
   const menu = useOcContextMenu();
   const viewportSize = signal({ width: 960, height: 600 });
+  const origin = signal({ x: 0, y: 0 });
+  let workspace: ViewRef | null = null;
+  const measureOrigin = async () => {
+    const node = workspace;
+    const box = await node?.measure();
+    if (box && node === workspace && (origin().x !== box.pagePosition.x || origin().y !== box.pagePosition.y)) {
+      origin.set(box.pagePosition);
+    }
+  };
   const dialog = signal<{ kind: DesignerDialogKind; ports: DesignerDialogPorts } | null>(null);
   const status = signal('');
   const statusSeq = signal(0);
@@ -197,8 +206,14 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   }));
   let controls: StageControls | null = null;
   const current = signal<Camera | null>(null);
+  const tableInsets = computed(() => tablePreviewInsets(viewportSize().width, viewportSize().height, origin()));
+  const tableTitle = computed(() => table()
+    ? props.ports.grid.columns().find(c => c.cardId === state().cardId)?.label ?? t('cardDesigner.dataTable.blueprint') : '');
+  const canExportWorkbook = computed(() => table() && props.ports.grid.rows().some(row => row.kind === 'field-row'));
+  const maxInfoZoom = computed(() => fitCamera(state().widthMm, state().heightMm,
+    viewportSize().width, viewportSize().height, 32, insets()).zoom * 1.25);
   const camera = () => current() ?? fitCamera(state().widthMm, state().heightMm,
-    viewportSize().width, viewportSize().height, 32, insets());
+    viewportSize().width, viewportSize().height, 32, table() ? tableInsets() : insets());
   const resize = async (width: number, height: number) => {
     if (frozen()) return;
     const rev = state().rev;
@@ -207,7 +222,9 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
       if (port && !frozen() && rev === state().rev) port.onApply({ width, height, presetId: null });
     } catch (e) { flash(String(e)); }
   };
+  const tableHost: StageHost = { role: 'table', camera: current.set, insets: tableInsets, entryCamera: current };
   const host: StageHost = {
+    entryCamera: current,
     role: 'designer', insets, camera: current.set, register: api => { controls = api; }, readonly: frozen,
     positionOnMove: () => props.showSelectionPositionOnMove ?? true, sizeOnResize: () => props.showSelectionSizeOnResize ?? true,
     selection(geom) {
@@ -236,18 +253,27 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
       toggleTable={() => { gridApi?.finishEdit(); tableOpen.set(!table()); }}
       toggleIssues={() => issues.set(!issues())}
       export={() => { gridApi?.finishEdit(); send({ type: 'export' }); }}
+      canExportWorkbook={canExportWorkbook()}
       exportWorkbook={() => { gridApi?.finishEdit(); props.ports.grid.dispatch({ type: 'exportWorkbook' }); }}
       importWorkbook={() => open('workbook')} />
-    <View testID="cde-workspace" style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}
-      onLayout={e => viewportSize.set({ width: e.bounds.size.width, height: e.bounds.size.height })}>
+    <View testID="cde-workspace" ref={node => { workspace = node; }}
+      style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', borderRadius: theme.number('radius-surface') }}
+      onLayout={e => { viewportSize.set(e.bounds.size); void measureOrigin(); }}>
       {table() ? <>
-        <CdeBottomTableDrawer fullPage available={viewportSize().height} ports={grid} registerApi={registerGrid} readonly={frozen()}
+        <CdeBottomTableDrawer ports={grid} registerApi={registerGrid} readonly={frozen()}
+          onCellSelect={(id, face) => {
+            if (face && face !== state().face) flip(face);
+            if (id !== state().cardId) send({ type: 'selectCard', cardId: id });
+          }}
           fieldMenuMode={props.dataTableFieldMenuMode} />
-        <View testID="cde-stage-table-preview" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <useStageHost.Provider value={{ role: 'table' }}>
+        <View testID="cde-stage-table-preview" onLayout={measureOrigin}
+          style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'box-none' }}>
+          <useStageHost.Provider value={tableHost}>
             <Stage {...viewport()} readonly revision={state().rev} side="current" selected={[]} onSelect={() => undefined}
               onZoom={() => undefined} />
           </useStageHost.Provider>
+          {camera().zoom <= maxInfoZoom() &&
+            <CdeTablePreviewInfo cardName={tableTitle()} widthMm={state().widthMm} camera={camera()} />}
         </View>
       </> : <>
         <View testID="cde-stage" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}

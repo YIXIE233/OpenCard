@@ -22,6 +22,8 @@ test('designer layout, face switching, stage controls and table drawer', async (
   expect(app.shows('cde-left')).toBe(false);
   expect(app.shows('cde-right')).toBe(false);
   expect(app.shows('cde-stage-table-preview')).toBe(true);
+  expect(app.shows('cde-table-preview-info')).toBe(true);
+  expect(app.texts('cde-table-preview-info')).toEqual(['Moon']);
   await app.press('cde-grid-export');
   expect(app.texts('last')).toEqual(['exportWorkbook']);
   await app.press('cde-grid-import');
@@ -40,6 +42,44 @@ test('designer exposes ordered inheritance edits, export exclusion and issue nav
   await app.press('id:cde-issue:1');
   await app.waitFor('id:grid-reveal:b:title:text');
   expect(app.texts('last')).toEqual(['navigateIssue']);
+});
+
+test('table mode overlays the card on a full-height grid and previews the selected cell face', async () => {
+  const app = await start();
+  await app.press('cde-table');
+  await app.waitFor('id:grid-row:face:back');
+  const workspace = app.layout('cde-workspace')!;
+  expect(app.layout('transposed-grid')?.height).toBe(workspace.height);
+  expect(app.layout('cde-stage-table-preview')?.height).toBe(workspace.height);
+  expect(app.layout('cde-stage-table-preview')?.y).toBe(workspace.y);
+  expect(app.layout('cde-grid-import')!.x).toBeLessThan(app.layout('cde-grid-export')!.x);
+  expect(app.layout('grid-corner')?.height).toBe(32);
+  for (const key of ['face:front', 'block:title', '5:titletext', 'face:back']) {
+    expect(app.layout('id:grid-row:' + key)?.height).toBe(32);
+  }
+  expect(app.shows('id:grid-configure:face:front')).toBe(true);
+  expect(app.shows('id:grid-configure:face:back')).toBe(false);
+  expect(app.shows('id:grid-actions:__blueprint__')).toBe(true);
+  expect(app.shows('id:grid-export-toggle:__blueprint__')).toBe(false);
+  await app.press('id:grid-export-toggle:b');
+  expect(app.texts('last')).toEqual(['excludeFromExport']);
+  await app.press('id:grid-cell:__blueprint__:other:name');
+  expect(app.texts('cde-table-preview-info')).toEqual(['Master']);
+  expect(app.texts('stage-current')).toEqual(['back:1:checker']);
+  await app.press('grid-cancel');
+  await app.press('id:grid-cell:b:title:text');
+  expect(app.texts('cde-table-preview-info')).toEqual(['Moon']);
+  expect(app.texts('stage-current')).toEqual(['front:1:checker']);
+  await app.press('grid-cancel');
+  await app.press('id:grid-remove:block:title');
+  expect(app.texts('last')).toEqual(['block-header:remove']);
+  expect(app.enabled('cde-grid-export')).toBe(true);
+  await app.press('id:grid-remove:block:other');
+  expect(app.enabled('cde-grid-export')).toBe(false);
+  expect(app.layout('id:grid-row:face:back')!.y).toBe(app.layout('grid-corner')!.y + 64);
+  for (const face of ['front', 'back']) {
+    expect(app.viewStyle('id:grid-row:face:' + face)?.backgroundColor).toBe(app.viewStyle('cde-header')?.backgroundColor);
+  }
 });
 
 test('diff shows two read-only slots, side-by-side and a preset wipe', async () => {

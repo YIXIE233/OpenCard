@@ -83,30 +83,37 @@ function fieldId(row: Pick<GridField, 'blockId' | 'fieldKey'>) {
 }
 
 export const FIELD_WIDTH = 232;
-export const TAIL_WIDTH = 48;
-export const HEADER_HEIGHT = 36;
 export const REVEAL_MS = 1600;
+export interface GridRowSizes { normal: number; expanded: number }
 
-export function rowHeight(row: GridRow, expanded?: CellAddress): number {
-  if (row.kind === 'face-header') return 36;
-  if (row.kind === 'block-header') return 28;
-  return expanded && row.blockId === expanded.blockId && row.fieldKey === expanded.fieldKey ? 84 : 30;
+export function rowHeight(row: GridRow, expanded?: CellAddress, sizes?: GridRowSizes): number {
+  if (row.kind === 'field-row' && expanded && row.blockId === expanded.blockId && row.fieldKey === expanded.fieldKey) {
+    return sizes?.expanded ?? 84;
+  }
+  return sizes?.normal ?? (row.kind === 'face-header' ? 36 : row.kind === 'block-header' ? 28 : 30);
 }
 
-export function rowMetrics(rows: readonly GridRow[], expanded?: CellAddress) {
+export function rowMetrics(rows: readonly GridRow[], expanded?: CellAddress, sizes?: GridRowSizes) {
   const fields = new Map<string, number>();
+  const faces = new Map<string, CardFace>();
+  let face: CardFace | undefined;
   const edges = [0];
   rows.forEach((row, i) => {
-    if (row.kind === 'field-row') fields.set(fieldId(row), i);
-    edges.push(edges[i] + rowHeight(row, expanded));
+    if (row.kind === 'face-header') face = row.face;
+    if (row.kind === 'field-row') {
+      fields.set(fieldId(row), i);
+      if (face) faces.set(row.blockId, face);
+    }
+    edges.push(edges[i] + rowHeight(row, expanded, sizes));
   });
   return {
     indexOf: (cell: CellAddress) => fields.get(fieldId(cell)),
-    edges, average: rows.length ? edges[rows.length] / rows.length : 30,
+    faceOf: (cell: CellAddress) => faces.get(cell.blockId),
+    edges, average: rows.length ? edges[rows.length] / rows.length : sizes?.normal ?? 30,
   };
 }
 
-export function columnMetrics(columns: readonly GridColumn[], dpr: number) {
+export function columnMetrics(columns: readonly GridColumn[], dpr: number, fieldWidth = FIELD_WIDTH) {
   const index = new Map<string, number>();
   const edges = [0];
   let sum = 0;
@@ -114,9 +121,9 @@ export function columnMetrics(columns: readonly GridColumn[], dpr: number) {
     sum += Math.max(96, column.width ?? 260);
     edges.push(Math.round(sum * dpr) / dpr);
     index.set(column.cardId, i);
-    return { column, left: FIELD_WIDTH + edges[i], width: edges[i + 1] - edges[i] };
+    return { column, left: fieldWidth + edges[i], width: edges[i + 1] - edges[i] };
   });
-  return { index, edges, slots, tail: FIELD_WIDTH + edges[columns.length] };
+  return { index, edges, slots, fieldWidth, tail: fieldWidth + edges[columns.length] };
 }
 
 export type ColumnSlot = ReturnType<typeof columnMetrics>['slots'][number];
@@ -135,7 +142,7 @@ function columnAt(edges: readonly number[], x: number): number {
 
 export function visibleColumns(metrics: ReturnType<typeof columnMetrics>, offset: number, width: number) {
   const start = Math.max(0, columnAt(metrics.edges, offset) - 2);
-  const end = columnAt(metrics.edges, offset + Math.max(0, width - FIELD_WIDTH)) + 3;
+  const end = columnAt(metrics.edges, offset + Math.max(0, width - metrics.fieldWidth)) + 3;
   return metrics.slots.slice(start, end);
 }
 

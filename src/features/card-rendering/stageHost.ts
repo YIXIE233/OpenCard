@@ -18,6 +18,7 @@ export interface StageHost {
   insets?: () => OcStageScaleBarInsets;
   register?: (api: StageControls | null) => void;
   camera?: (cam: Camera) => void;
+  entryCamera?: () => Camera | null;
   hitBoard?: (x: number, y: number) => string | null;
   selection?: (geom: NodeGeometry) => JSX.Element;
   positionOnMove?: () => boolean;

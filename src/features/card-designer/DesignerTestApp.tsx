@@ -3,9 +3,10 @@ import { OcButton } from '../../components/base/OcButton';
 import { CardDesignEditor } from './CardDesignEditor';
 import type { CardDesignerPorts, DesignerApi, DesignerProjection, ViewportSlotProps } from './designerPorts';
 import { BLUEPRINT_CARD_ID } from './gridModel';
+import type { GridRow } from './gridModel';
 
 function Stage(props: ViewportSlotProps) {
-  return <View style={{ flex: 1, justifyContent: 'center' }}>
+  return <View style={{ flex: 1, justifyContent: 'center', pointerEvents: 'none' }}>
     <Text testID={props.miniature ? 'stage-preview' : 'stage-' + props.side}>
       {props.miniature ? props.options.background : props.face + ':' + props.options.zoom + ':' + props.options.background}
     </Text>
@@ -16,6 +17,14 @@ function Stage(props: ViewportSlotProps) {
 function TestApp() {
   let api: DesignerApi | null = null;
   const last = signal('');
+  const rows = signal<GridRow[]>([
+    { kind: 'face-header', face: 'front', label: 'Front' },
+    { kind: 'block-header', blockId: 'title', label: 'Title' },
+    { kind: 'field-row', blockId: 'title', fieldKey: 'text', control: 'string', label: 'Title' },
+    { kind: 'face-header', face: 'back', label: 'Back' },
+    { kind: 'block-header', blockId: 'other', label: 'Other' },
+    { kind: 'field-row', blockId: 'other', fieldKey: 'name', control: 'string', label: 'Name' },
+  ]);
   const state = signal<DesignerProjection>({
     rev: '12', title: 'Arcana', widthMm: 63, heightMm: 88, face: 'front', cardId: 'b',
     instances: [{ id: 'a', name: 'Sun', amount: 1 }, { id: 'b', name: 'Moon', amount: 3, extends: ['a'] }],
@@ -36,7 +45,14 @@ function TestApp() {
     inspector: () => ({ fields: [], onIntent() {} }),
     grid: {
       columns: () => [{ cardId: BLUEPRINT_CARD_ID, label: 'Master' }, { cardId: 'b', label: 'Moon' }],
-      rows: () => [{ kind: 'field-row', blockId: 'title', fieldKey: 'text', control: 'string', label: 'Title' }],
+      rows,
+      rowChoices: row => row.kind === 'face-header' && row.face === 'front' ? [{ key: 'group', label: 'Group' }] : [],
+      configureRow(row, key) {
+        last.set(row.kind + ':' + key);
+        if (row.kind === 'block-header' && key === 'remove') {
+          rows.update(list => list.filter(item => item.kind === 'face-header' || item.blockId !== row.blockId));
+        }
+      },
       readCell: () => ({ value: 'Hello', origin: 'blueprint' }), dispatch(intent) { last.set(intent.type); },
     },
   };

@@ -26,6 +26,18 @@ export interface Camera {
 
 export interface ViewportInsets { left?: number; right?: number; top?: number; bottom?: number }
 
+export const TABLE_INFO_WIDTH = 228;
+export const TABLE_INFO_GAP = 16;
+
+// The editor passes a target built from clientWidth/clientHeight in page coordinates.
+// CardViewport.fitContent subtracts the viewport origin before centring the card.
+export function tablePreviewInsets(width: number, height: number, page: { x: number; y: number }): ViewportInsets {
+  const w = Math.round(width), h = Math.round(height);
+  const left = w / 2 - page.x, top = h / 2 - page.y;
+  const targetWidth = Math.max(w / 2 - TABLE_INFO_WIDTH - TABLE_INFO_GAP, w / 8);
+  return { left, top, right: width - left - targetWidth, bottom: height - top - h / 2 };
+}
+
 export function wheelPixels(delta: number, mode: string, height: number): number {
   const unit = mode === 'lines' ? 16 : mode === 'pages' ? height : 1;
   return Math.max(-WHEEL_DELTA_LIMIT, Math.min(WHEEL_DELTA_LIMIT, delta * unit));
