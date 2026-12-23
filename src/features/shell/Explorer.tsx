@@ -193,7 +193,7 @@ export function Explorer(props: FrameProps) {
           ]} onSelect={({ key }) => {
             const action = explorerAction(key);
             if (key === 'reveal') void shell.run(() => shell.bridge.reveal?.(store.project()));
-            else if (action) void shell.fileAction(action, creationFolder());
+            else if (action) void fileAction(action, creationFolder());
           }} />}
         </View>}
       </View>
@@ -210,11 +210,27 @@ export function Explorer(props: FrameProps) {
     void shell.run(() => ports.expand?.(key, open));
   };
   let beginRename: ((key: string) => void) | undefined;
+  const fileAction = async (action: WorkspaceFileAction, key: string, name?: string) => {
+    const root = project();
+    const creation = creations.find(([kind]) => kind === action);
+    if (creation && key && !expanded().includes(key)) expandDirectory(key, true);
+    const base = creation ? t('sidebar.fileActions.' + creation[1] + 'Name') : name;
+    const path = await shell.fileAction(action, key, base);
+    if (!path || project() !== root) return;
+    if (creation) {
+      if (collapsed('project-files')) toggle('project-files');
+      // Programmatic selection must not dispatch a click and open a preview.
+      selected.set([path]);
+      queueMicrotask(() => { if (project() === root && selected()[0] === path) beginRename?.(path); });
+    } else if (action === 'rename') {
+      selected.set(selected().map(item => item === key ? path : item));
+    }
+  };
   return <View style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
     <OcButton block testID={store.project() ? 'new-open-card' : 'open-project'}
       icon={store.project() ? 'mdiFilePlusOutline' : 'mdiFolderOpenOutline'}
       label={t(store.project() ? 'app.menu.newOpenCard' : 'sidebar.openProject')}
-      disabled={store.project() ? !ports.fileAction : !shell.bridge.chooseFolder}
+      disabled={store.project() ? !ports.newDocument : !shell.bridge.chooseFolder}
       style={{ borderWidth: 0, paddingHorizontal: theme.number('space-sm'), gap: theme.number('space-xs'), justifyContent: 'flex-start' }}
       onPress={() => shell.command(store.project() ? 'new-open-card' : 'open-project')} />
     <View ref={ref => { bodyRef = ref; }} style={{ flex: 1, minHeight: 0,
@@ -247,9 +263,9 @@ export function Explorer(props: FrameProps) {
         onAction={({ actionKey, key }) => {
           const action = explorerAction(actionKey);
           if (action === 'rename') beginRename?.(key);
-          else if (action) void shell.fileAction(action, key);
+          else if (action) void fileAction(action, key);
         }}
-        onRenameCommit={({ key, name }) => void shell.fileAction('rename', key, name)} />)}
+        onRenameCommit={({ key, name }) => void fileAction('rename', key, name)} />)}
     </View>
   </View>;
 }

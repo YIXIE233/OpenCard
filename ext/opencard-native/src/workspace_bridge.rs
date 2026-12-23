@@ -156,6 +156,13 @@ impl OcWorkspaceSession {
 
     /// Perform an explicit explorer operation, using atomic replacement for writes.
     pub fn file_action(&self, action: String, path: String, argument: String) -> Result<(), String> {
+        if action == "create-card" {
+            // The display name comes from the localized base, not its collision suffix.
+            return crate::desktop::file_action("create", &path, &documents::blank_card(&argument)?);
+        }
+        if action == "create-state" {
+            return crate::desktop::file_action("create", &path, oc_domain::ocstate::create_default_ocstate_content());
+        }
         if action == "write" && let Some(key) = crate::desktop::profile_store(&path, &self.temp) {
             return crate::desktop::save_storage(&path, key, &argument);
         }

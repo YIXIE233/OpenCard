@@ -63,7 +63,8 @@ export interface WorkspacePorts {
   openFile?(path?: string): Result<EditorTab | undefined>;
   newDocument?(name: string): EditorTab;
   saveCardAs?(tab: EditorTab, saveAs: boolean): Result<EditorTab | undefined>;
-  fileAction?(action: WorkspaceFileAction, key: string, name?: string): Result<EditorTab | void>;
+  /** Creating or renaming returns the new tree key, never an editor session. */
+  fileAction?(action: WorkspaceFileAction, key: string, name?: string): Result<string | void>;
   editorCommand?(action: EditorCommand, tab: EditorTab, rev?: string): Result<boolean>;
   release?(ids: readonly string[]): Result<void>;
   issues?(): OcNodeCollection;

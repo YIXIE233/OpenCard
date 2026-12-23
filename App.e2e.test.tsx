@@ -74,6 +74,81 @@ test('Draft: standalone empty card, consecutive names, save and switch back', as
   expect(app.count('id:oc-card-stage-unavailable')).toBe(0);
 }, 90000);
 
+// On X11 use --foreground: NSH's background text injector inserts at the caret instead of replacing a selection.
+test('Tree creation: localized blank cards persist without preview, then rename only the stem', async () => {
+  const { app, ready } = await tutorial(true);
+  const ids = (prefix: string) => {
+    const nodes = app.layoutTree();
+    const result: string[] = [];
+    for (const node of nodes) {
+      if (node.testID?.startsWith(prefix)) result.push(node.testID);
+      nodes.push(...node.children);
+    }
+    return result;
+  };
+  const editors = () => ids('opened:');
+  const before = editors();
+  expect(before).toEqual(['opened:四色数字牌.ocdocument']);
+  const input = 'id:tree-rename';
+  const fileAction = async (label: string) => {
+    if (!app.count('id:list-project-files >> ' + label)) await app.press('id:list-project-files >> 更多操作');
+    await app.press(label);
+  };
+  const selected = (name: string) => {
+    const row = ids('tree-row:').find(id => id.endsWith('/' + name));
+    return row && app.accessibility('id:' + row + ' >> role:treeitem')?.selected;
+  };
+  const renaming = async (name: string) => {
+    await ready('tree-rename');
+    await app.waitUntil(() => app.value(input) === name);
+    expect(app.value(input)).toBe(name);
+    expect(selected(name)).toBe(true);
+  };
+  const create = async (name: string) => {
+    await fileAction('新建文件');
+    await app.press('OpenCard 文档 (.ocdocument)');
+    await renaming(name);
+    expect(editors()).toEqual(before);
+  };
+  await create('未命名.ocdocument');
+  await app.keyboard.press('Escape');
+  await app.waitFor('未命名.ocdocument');
+  await create('未命名 2.ocdocument');
+  await app.keyboard.press('k');
+  expect(app.value(input)).toBe('k.ocdocument');
+  await app.keyboard.press('Enter');
+  await app.waitFor('k.ocdocument');
+  expect(selected('k.ocdocument')).toBe(true);
+  expect(selected('未命名.ocdocument')).toBe(false);
+  expect(editors()).toEqual(before);
+  await app.press('k.ocdocument');
+  await ready('opened:k.ocdocument');
+  expect(app.accessibility('id:activate:0:k.ocdocument')?.selected).toBe(true);
+  await app.waitFor('未命名 · 1.0.0');
+  await ready('stage-visible');
+  expect(app.count('id:oc-card-stage-unavailable')).toBe(0);
+  const opened = editors();
+  await app.press('id:explorer-filter-open');
+  await app.type('id:explorer-filter', 'k.ocdocument');
+  await fileAction('新建文件夹');
+  await renaming('新建文件夹');
+  await app.waitUntil(() => app.count('role:menuitem[新建文件夹]') === 0);
+  await app.keyboard.press('Escape');
+  await app.waitUntil(() => app.count(input) === 0);
+  expect(selected('新建文件夹')).toBe(true);
+  await app.press('id:section-project-files');
+  await app.waitUntil(() => app.count('id:project-tree') === 0);
+  await fileAction('新建文件');
+  await app.press('Markdown 文档 (.md)');
+  await renaming('未命名.md');
+  await app.keyboard.press('m');
+  expect(app.value(input)).toBe('m.md');
+  await app.keyboard.press('Enter');
+  await app.waitFor('m.md');
+  expect(selected('新建文件夹/m.md')).toBe(true);
+  expect(editors()).toEqual(opened);
+}, 120000);
+
 // Static diagnostic only. The separate live-motion test below remains mandatory.
 test('Repeatability: reduced motion grid and collaboration from the tutorial', async () => {
   const { app, press, ready, capture } = await tutorial(true);

@@ -227,8 +227,9 @@ export function OcTree(props: OcTreeProps) {
     const item = data().items.get(key);
     if (!item?.renamable || item.disabled) return;
     if (filteredView().active && !structure().indexByKey.has(key)) props.onClearFilter?.();
-    setRenaming(key);
+    // The input ref reads this length synchronously when the row mounts.
     renameDraft.set(item.renameValue ?? item.label);
+    setRenaming(key);
     ensureVisible(key);
   };
   const cancelRename = () => { setRenaming(null); renameDraft.set(''); };
@@ -326,22 +327,23 @@ export function OcTree(props: OcTreeProps) {
     if (node) rowRefs.set(key, node); else rowRefs.delete(key);
     if (node && pendingFocus === key) { pendingFocus = null; node.focus(); }
   };
-  const rowFor = (entry: OcTreeEntry) => {
-    const key = entry.key;
-    const tabbable = () => (props.tabNavigation ?? 'roving') === 'roving' && activeKey() === key && !entry.item.disabled;
-    const tailParts = entry.item.tail ? resolveTreeTailParts(normalizeNodeTail(entry.item.tail), {
-      key, level: entry.level, treeSlots: tailSlots(), indentStep: theme.number('indent-step'),
+  // Watcher refreshes replace entry records, not keys. Keep the focused native input mounted.
+  const rowFor = (entry: () => OcTreeEntry) => {
+    const key = entry().key;
+    const tabbable = () => (props.tabNavigation ?? 'roving') === 'roving' && activeKey() === key && !entry().item.disabled;
+    const tailParts = () => entry().item.tail ? resolveTreeTailParts(normalizeNodeTail(entry().item.tail!), {
+      key, level: entry().level, treeSlots: tailSlots(), indentStep: theme.number('indent-step'),
       tailSlot: tailSlot(), overflowTitle: props.actionOverflowTitle ?? t('app.menu.moreActions'),
     }) : undefined;
-    return <OcTreeRow entry={entry} rowRole={rowRole()} active={activeKey() === key}
+    return <OcTreeRow entry={entry()} rowRole={rowRole()}
       selected={isSelected(key)} expandable={isExpandable(key)} expanded={isExpanded(key)}
       childCount={nodeChildCount(structure(), data(), key)} renaming={renamingKey() === key}
       renameDraft={renameDraft()} tabbable={tabbable()} virtualized={props.virtualized}
       ariaSelected={props.role !== 'menu' && (props.selectionMode ?? 'single') !== 'none' ? isSelected(key) : false}
-      tailParts={tailParts} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
-      dragVisual={dragVisualFor(key)} dragValue={dragValueOf(data(), selectedKeys(), entry)}
+      tailParts={tailParts()} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
+      dragVisual={dragVisualFor(key)} dragValue={dragValueOf(data(), selectedKeys(), entry())}
       preview={props.dragHints === false ? undefined : dragPreviewState} setRowRef={setRowRef(key)}
-      fileEvents={fileEvents(isExpandable(key) ? key : entry.parentKey)}
+      fileEvents={fileEvents(isExpandable(key) ? key : entry().parentKey)}
       onRowPress={e => handleRowPress(e, key)} onRowAuxClick={e => handleRowAuxClick(e, key)}
       onRowKeyDown={e => handleRowKeyDown(e, key)} onRowContextMenu={e => handleRowContextMenu(e, key)}
       onRowFocus={() => setActive(key)} onIconPress={e => handleIconPress(e, key)}
@@ -349,7 +351,7 @@ export function OcTree(props: OcTreeProps) {
       onRenameChange={v => renameDraft.set(v)} onRenameKeyDown={e => handleRenameKeyDown(e, key)}
       onRenameBlur={() => commitRename(key)} canDropValue={canDropFor(key)}
       onDragOverRow={handleDragOverRow(key)} onDropRow={handleDropRow(key)} onDragLeaveRow={handleDragLeaveRow(key)}
-      style={props.virtualized ? { position: 'absolute', top: entry.index * pitch(), left: 0, right: 0 }
+      style={props.virtualized ? { position: 'absolute', top: entry().index * pitch(), left: 0, right: 0 }
         : undefined} />;
   };
   const virtual = Boolean(props.virtualized);
@@ -362,14 +364,15 @@ export function OcTree(props: OcTreeProps) {
   });
   const placeholderText = () => props.placeholder
     ?? (filteredView().active ? props.emptyText ?? t('app.menu.filterEmpty') : '');
-  const body = () => structure().entries.length === 0 && placeholderText()
+  const empty = computed(() => structure().entries.length === 0 && !!placeholderText());
+  const body = () => empty()
     ? <View style={{ padding: theme.number('space-sm'), alignItems: 'center', justifyContent: 'center' }}>
         <OcText tone="muted" size="sm">{placeholderText()}</OcText>
       </View>
     : <View style={virtual
         ? { position: 'relative', height: structure().entries.length * pitch(), flexDirection: 'column' }
         : { flexDirection: 'column' }}>
-        <Each of={rows()} key={entry => entry.key}>{entry => <>{rowFor(entry())}</>}</Each>
+        <Each of={rows()} key={entry => entry.key}>{entry => rowFor(entry)}</Each>
       </View>;
   const rootStyle = (): ViewProps['style'] => [{
     position: 'relative' as const, flexDirection: 'column' as const, minWidth: 0, userSelect: 'none' as const,

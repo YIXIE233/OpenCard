@@ -55,7 +55,8 @@ function TestShell() {
           return true;
         },
         openFile: id => files.get(id ?? '') ?? exampleTab(id ?? 'Three'),
-        fileAction: action => action === 'new-open-card' ? exampleTab('New') : undefined,
+        newDocument: () => exampleTab('New'),
+        fileAction() {},
       },
       editors: { 'card-designer': TestEditor },
     },

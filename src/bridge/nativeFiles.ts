@@ -11,7 +11,7 @@ import { buildWorkspaceTreeData } from '../features/workspace/workspaceTree';
 import type { WorkspaceDirectoryBatch, WorkspaceDirectoryEntry } from '../features/workspace/workspaceTree';
 import {
   getPathBasename as basename, getPathDirectory as dirname, isManagedWorkspacePath, isValidEntryName,
-  joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath,
+  joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
 } from '../features/workspace/workspacePaths';
 import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
 
@@ -139,21 +139,25 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     if (action === 'trash' || action === 'rename') {
       if (!key || isManagedWorkspacePath(root(), key)) throw new Error('Protected project file');
       if (action === 'trash') ws.trashPath(key);
-      else if (name && isValidEntryName(name)) ws.fileAction('rename', key, name);
+      else {
+        if (!name || name === basename(key)) return;
+        if (!isValidEntryName(name)) throw new Error('Invalid entry name');
+        ws.fileAction('rename', key, name);
+      }
       refresh();
-      return;
+      return action === 'rename' && name ? join(dirname(key), name) : undefined;
     }
-    const ext = { 'new-text': '.txt', 'new-markdown': '.md', 'new-open-card': '.ocdocument',
-      'new-state': '.ocstate', 'new-folder': '' }[action];
-    if (typeof ext !== 'string') throw new Error('Unknown file action');
-    const base = action === 'new-folder' ? 'New Folder' : 'Untitled';
-    let file = join(dir, base + ext);
-    for (let i = 2; ws.fileKind(file); ++i) file = join(dir, base + ' ' + i + ext);
-    if (action === 'new-folder') ws.fileAction('mkdir', file, '');
-    else ws.fileAction('create', file, action === 'new-open-card' ? action
-      : action === 'new-state' ? JSON.stringify({ format: 'ocstate', version: 1, objects: {}, entities: {} }) + '\n' : '');
+    const op = { 'new-text': 'create', 'new-markdown': 'create', 'new-open-card': 'create-card',
+      'new-state': 'create-state', 'new-folder': 'create-folder' }[action];
+    if (typeof op !== 'string') throw new Error('Unknown file action');
+    if (!name || !isValidEntryName(name)) throw new Error('Invalid entry name');
+    if (isManagedWorkspacePath(root(), dir) || ws.fileKind(dir) !== 'directory') throw new Error('Invalid project folder');
+    const { stem, suffix } = action === 'new-folder' ? { stem: name, suffix: '' } : splitEntryName(name);
+    let file = join(dir, name);
+    for (let i = 2; ws.fileKind(file); ++i) file = join(dir, stem + ' ' + i + suffix);
+    ws.fileAction(op, file, action === 'new-open-card' ? name : '');
     refresh();
-    if (ext) return tabFor(root(), file);
+    return file;
   }
   const copyPorts: WorkspaceExplorerPorts = {
     // External sources are outside the active project's paged directory reader.

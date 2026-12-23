@@ -191,16 +191,8 @@ pub fn read_text(path: &str) -> Result<String, String> {
 pub fn file_action(action: &str, path: &str, arg: &str) -> Result<(), String> {
     let target = PathBuf::from(path);
     match action {
-        "create" => {
-            let mut f = fs::File::create_new(target).map_err(err)?;
-            use std::io::Write;
-            let data = if arg == "new-open-card" {
-                STANDARD
-            } else {
-                arg.as_bytes()
-            };
-            f.write_all(data).map_err(err)
-        }
+        "create" => copy_reader(&mut arg.as_bytes(), &target),
+        "create-folder" => fs::create_dir(target).map_err(err),
         "mkdir" => fs::create_dir_all(target).map_err(err),
         "write" => write(&target, arg.as_bytes()),
         "rename" => {

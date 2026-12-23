@@ -216,7 +216,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     route.set('workbench');
   }
   function newDocument() {
-    if (!ports.newDocument) return void fileAction('new-open-card');
+    if (!ports.newDocument) return;
     const names = new Set(allTabs().map(t => t.title.toLowerCase()));
     let name = 'UNTITLED.ocdocument';
     for (let n = 2; names.has(name.toLowerCase()); ++n) name = 'UNTITLED-' + n + '.ocdocument';
@@ -256,11 +256,12 @@ export function createShellController(options: ShellControllerOptions = {}) {
   }
   const openFile = (path?: string) => requestFile(path, false);
   const openPreviewFile = (path: string) => requestFile(path, true);
-  function fileAction(action: WorkspaceFileAction, key = '', name?: string) {
-    return exclusive(async () => {
-      const tab = await ports.fileAction?.(action, key, name);
-      if (tab) showTab(tab);
+  async function fileAction(action: WorkspaceFileAction, key = '', name?: string): Promise<string | void> {
+    let path: string | void = undefined;
+    await exclusive(async () => {
+      path = await ports.fileAction?.(action, key, name);
     });
+    return path;
   }
   function external(uris: readonly string[]) {
     return exclusive(async () => {

@@ -13,12 +13,16 @@ pub(super) fn detached(session: &Session) -> bool {
 }
 
 // Match the original JSON.stringify(..., null, 2) ordering and lack of trailing LF.
-fn blank_card(name: &str) -> String {
-    let name = json!(name);
+pub(super) fn blank_card(filename: &str) -> Result<String, String> {
+    let stem = crate::desktop::leaf(filename)?
+        .strip_suffix(".ocdocument")
+        .filter(|s| !s.is_empty())
+        .ok_or("Expected an OpenCard filename")?;
+    let name = json!(stem);
     let card = Uuid::new_v4();
     let front = Uuid::new_v4();
     let back = Uuid::new_v4();
-    format!(r##"{{
+    Ok(format!(r##"{{
   "type": "card-document",
   "id": "card-document-{card}",
   "name": {name},
@@ -40,7 +44,7 @@ fn blank_card(name: &str) -> String {
     }}
   }},
   "instances": []
-}}"##)
+}}"##))
 }
 
 impl OcWorkspaceSession {
@@ -53,9 +57,8 @@ impl OcWorkspaceSession {
 
     pub(super) fn create_card_draft_sync(&mut self, name: &str) -> Result<String, String> {
         self.flush_pending_reliable();
-        let mut target = TextAddress::parse(crate::desktop::leaf(name)?).map_err(|e| e.to_string())?;
-        let stem = name.strip_suffix(".ocdocument").filter(|s| !s.is_empty()).ok_or("Expected an OpenCard filename")?;
-        let source = oc_domain::source::Source::from_str(&blank_card(stem)).map_err(|e| format!("{e:?}"))?;
+        let source = oc_domain::source::Source::from_str(&blank_card(name)?).map_err(|e| format!("{e:?}"))?;
+        let mut target = TextAddress::parse(name).map_err(|e| e.to_string())?;
         let id = self.mint_session_id();
         target.path = format!("draft://{}/{name}", Uuid::new_v4());
         let session = Session::new(SessionId(id.clone()), 0, target, source);

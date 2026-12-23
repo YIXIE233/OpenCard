@@ -1,5 +1,5 @@
 import { cleanup, keymap, signal, View } from 'nsh';
-import type { InputRef, KeyEvent, PressEvent, ViewProps, ViewRef } from 'nsh';
+import type { InputRef, PressEvent, ViewProps, ViewRef } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import type { OcViewProps } from '../base/control';
 import { OcFieldInput } from '../base/OcFieldInput';
@@ -22,7 +22,6 @@ export interface OcTreeRowDragVisual {
 export interface OcTreeRowProps extends OcViewProps {
   entry: OcTreeEntry;
   rowRole: 'treeitem' | 'menuitem' | 'option';
-  active: boolean;
   selected: boolean;
   expandable: boolean;
   expanded: boolean;
@@ -49,7 +48,7 @@ export interface OcTreeRowProps extends OcViewProps {
   onIconPress?: (e: PressEvent) => void;
   onAction?: (actionKey: string) => void;
   onRenameChange?: (value: string) => void;
-  onRenameKeyDown?: (e: KeyEvent) => void;
+  onRenameKeyDown?: (e: { key: string }) => void;
   onRenameBlur?: () => void;
   canDropValue?: (value: unknown) => boolean;
   onDragOverRow?: ViewProps['onDragOver'];
@@ -135,8 +134,9 @@ export function OcTreeRow(props: OcTreeRowProps) {
       backgroundColor: badgeStyle() ? theme.color('bg-raised') : 'transparent',
     }}><OcText size="xs" tone={badgeStyle() ? 'accent' : 'muted'}>{formatChildCount(props.childCount)}</OcText></View> : null;
   const title = () => props.renaming
-    ? <OcFieldInput ref={onRenameMounted} value={props.renameDraft} fullWidth
-        onChange={v => props.onRenameChange?.(v)} onKeyDown={props.onRenameKeyDown}
+    ? <OcFieldInput testID="tree-rename" ref={onRenameMounted} value={props.renameDraft} fullWidth
+        onChange={v => props.onRenameChange?.(v)} onSubmit={() => props.onRenameKeyDown?.({ key: 'Enter' })}
+        onKeyPress={e => { if (e.key === 'Escape') props.onRenameKeyDown?.(e); }}
         onBlur={() => props.onRenameBlur?.()}
         style={{ height: theme.number('size-md') - theme.number('space-2xs') }} />
     : item().loading ? <OcSkeleton width="sm" height="sm" />
@@ -174,20 +174,18 @@ export function OcTreeRow(props: OcTreeRowProps) {
       backgroundColor: theme.color('border-accent'),
     }} /> : null}
     <OcRow ref={props.setRowRef} role={props.rowRole} focusable={props.tabbable}
-      selected={props.selected} active={props.active} disabled={item().disabled}
+      selected={props.selected} disabled={item().disabled}
       tooltip={item().disabled && item().disabledReason ? <OcText size="sm">{item().disabledReason}</OcText> : undefined}
       accessibilityState={{
         selected: props.ariaSelected === false ? undefined : props.selected,
         disabled: item().disabled || undefined, busy: item().loading || undefined,
         expanded: props.expandable ? props.expanded : undefined,
       }}
-      onPress={props.onRowPress} onKeyDown={props.onRowKeyDown}
+      onPress={props.onRowPress} onKeyDown={props.renaming ? undefined : props.onRowKeyDown}
       captureKeys={props.renaming ? undefined : ['up', 'down', 'home', 'end', 'left', 'right', 'f2', 'shift+f10', 'enter', 'space']}
       onFocus={focusRow} onBlur={blurRow}
-      style={[{
-        paddingLeft: theme.number('space-sm') + indent(),
-        backgroundColor: drag()?.inside ? theme.color('bg-accent-subtle') : undefined,
-      }]}
+      style={[{ paddingLeft: theme.number('space-sm') + indent() },
+        drag()?.inside ? { backgroundColor: theme.color('bg-accent-subtle') } : undefined]}
       leading={leading} title={title()}
       append={item().tail ? <OcNodeTail tail={resolvedTail()} actionVisibility="always"
         buttonTabindex={props.buttonTabindex} onAction={p => props.onAction?.(p.key)} /> : undefined} />

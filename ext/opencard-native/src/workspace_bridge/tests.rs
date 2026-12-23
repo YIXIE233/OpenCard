@@ -87,6 +87,38 @@ fn write_card(root: &Path, name: &str) {
 }
 
 #[test]
+fn tree_creation_writes_localized_empty_documents_without_sessions_or_overwrites() {
+    let root = tempfile::tempdir().unwrap();
+    let ws = session_with_project(root.path());
+    let create = |action: &str, file: &str, base: &str| {
+        ws.file_action(action.into(), root.path().join(file).to_str().unwrap().into(), base.into())
+    };
+    let read = |file: &str| fs::read_to_string(root.path().join(file)).unwrap();
+    let first = "未命名.ocdocument";
+    let next = "未命名 2.ocdocument";
+    create("create-card", first, first).unwrap();
+    let bytes = read(first);
+    assert!(create("create-card", first, first).is_err());
+    assert_eq!(read(first), bytes);
+    assert!(!bytes.ends_with('\n'));
+    create("create-card", next, first).unwrap();
+    let other = parse(&read(next));
+    assert_ne!(parse(&bytes)["id"], other["id"]);
+    assert_eq!(other["name"], "未命名");
+    assert_eq!(other["width"], "63");
+    assert_eq!(other["height"], "88");
+    assert_eq!(other["instances"], json!([]));
+    for face in ["front", "back"] {
+        assert_eq!(other["faces"][face]["children"], json!([]));
+    }
+    assert!(create("create-card", "bad.ocdocument", "../escape.ocdocument").is_err());
+    assert!(!root.path().join("bad.ocdocument").exists());
+    create("create-state", "Untitled.ocstate", "").unwrap();
+    assert_eq!(read("Untitled.ocstate"), oc_domain::ocstate::create_default_ocstate_content());
+    assert!(ws.sessions.is_empty());
+}
+
+#[test]
 fn blank_cards_have_independent_ids_and_no_file_until_first_save() {
     let root = tempfile::tempdir().unwrap();
     let (handle, _events) = WorkspaceHandle::new();

@@ -1,5 +1,21 @@
 import { expect, open, test } from 'nsh/test';
 
+test('refreshing tree records during inline rename preserves the caret and the uncommitted draft', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'linux', width: 500, height: 480 });
+  await app.press('Item 0');
+  await app.keyboard.press('f2');
+  await app.waitFor('id:tree-rename');
+  await app.clear('id:tree-rename');
+  await app.keyboard.press('a');
+  expect(app.value('id:tree-rename')).toBe('a');
+  await app.hover('id:refresh');
+  await app.waitFor('Updated sibling');
+  await app.keyboard.press('b');
+  expect(app.value('id:tree-rename')).toBe('ab');
+  await app.keyboard.press('Enter');
+  expect(app.texts('id:committed')).toEqual(['ab']);
+});
+
 test('tree virtualizes, switches filtered roots and exposes roving selection', async () => {
   const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480 });
   expect(app.shows('Item 0')).toBe(true);
