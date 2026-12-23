@@ -31,12 +31,20 @@ test('Workbench activates registered editors, splits, closes one copy and toggle
   await app.waitFor('id:workbench');
   expect(app.texts('id:active:0')).toEqual(['Two']);
   expect(app.shows('id:dirty:0:Two')).toBe(true);
+  expect(app.shows('id:tab-bar:0')).toBe(false);
+  expect(app.layout('editor:0')!.y).toBe(app.layout('workbench')!.y);
+  await app.hover('id:activate:0:Two');
   await app.press('id:split:0');
   await app.waitFor('id:pane:1');
+  expect(app.shows('id:tab-bar:0')).toBe(true);
+  expect(app.shows('id:tab-bar:1')).toBe(true);
   expect(app.texts('id:active:1')).toEqual(['Two']);
   await app.press('id:close:1:Two');
+  await app.hover('id:activate:0:Two');
   await app.waitFor('id:split:0');
   expect(app.shows('id:pane:1')).toBe(false);
+  expect(app.shows('id:tab-bar:0')).toBe(false);
+  expect(app.shows('id:dirty:0:Two')).toBe(true);
   await app.press('id:toggle-sidebar');
   expect(app.shows('id:shell-sidebar')).toBe(false);
   await app.press('id:toggle-sidebar');
@@ -45,6 +53,85 @@ test('Workbench activates registered editors, splits, closes one copy and toggle
   expect(app.shows('id:bottom-panel')).toBe(true);
   expect(app.shows('id:toggle-inspector')).toBe(false);
   expect(app.shows('id:project-management-tree')).toBe(true);
+});
+
+test('Single pane uses the opened editors list and keeps the file selection in sync', async () => {
+  const app = await open('./ShellTestApp.tsx', desktop);
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:opened-editors');
+  const row = 'id:tree-row:C:/Cards/cards/Two.ocdocument >> role:treeitem';
+  expect(app.accessibility(row)?.selected).toBe(true);
+  expect(app.texts('id:activate:0:One')).toEqual(['One']);
+  await app.press('id:activate:0:One');
+  expect(app.texts('id:active:0')).toEqual(['One']);
+  expect(app.accessibility(row)?.selected).toBe(false);
+  await app.press('id:tree-row:C:/Cards/cards/Three.ocdocument >> role:treeitem');
+  expect(app.texts('id:active:0')).toEqual(['Three']);
+  await app.press('id:new-open-card');
+  expect(app.texts('id:active:0')).toEqual(['New']);
+  await app.press('id:activate:0:Two');
+  expect(app.accessibility(row)?.selected).toBe(true);
+  await app.press('id:activate:0:Two', { button: 'middle' });
+  await app.waitFor('id:cancel-close');
+  await app.press('id:cancel-close');
+  expect(app.shows('id:dirty:0:Two')).toBe(true);
+  expect(app.shows('id:tab-bar:0')).toBe(false);
+});
+
+test('Workbench lists share height; search expands only its own list and retracts when cleared', async () => {
+  const app = await open('./ShellTestApp.tsx', { ...desktop, host: { params: { sidebarLayout: 'default' } } });
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:project-tree');
+  const opened = app.layout('list-opened-editors')!;
+  expect(opened.y).toBe(app.layout('new-open-card')!.y + 28 + 6);
+  // 800 - 40 title - 16 sidebar inset - 28 create - 12 list inset - 8 gaps = 696.
+  expect(opened.height).toBe(232);
+  expect(app.layout('list-project-management')!.height).toBe(opened.height);
+  expect(app.layout('list-project-files')!.height).toBe(opened.height);
+  expect(app.shows('id:explorer-filter')).toBe(false);
+  expect(app.shows('id:opened-filter')).toBe(false);
+  await app.press('id:section-project-files');
+  expect(app.shows('id:project-tree')).toBe(false);
+  await app.press('id:explorer-filter-open');
+  await app.type('id:explorer-filter', 'Three');
+  expect(app.shows('id:tree-row:C:/Cards/cards/Three.ocdocument')).toBe(true);
+  expect(app.shows('id:tree-row:C:/Cards/cards/Two.ocdocument')).toBe(false);
+  await app.press('id:opened-filter-open');
+  await app.type('id:opened-filter', 'One');
+  expect(app.shows('id:activate:0:One')).toBe(true);
+  expect(app.shows('id:activate:0:Two')).toBe(false);
+  expect(app.value('id:explorer-filter')).toBe('Three');
+  await app.clear('id:opened-filter');
+  await app.press('id:activate:0:Two');
+  expect(app.shows('id:opened-filter-open')).toBe(true);
+  expect(app.shows('id:tree-row:C:/Cards/cards/Three.ocdocument')).toBe(true);
+});
+
+test('Stored weights divide only the height beyond the minimum and skip collapsed lists', async () => {
+  const app = await open('./ShellTestApp.tsx', { ...desktop, height: 804, host: { params: { sidebarLayout: 'weighted' } } });
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:project-tree');
+  const height = (id: string) => app.layout('list-' + id)!.height;
+  expect(height('project-management')).toBe(28);
+  expect(height('opened-editors')).toBe(416);
+  expect(height('project-files')).toBe(256);
+  expect(app.shows('id:project-management-tree')).toBe(false);
+  await app.press('id:section-project-management');
+  expect(height('project-management')).toBe(199);
+  expect(height('opened-editors')).toBe(302);
+  expect(height('project-files')).toBe(199);
+});
+
+test('No project offers the picker and only the opened editors list', async () => {
+  const app = await open('./ShellTestApp.tsx', desktop);
+  await app.press('id:rail-workbench');
+  expect(app.shows('id:opened-editors')).toBe(true);
+  expect(app.shows('id:section-project-management')).toBe(false);
+  expect(app.shows('id:section-project-files')).toBe(false);
+  expect(app.shows('id:tab-bar:0')).toBe(false);
+  await app.press('id:open-project');
+  await app.waitFor('id:project-tree');
+  expect(app.shows('id:new-open-card')).toBe(true);
 });
 
 test('Keyboard and dirty close guard do not discard changes on cancel', async () => {

@@ -22,13 +22,18 @@ function TestShell() {
   } });
   store.openProject('C:/Cards', { cover: cover.url });
   if (host.params.testReset) store.updateWorkspace(ws => ({ ...ws, expandedDirectories: ['cards', 'cards/art'] }));
+  if (host.params.sidebarLayout === 'weighted') store.updateWorkspace(ws => ({
+    ...ws, sidebar: { collapsedLists: ['project-management'], listWeights: { 'opened-editors': 2, 'project-files': 1 } },
+  }));
   for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
   store.closeProject();
   const dirty = signal(true);
   const resets = signal(0);
   const adapted = signal('');
+  const files = new Map(['Two', 'Three'].map(id => ['C:/Cards/' + exampleTab(id).path, exampleTab(id)]));
   const tree: OcNodeCollection = {
-    rootKeys: ['Three'], items: new Map([['Three', { label: 'Three.ocdocument' }]]), children: new Map(),
+    rootKeys: [...files.keys()], children: new Map(),
+    items: new Map([...files].map(([key, tab]) => [key, { label: tab.title }])),
   };
   const shell = createShellController({
     store,
@@ -43,20 +48,24 @@ function TestShell() {
       workspace: {
         exportPage: () => <View testID="profile-manager" style={{ flex: 1 }}><OcText>Profiles</OcText></View>,
         files: () => tree, branch: () => 'main',
-        gitStatus: () => new Map([['Three', 'M']]),
+        gitStatus: () => new Map([['C:/Cards/cards/Three.ocdocument', 'M']]),
         session: id => ({ rev: '1', dirty: id === 'Two' && dirty(), line: 3, column: 7 }),
         editorCommand(action, tab) {
           if (tab.id === 'Two' && (action === 'save' || action === 'discard')) dirty.set(false);
           return true;
         },
-        openFile: id => exampleTab(id ?? 'Three'),
+        openFile: id => files.get(id ?? '') ?? exampleTab(id ?? 'Three'),
+        fileAction: action => action === 'new-open-card' ? exampleTab('New') : undefined,
       },
       editors: { 'card-designer': TestEditor },
     },
   });
+  // Geometry tests need the same full viewport as the app, without the settings readouts below it.
+  const app = <OpenCardShell controller={shell} autoTutorial={false} reduceMotion />;
+  if (host.params.sidebarLayout) return app;
   const value = () => store.state().settings;
   return <View style={{ flex: 1 }}>
-    <OpenCardShell controller={shell} autoTutorial={false} reduceMotion />
+    {app}
     {host.params.adaptOnly && <OcText testID="adapt-result">{adapted()}</OcText>}
     {host.params.testReset && <OcText testID="reset-result">{resets() + ':' + store.workspace().expandedDirectories.join(',')}</OcText>}
     <OcText testID="release-seen">{value().seenReleaseNotesVersion}</OcText>
