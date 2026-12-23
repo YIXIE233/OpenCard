@@ -15,6 +15,19 @@ const labels = {
   done: ['完成', 'Done'], failed: ['失败', 'Failed'], cancelled: ['已取消', 'Cancelled'],
   cards: ['卡牌', 'Cards'], files: ['文件', 'Files'], pages: ['页数', 'Pages'],
   unavailable: ['无法获取原生导出方案', 'Native plan unavailable'],
+  template: ['文件名模板', 'File name template'], variables: ['可用变量', 'Variables'],
+  bleed: ['出血', 'Bleed'], documentDefault: ['使用文档默认值', 'Document default'],
+  bleedDefault: ['留空使用文档出血设置', 'Empty uses each document bleed'],
+  quality: ['质量', 'Quality'], qualityHint: ['JPEG 质量（1–100）', 'JPEG quality (1-100)'],
+  facesBoth: ['正反面', 'Both faces (front + back)'],
+  noBleed: ['物体出血固定为 0 mm。', 'Bleed is forced to 0 mm for objects.'],
+  imposed: ['300 DPI（拼版 PDF）', '300 DPI (imposed PDF)'],
+  autoGap: ['铺满时忽略间距', 'Distributed placement ignores gaps'], autoHint: ['0 = 自动', '0 = automatic'],
+  auto: ['自动', 'Auto'], top: ['顶部', 'Top'], center: ['居中', 'Center'], bottom: ['底部', 'Bottom'],
+  lt: ['左上', 'Top left'], ct: ['上中', 'Top center'], rt: ['右上', 'Top right'],
+  lc: ['左中', 'Middle left'], cc: ['居中', 'Center'], rc: ['右中', 'Middle right'],
+  lb: ['左下', 'Bottom left'], cb: ['下中', 'Bottom center'], rb: ['右下', 'Bottom right'],
+  regionHint: ['例如 {{page}} / {{pages}}', 'Page overlay text, e.g. {{page}} / {{pages}}'],
 };
 
 export function exportLabel(id: keyof typeof labels) {
@@ -22,3 +35,5 @@ export function exportLabel(id: keyof typeof labels) {
   const translated = t(key);
   return translated !== key ? translated : labels[id][getLocale().startsWith('zh') ? 0 : 1];
 }
+
+export const msg = (key: string) => t('projectExport.' + key);
