@@ -51,9 +51,9 @@ test('both revision panes render isolated samples and synchronize edits without 
   expect(app.shows('role:button[交换]')).toBe(false);
   expect(app.texts('side-before-caption')).toEqual(['Before']);
   expect(app.texts('side-after-caption')).toEqual(['After']);
-  await app.press('edit-sample');
-  await app.clear('sample');
-  await app.type('sample', 'SharedSampleXYZ');
+  expect(app.shows('id:edit-sample')).toBe(false);
+  expect(app.shows('id:font-larger')).toBe(false);
+  await app.press('Change sample prop');
   await app.waitUntil(() => requests().samples.bbbbbbbb === 'SharedSampleXYZ');
   expect(requests().samples.aaaaaaaa).toBe('SharedSampleXYZ');
 });
@@ -61,9 +61,9 @@ test('both revision panes render isolated samples and synchronize edits without 
 test('changing specimen size retains revision order and resets to four times base', async () => {
   const app = await open('./FontDiffTestApp.tsx', { width: 1160, height: 860 });
   const sizes = () => JSON.parse(app.texts('requests')[0] ?? '{}').sizes;
-  await app.press('font-larger');
-  await app.waitUntil(() => sizes().aaaaaaaa > 48 && sizes().bbbbbbbb > 48);
+  await app.press('Change app font size');
+  await app.waitUntil(() => sizes().aaaaaaaa === 64 && sizes().bbbbbbbb === 64);
   expect(app.texts('side-before-caption')).toEqual(['Before']);
-  await app.press('font-scale');
+  await app.press('Reset app font size');
   await app.waitUntil(() => sizes().aaaaaaaa === 48 && sizes().bbbbbbbb === 48);
 });
