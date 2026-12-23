@@ -9,6 +9,7 @@ pub mod git;
 pub mod network_resource;
 pub mod os_shell;
 pub mod package;
+pub mod project_adaptation;
 pub mod project_directory;
 pub mod watcher;
 pub mod xlsx;
