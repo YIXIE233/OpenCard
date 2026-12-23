@@ -494,7 +494,7 @@ mod tests {
         );
         #[cfg(unix)]
         {
-            let link = root.path().join("alias.ocdocument");
+            let link = root.path().join("symlink.ocdocument");
             std::os::unix::fs::symlink(&composed, &link).unwrap();
             assert_eq!(
                 file_identity_key(&composed, true),
