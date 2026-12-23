@@ -71,7 +71,8 @@ function TabBar(props: PaneProps) {
         testID={'close:' + pane + ':' + id} onPress={close} />
     </View>;
   };
-  return <View style={{ flexDirection: 'row', height: 36, alignItems: 'center', backgroundColor: theme.color('bg-base', 0.4) }}>
+  return <View style={{ flexDirection: 'row', height: 36, alignItems: 'center',
+    backgroundColor: theme.backdrop() ? 'transparent' : theme.color('bg-base', 0.4) }}>
     <Scroll horizontal style={{ flex: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>{state()?.tabs.map(renderTab)}</View>
     </Scroll>
@@ -125,7 +126,8 @@ export function EditorPaneView(props: PaneProps) {
     if (ws.activePane !== pane && ws.panes[pane]) shell.store.updateWorkspace(current => ({ ...current, activePane: pane }));
   };
   return <View testID={'pane:' + pane} onFocusIn={activate} onMouseUp={activate}
-    style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: theme.color('bg-surface'), overflow: 'hidden' }}>
+    style={{ flex: 1, minHeight: 0, minWidth: 0,
+      backgroundColor: theme.backdrop() ? 'transparent' : theme.color('bg-surface'), overflow: 'hidden' }}>
     <TabBar shell={shell} pane={pane} />
     <Stage shell={shell} pane={pane} />
   </View>;

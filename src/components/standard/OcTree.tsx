@@ -45,6 +45,7 @@ export interface OcTreeProps extends OcViewProps {
   placeholder?: string;
   filter?: string;
   externalDrop?: boolean;
+  dragHints?: boolean;
   dropRule?: OcNodeDropRule;
   emptyText?: string;
   registerApi?: (api: OcTreeApi) => void;
@@ -56,6 +57,7 @@ export interface OcTreeProps extends OcViewProps {
   onRenameCommit?: (e: OcNodeRenameCommitEvent) => void;
   onMove?: (e: OcNodeMoveEvent) => void;
   onExternalDrop?: (e: OcNodeExternalDropEvent) => void;
+  onExternalDragState?: (active: boolean) => void;
   onClearFilter?: () => void;
 }
 
@@ -296,18 +298,20 @@ export function OcTree(props: OcTreeProps) {
     commitDrop(keys, resolveLanding(keys, { targetKey: null, position: 'inside' }));
   };
   const externalLanding = signal<OcNodeLanding | null>(null);
-  const handleFileDragEnter = () => {
-    if (!props.externalDrop) return;
-    externalLanding.set({ targetKey: null, position: 'inside' });
-  };
-  const handleFileDragLeave = () => { externalLanding.set(null); };
-  const handleFileDrop = (e: { uris: string[] }) => {
-    externalLanding.set(null);
-    if (!props.externalDrop) return;
-    const landing = dragLanding()?.landing ?? { targetKey: null, position: 'inside' as const };
-    props.onExternalDrop?.({ ...landing, payload: e.uris });
+  const fileEvents = (targetKey: OcNodeKey | null) => !props.externalDrop ? {} : {
+    onFileDragEnter() {
+      externalLanding.set({ targetKey, position: 'inside' });
+      props.onExternalDragState?.(true);
+    },
+    onFileDragLeave() { externalLanding.set(null); props.onExternalDragState?.(false); },
+    onFileDrop(e: { uris: string[] }) {
+      externalLanding.set(null);
+      props.onExternalDragState?.(false);
+      if (props.externalDrop) props.onExternalDrop?.({ targetKey, position: 'inside', payload: e.uris });
+    },
   };
   const dragVisualFor = (key: OcNodeKey) => {
+    if (externalLanding()?.targetKey === key) return { source: false, before: false, inside: true, after: false };
     const drag = dragLanding();
     if (!drag) return null;
     return {
@@ -317,7 +321,7 @@ export function OcTree(props: OcTreeProps) {
       after: drag.landing.targetKey === key && drag.landing.position === 'after',
     };
   };
-  const isRootDrop = () => externalLanding() !== null || dragLanding()?.landing.targetKey === null;
+  const isRootDrop = () => externalLanding()?.targetKey === null || dragLanding()?.landing.targetKey === null;
   const setRowRef = (key: OcNodeKey) => (node: ViewRef | null) => {
     if (node) rowRefs.set(key, node); else rowRefs.delete(key);
     if (node && pendingFocus === key) { pendingFocus = null; node.focus(); }
@@ -336,7 +340,8 @@ export function OcTree(props: OcTreeProps) {
       ariaSelected={props.role !== 'menu' && (props.selectionMode ?? 'single') !== 'none' ? isSelected(key) : false}
       tailParts={tailParts} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
       dragVisual={dragVisualFor(key)} dragValue={dragValueOf(data(), selectedKeys(), entry)}
-      preview={() => dragPreviewState()} setRowRef={setRowRef(key)}
+      preview={props.dragHints === false ? undefined : dragPreviewState} setRowRef={setRowRef(key)}
+      fileEvents={fileEvents(isExpandable(key) ? key : entry.parentKey)}
       onRowPress={e => handleRowPress(e, key)} onRowAuxClick={e => handleRowAuxClick(e, key)}
       onRowKeyDown={e => handleRowKeyDown(e, key)} onRowContextMenu={e => handleRowContextMenu(e, key)}
       onRowFocus={() => setActive(key)} onIconPress={e => handleIconPress(e, key)}
@@ -376,10 +381,10 @@ export function OcTree(props: OcTreeProps) {
     const slots = Math.max(1, Math.floor((e.bounds.size.width - 160) / tailSlot()));
     if (slots !== tailSlots()) tailSlots.set(slots);
   };
-  const rootDropProps = {
+  const rootDropProps = () => ({
     canDrop: canDropFor(null), onDragOver: handleDragOverRoot, onDrop: handleDropRoot,
-    onFileDragEnter: handleFileDragEnter, onFileDragLeave: handleFileDragLeave, onFileDrop: handleFileDrop,
-  };
+    ...fileEvents(null),
+  });
   if (props.fill || virtual) {
     return <Scroll testID={props.testID} accessibilityLabel={props.accessibilityLabel}
       ref={(node: ScrollRef | null) => {
@@ -388,9 +393,9 @@ export function OcTree(props: OcTreeProps) {
       }}
       role={props.role ?? 'tree'}
       onLayout={onRootLayout} onScroll={e => { scrollTop.set(e.offset.y); viewportH.set(e.size.height); }}
-      style={rootStyle()} {...rootDropProps}>{body()}</Scroll>;
+      style={rootStyle()} {...rootDropProps()}>{body()}</Scroll>;
   }
   return <View testID={props.testID} accessibilityLabel={props.accessibilityLabel} ref={props.ref}
     role={props.role ?? 'tree'} onLayout={onRootLayout} style={rootStyle()}
-    {...rootDropProps}>{body()}</View>;
+    {...rootDropProps()}>{body()}</View>;
 }

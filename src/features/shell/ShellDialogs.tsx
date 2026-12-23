@@ -1,4 +1,4 @@
-import { cleanup, effect, platform, signal, untracked, View } from 'nsh';
+import { cleanup, effect, platform, Scroll, signal, untracked, View } from 'nsh';
 import { OcButton, OcDialog, OcText } from '../../components';
 import { getLocale, t } from '../../foundation';
 import { useOcTheme } from '../../theme';
@@ -6,11 +6,15 @@ import { FeedbackDialog } from '../feedback';
 import { LogViewer } from '../logging';
 import { RemoteResourcePolicyDialog } from '../network-resources';
 import {
-  BUILTIN_TEMPLATES, NewProjectDialog, STANDARD_TEMPLATE_KEY, TemplateSelector, TUTORIAL_TEMPLATE_KEY,
+  BUILTIN_TEMPLATES, STANDARD_TEMPLATE_KEY, TemplateSelector, TUTORIAL_TEMPLATE_KEY,
 } from '../project-templates';
 import type { ProjectTemplate } from '../project-templates';
 import { SettingsDialog } from '../settings';
+import { AboutPage, ReleaseNotes } from '../settings/UpdatesAboutPage';
+import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
+import { shellText, WorkbenchLayout } from './WorkbenchLayout';
 import type { FrameProps } from './WorkbenchLayout';
+import { CreateProjectPage } from './CreateProjectPage';
 
 function ReviewChanges(props: FrameProps) {
   const { shell } = props;
@@ -42,16 +46,12 @@ function ReviewChanges(props: FrameProps) {
   </OcDialog>;
 }
 
-function ProjectDialog(props: FrameProps) {
+export function ProjectRoute(props: FrameProps) {
   const { shell } = props;
   const { store, bridge, tutorials } = shell;
   const host = bridge.templates;
   const catalog = signal<readonly ProjectTemplate[]>(BUILTIN_TEMPLATES);
   const selected = signal(STANDARD_TEMPLATE_KEY);
-  const close = () => {
-    if (tutorials.session()?.tutorialId === 'welcome') tutorials.exit();
-    shell.dialog.set(null);
-  };
   function select(key: string) {
     selected.set(key);
   }
@@ -62,10 +62,12 @@ function ProjectDialog(props: FrameProps) {
     }
   });
   if (!host) {
-    return <OcDialog open title={t('projectTemplates.catalogLabel')} onRequestClose={close}>
+    return <WorkbenchLayout shell={shell} sidebar={<View>
+      <OcButton icon="mdiArrowLeft" label={shellText('返回', 'Back')} testID="new-project-cancel" onPress={shell.closePage} />
       <TemplateSelector templates={catalog()} selectedKey={selected()} onSelect={select} />
-      <OcText tone="muted">{t('app.shell.space.comingSoon')}</OcText>
-    </OcDialog>;
+    </View>}>
+      <View testID="create-project-page"><OcText tone="muted">{t('app.shell.space.comingSoon')}</OcText></View>
+    </WorkbenchLayout>;
   }
   let disposed = false;
   cleanup(() => { disposed = true; });
@@ -77,7 +79,7 @@ function ProjectDialog(props: FrameProps) {
     catalog.set([...merged.values()]);
     for (const warning of warnings) shell.notifications.notifyWarning(warning.reason);
   });
-  return <NewProjectDialog open host={host} templates={catalog()} selectedKey={selected()} anchor={shell.anchor}
+  return <CreateProjectPage shell={shell} host={host} templates={catalog()} selectedKey={selected()}
     onSelectTemplate={select} initialParentPath={store.state().projects.lastParentPath}
     onParentChosen={lastParentPath => store.updateProjects({ lastParentPath })}
     onTemplateDeleted={item => {
@@ -88,7 +90,7 @@ function ProjectDialog(props: FrameProps) {
       catalog.set([...catalog().filter(existing => existing.key !== item.key), item]);
       select(item.key);
     }}
-    onError={message => shell.fail(message)} onRequestClose={close}
+    onError={message => shell.fail(message)}
     onCreated={async project => {
       const run = tutorials.session()?.run;
       await shell.openProject(project.path);
@@ -104,28 +106,36 @@ function ProjectDialog(props: FrameProps) {
     }} />;
 }
 
+function ReleaseNotesDialog(props: FrameProps) {
+  const { shell } = props;
+  const theme = useOcTheme();
+  const settings = shell.bridge.settings;
+  const close = () => shell.closeReleaseNotes();
+  return <OcDialog open testID="release-notes-dialog" title={t('app.about.releaseNotes')} size="lg"
+    onRequestClose={close} footer={<View style={{ flexDirection: 'row', gap: theme.number('space-xs') }}>
+      {settings?.updateAvailableVersion && settings.onDownloadUpdate && <OcButton variant="solid" icon="mdiDownload"
+        label={t('app.updater.available', { version: settings.updateAvailableVersion })}
+        onPress={() => settings.onDownloadUpdate?.()} />}
+      <OcButton variant="soft" label={t('app.updater.releaseNotesClose')} onPress={close} />
+    </View>}>
+    <Scroll style={{ maxHeight: 560 }}>
+      <View style={{ flexDirection: 'column', gap: theme.number('space-md'), padding: theme.number('space-sm') }}>
+        <OcText numeric bold>{t('app.about.version', { version: OPEN_CARD_VERSION })}</OcText>
+        <ReleaseNotes source={settings?.releaseNotes} />
+      </View>
+    </Scroll>
+  </OcDialog>;
+}
+
 export function ShellDialogs(props: FrameProps) {
   const { shell } = props;
   const { dialog, bridge, store } = shell;
   const close = () => dialog.set(null);
   const settings = () => store.state().settings;
   const feedback = bridge.feedback;
-  const settingsPage = (): 'about' | 'updates' | 'general' => {
-    const key = dialog();
-    return key === 'updates' || key === 'about' ? key : 'general';
-  };
   return <>
+    {shell.releaseNotesOpen() && <ReleaseNotesDialog shell={shell} />}
     {shell.review() && <ReviewChanges shell={shell} />}
-    {(dialog() === 'settings' || dialog() === 'about' || dialog() === 'updates') &&
-      <SettingsDialog open initialPage={settingsPage()} value={settings()} onChange={store.updateSettings}
-        onClose={close} ports={{ ...bridge.settings, materialAvailable: shell.materialAvailable(), projectOpen: !!store.project(),
-          seenTutorials: store.state().seenTutorials.map(id => ({ id, title: t(shell.tutorials.definitions[id]?.title ?? id) })),
-          forgetTutorial: store.forgetTutorial,
-          onOpenExternal: target => {
-            if (target === 'feedback' || target === 'history') shell.command(target);
-            else bridge.settings?.onOpenExternal?.(target);
-          } }} />}
-    {(dialog() === 'new' || dialog() === 'templates') && <ProjectDialog shell={shell} />}
     {dialog() === 'network' && <RemoteResourcePolicyDialog open onRequestClose={close}
       policy={{ mode: settings().networkMode, allowedHosts: settings().allowedHosts }}
       onSave={policy => {
@@ -146,4 +156,46 @@ export function ShellDialogs(props: FrameProps) {
         return feedback.onSubmit(submission);
       }} />
   </>;
+}
+
+export function SettingsRoute(props: FrameProps & { page: 'general' | 'about' }) {
+  const { shell } = props;
+  const { bridge, store } = shell;
+  const theme = useOcTheme();
+  if (props.page === 'about') return <WorkbenchLayout shell={shell} sidebar={
+    <OcButton icon="mdiArrowLeft" testID="about-back" label={shellText('返回', 'Back')}
+      style={{ justifyContent: 'flex-start' }} onPress={shell.closePage} />}>
+    <View style={{ flex: 1, backgroundColor: theme.color('bg-surface') }}>
+      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 }}>
+        <View style={{ width: 2, height: 10, backgroundColor: theme.color('accent') }} />
+        <OcText>{t('app.about.title')}</OcText>
+      </View>
+      <Scroll style={{ flex: 1, minHeight: 0 }}>
+        <View style={{ alignItems: 'center' }}>
+          <View style={{ maxWidth: 720, width: '100%', padding: 16, paddingTop: 48 }}>
+            <AboutPage value={store.state().settings} patch={() => {}} focusKey="" back={shell.closePage}
+              ports={{ ...bridge.settings, onOpenExternal: target => {
+                if (target === 'feedback' || target === 'history') shell.command(target);
+                else bridge.settings?.onOpenExternal?.(target);
+              } }} />
+          </View>
+        </View>
+      </Scroll>
+    </View>
+  </WorkbenchLayout>;
+  return <SettingsDialog fullPage open initialPage={props.page} value={store.state().settings}
+    renderPage={(sidebar, content) => <WorkbenchLayout shell={shell} sidebar={sidebar}>{content}</WorkbenchLayout>}
+    onChange={store.updateSettings} onClose={shell.closePage}
+    ports={{ ...bridge.settings, materialAvailable: shell.materialAvailable(), projectOpen: !!store.project(),
+      seenTutorials: store.state().seenTutorials.map(id => ({ id, title: t(shell.tutorials.definitions[id]?.title ?? id) })),
+      forgetTutorial: store.forgetTutorial,
+      onOpenExternal: target => {
+        if (target === 'feedback' || target === 'history') shell.command(target);
+        else bridge.settings?.onOpenExternal?.(target);
+      },
+      updateAvailableVersion: bridge.settings?.updateAvailableVersion,
+      checkingUpdates: bridge.settings?.checkingUpdates,
+      updateMessage: bridge.settings?.updateMessage,
+      releaseNotes: bridge.settings?.releaseNotes,
+    }} />;
 }

@@ -57,11 +57,12 @@ export function OcGlassSurface(props: OcGlassSurfaceProps) {
     return { blur: g.blurPx, opacity: g.opacityPercent / 100, saturation: g.saturationPercent / 100 };
   };
   const linux = platform.os === 'linux';
+  const useShader = () => shadersAvailable() && (linux || platform.os === 'macos');
   const layer = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none' } as const;
   return <View testID={props.testID} ref={props.ref} accessibilityLabel={props.accessibilityLabel}
     style={[{ position: 'relative', overflow: 'hidden', borderRadius: props.radius ?? theme.number('radius-surface') },
       props.style]}>
-    {glass().blur && linux && shadersAvailable()
+    {glass().blur && useShader()
       ? <ShaderEffect source={glassShader} maxSampleOffset={Math.ceil(3 * glass().blur)}
           uniforms={{ sigma: glass().blur, saturation: glass().saturation, tint: theme.color('bg-surface', glass().opacity),
             radius: props.radius ?? theme.number('radius-surface') }} style={layer}>
@@ -69,7 +70,7 @@ export function OcGlassSurface(props: OcGlassSurfaceProps) {
         </ShaderEffect>
       : <View style={{
           ...layer, backgroundColor: theme.color('bg-surface', glass().opacity),
-          backdropFilter: linux || !glass().blur ? undefined : `blur(${glass().blur}px) saturate(${glass().saturation * 100}%)`,
+          backdropFilter: linux || !glass().blur ? undefined : `blur(${glass().blur}px)`,
           borderRadius: props.radius ?? theme.number('radius-surface'),
         }} />}
     {props.children}

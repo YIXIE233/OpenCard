@@ -17,7 +17,7 @@ function TestEditor(props: EditorSlot) {
   </View>;
 }
 function TestShell() {
-  const store = createAppStateStore(undefined, { settings: { language: 'en-US' } });
+  const store = createAppStateStore(undefined, { settings: { language: 'en-US', seenReleaseNotesVersion: '0.5.0' } });
   store.openProject('C:/Cards', { cover: cover.url });
   for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
   store.closeProject();

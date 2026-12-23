@@ -54,6 +54,7 @@ export interface OcTreeRowProps extends OcViewProps {
   onDragOverRow?: ViewProps['onDragOver'];
   onDropRow?: ViewProps['onDrop'];
   onDragLeaveRow?: ViewProps['onDragLeave'];
+  fileEvents?: Pick<ViewProps, 'onFileDragEnter' | 'onFileDragLeave' | 'onFileDrop'>;
 }
 
 function baseVisual(visual: OcNodeVisual) {
@@ -140,7 +141,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
     }, props.style]}
     dragValue={props.dragValue}
     dragPreview={props.preview ? <OcTreeDragPreview mode="chip" preview={props.preview()} deniedText={props.deniedText} /> : undefined}
-    canDrop={props.canDropValue} onDragOver={props.onDragOverRow} onDrop={props.onDropRow}
+    {...props.fileEvents} canDrop={props.canDropValue} onDragOver={props.onDragOverRow} onDrop={props.onDropRow}
     onDragLeave={props.onDragLeaveRow} onContextMenu={props.onRowContextMenu} onAuxClick={props.onRowAuxClick}
     onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
     onFocusIn={() => focused.set(true)} onFocusOut={() => focused.set(false)}>

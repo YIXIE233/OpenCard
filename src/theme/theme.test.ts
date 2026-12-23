@@ -40,6 +40,8 @@ test('theme clock keeps 34 continuous and 33 adjacent-f32 snap tracks', () => {
   }
   for (const key of HALFWAY_SNAP_COLOR_TOKENS) {
     expect(sampleTrack(tracks[key], PRE_HALF)).toBe(resolveColor(old, key));
+    expect(sampleTrack(tracks[key], 599 / 1200)).toBe(resolveColor(old, key));
+    expect(sampleTrack(tracks[key], 600 / 1200)).toBe(resolveColor(next, key));
     expect(sampleTrack(tracks[key], 0.5)).toBe(resolveColor(next, key));
   }
   const snapKey = HALFWAY_SNAP_COLOR_TOKENS[0]!;

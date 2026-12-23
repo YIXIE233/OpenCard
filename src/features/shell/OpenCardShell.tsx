@@ -1,24 +1,31 @@
-import { cleanup, colorScheme, computed, effect, keymap, locale, platform, setColorScheme, signal, untracked, View, windowSize } from 'nsh';
+import { cleanup, colorScheme, computed, effect, keymap, locale, platform, reduceMotion, setColorScheme, signal, untracked } from 'nsh';
+import { View, windowSize } from 'nsh';
 import { currentWindow, Window } from 'nsh/desktop';
+import type { WindowPlacement } from 'nsh/desktop';
 import { OcButton, OcOverlayGroupHost, OcText, OcTooltipHost } from '../../components';
 import { setLocale, t } from '../../foundation';
+import { resolveMotionDuration } from '../../foundation/theme';
 import { ThemeProvider, useOcTheme } from '../../theme';
-import { createAppStateStore, nativeStatePersistence } from '../app-state';
-import { NotificationHistory, NotificationStack } from '../notifications';
+import { createAppStateStore, nativeStatePersistence, windowSizes } from '../app-state';
+import { NotificationStack } from '../notifications';
 import { sessionBlocksInteraction, TutorialHost } from '../tutorials';
 import { createShellController } from './controller';
 import type { ShellController } from './controller';
 import type { ShellCommand, ShellControllerOptions } from './ports';
-import { ShellDialogs } from './ShellDialogs';
+import { ProjectRoute, SettingsRoute, ShellDialogs } from './ShellDialogs';
 import { ShellTitleBar } from './ShellTitleBar';
 import { WelcomeView } from './WelcomeView';
+import { WorkbenchLayout } from './WorkbenchLayout';
 import type { FrameProps } from './WorkbenchLayout';
 import { BottomPanel, WorkbenchShell } from './WorkbenchShell';
+import { filterSupportedExternalOpenPaths } from '../workspace';
+import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
 
 export interface OpenCardShellProps extends ShellControllerOptions {
   restoreWindow?: boolean;
   controller?: ShellController;
   autoTutorial?: boolean;
+  startupNotes?: boolean;
   reduceMotion?: boolean;
 }
 function bindShortcuts(shell: ShellController) {
@@ -27,55 +34,87 @@ function bindShortcuts(shell: ShellController) {
     shell.command(action);
   }
   const commands: Record<string, ShellCommand> = {
-    // F11 is reserved by NSH: modeChange syncs its built-in fullscreen action.
-    'mod+n': 'new', 'mod+shift+n': 'new-open-card', 'mod+o': 'open-project',
-    'mod+,': 'settings', 'mod+b': 'sidebar', 'mod+j': 'bottom',
+    'mod+n': 'new', 'mod+shift+n': 'new-open-card',
   };
   const editors: Record<string, ShellCommand> = {
-    'mod+s': 'save', 'mod+shift+s': 'save-as', 'mod+w': 'close-tab', 'mod+\\': 'split',
-    'mod+z': 'undo', 'mod+shift+z': 'redo', 'mod+y': 'redo',
+    'mod+s': 'save', 'mod+z': 'undo', 'mod+shift+z': 'redo', 'mod+y': 'redo',
   };
-  for (const [key, action] of Object.entries(commands)) {
-    cleanup(keymap.bind(key, () => invoke(action), { repeat: false }));
+  // The Windows/GTK hosts reserve F11; keymap.bind throws for it on those hosts.
+  if (platform.os === 'macos') cleanup(keymap.bind('f11', () => invoke('fullscreen'), { repeat: false }));
+  const editingPage = () => shell.route() === 'workbench' || shell.route() === 'collaboration';
+  const modifiers = platform.os === 'macos' ? ['mod', 'ctrl'] : ['mod'];
+  for (const mod of modifiers) {
+    for (const [key, action] of Object.entries(commands)) {
+      cleanup(keymap.bind(key.replace('mod', mod), () => invoke(action), { repeat: false }));
+    }
+    for (const [key, action] of Object.entries(editors)) {
+      const history = action === 'undo' || action === 'redo';
+      cleanup(keymap.bind(key.replace('mod', mod), () => {
+        if (editingPage() && shell.current()) invoke(action);
+      }, { when: history ? 'notEditing' : 'always', repeat: history }));
+    }
   }
-  for (const [key, action] of Object.entries(editors)) {
-    if (platform.os === 'macos' && key === 'mod+y') continue;
-    const history = action === 'undo' || action === 'redo';
-    cleanup(keymap.bind(key, () => {
-      if (shell.route() === 'workbench' && shell.current()) invoke(action);
-    }, { when: history ? 'notEditing' : 'always', repeat: history }));
-  }
+  effect(() => {
+    const tab = shell.current();
+    if (!tab || !editingPage() || shell.dialog() || shell.review() || shell.releaseNotesOpen()) return;
+    const unbind = modifiers.map(mod => keymap.bind(mod + '+w', () => invoke('close-tab'), { repeat: false }));
+    return () => unbind.forEach(dispose => dispose());
+  });
   cleanup(keymap.bind('escape', () => {
+    if (shell.releaseNotesOpen()) { shell.closeReleaseNotes(); return; }
     if (shell.dialog() || shell.review()) return;
-    if (shell.noticeOpen()) shell.noticeOpen.set(false);
+    if (shell.noticeOpen() || shell.taskOpen()) {
+      shell.noticeOpen.set(false);
+      shell.taskOpen.set(false);
+    }
     else if (shell.tutorials.session()) shell.tutorials.exit();
+    else if (['settings', 'about', 'create-project'].includes(shell.route())) shell.closePage();
   }, { passThrough: true }));
 }
 
 function ShellFrame(props: FrameProps) {
   const { shell } = props;
-  const Export = shell.ports.exportDialog;
+  const Export = shell.ports.exportPage;
+  const LegacyExport = shell.ports.exportDialog;
   const theme = useOcTheme();
   const dropping = signal(false);
   const { notifications, tutorials, store } = shell;
   bindShortcuts(shell);
-  const modal = computed(() => !!shell.dialog() || !!shell.review());
+  const modal = computed(() => !!shell.dialog() || !!shell.review() || shell.releaseNotesOpen());
   return <View testID="opencard-shell" onLayout={({ bounds }) => {
     const narrow = bounds.size.width < 960;
     shell.narrow.set(narrow);
     if (!narrow) shell.expandedOnNarrow.set(false);
-  }} onFileDragEnter={event => dropping.set(event.uris.length > 0)}
-    onFileDragLeave={() => dropping.set(false)} onFileDrop={event => {
+  }} onFileDragEnter={event => {
+    queueMicrotask(() => dropping.set(filterSupportedExternalOpenPaths(event.uris).length > 0 && !shell.externalDropOverTree()));
+  }} onFileDragLeave={() => dropping.set(false)} onFileDrop={event => {
       dropping.set(false);
-      void shell.external(event.uris);
+      const overTree = shell.externalDropOverTree();
+      shell.externalDropOverTree.set(false);
+      if (!overTree) void shell.external(filterSupportedExternalOpenPaths(event.uris));
     }}
-    macos={theme.backdrop() ? {
+    macos={platform.os === 'macos' && theme.backdrop() ? {
       backdrop: { material: 'underWindowBackground', blending: 'behindWindow', state: 'followsWindowActiveState' },
     } : undefined}
     style={{ flex: 1, backgroundColor: theme.veil() }}>
     <ShellTitleBar shell={shell} />
-    {shell.route() === 'welcome' ? <WelcomeView shell={shell} /> : <WorkbenchShell shell={shell} />}
-    {shell.route() === 'welcome' && shell.bottomVisible() && <BottomPanel shell={shell} />}
+    {shell.route() === 'welcome' ? <WelcomeView shell={shell} />
+      : shell.route() === 'settings' ? <SettingsRoute shell={shell} page="general" />
+        : shell.route() === 'about' ? <SettingsRoute shell={shell} page="about" />
+          : shell.route() === 'create-project' ? <ProjectRoute shell={shell} />
+          : shell.route() === 'market' || shell.route() === 'test' ? <WorkbenchLayout shell={shell} sidebar={null}>
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <OcText tone="muted">{t('app.shell.space.comingSoon')}</OcText>
+          </View></WorkbenchLayout> : shell.route() === 'export' && Export ? <WorkbenchLayout shell={shell} sidebar={null}>
+            <View testID="export-page" style={{ flex: 1, minWidth: 0, minHeight: 0 }}><Export /></View></WorkbenchLayout>
+            : <WorkbenchShell shell={shell} />}
+    {shell.bottomVisible() && <BottomPanel shell={shell} />}
+    {!shell.bottomVisible() && <View
+      style={{ position: 'absolute', right: theme.number('space-sm'), bottom: theme.number('space-sm'),
+        zIndex: theme.number('z-shell-floating-control') }}>
+      <OcButton testID="toggle-bottom" iconOnly icon="mdiChevronUp" size="sm" variant="outline"
+        accessibilityLabel={t('app.shell.expandBottomPanel')} onPress={() => shell.command('bottom')} />
+    </View>}
     {!modal() && <>
       <OcOverlayGroupHost group="menu" />
       <OcOverlayGroupHost group="titlebar-notices" />
@@ -85,25 +124,20 @@ function ShellFrame(props: FrameProps) {
       zIndex: theme.number('z-popover'), maxWidth: '70%' }}>
       <NotificationStack store={notifications} />
     </View>}
-    {shell.noticeOpen() && <View testID="shell-history" style={{ position: 'absolute', top: 40, right: 12,
-      backgroundColor: theme.color('bg-raised'), padding: theme.number('space-xs'), zIndex: theme.number('z-popover'),
-      borderRadius: theme.number('radius-surface'), boxShadow: theme.token('shadow-lg') }}>
-      <NotificationHistory store={notifications} />
-      <OcButton label={t('app.shell.close')} onPress={() => shell.noticeOpen.set(false)} />
-    </View>}
-    {dropping() && <View testID="shell-file-drop" style={{ position: 'absolute', top: 40, right: 0, bottom: 0, left: 0,
+    {dropping() && !shell.externalDropOverTree() && <View testID="shell-file-drop"
+      style={{ position: 'absolute', top: 40, right: 0, bottom: 0, left: 0,
       zIndex: theme.number('z-file-drop'), pointerEvents: 'none', alignItems: 'center', justifyContent: 'center',
       backgroundColor: theme.color('bg-base', 0.75), borderWidth: 2, borderColor: theme.color('border-accent') }}>
       <OcText bold size="lg">{t('app.shell.dropFilesToOpen')}</OcText>
     </View>}
     <ShellDialogs shell={shell} />
-    {Export && <Export />}
+    {LegacyExport && !Export && <LegacyExport />}
     {store.isReady() && <TutorialHost store={tutorials} targetRefs={shell.targets} viewportSize={windowSize()} />}
     <OcTooltipHost />
   </View>;
 }
 
-export const shellTitleBar = { style: 'hidden', height: 40, controls: platform.os === 'windows' ? 'app' : 'system' } as const;
+export const shellTitleBar = { style: 'hidden', height: 40, controls: platform.os === 'macos' ? 'system' : 'app' } as const;
 
 export function OpenCardShell(props: OpenCardShellProps = {}) {
   const shell = props.controller ?? createShellController({
@@ -115,17 +149,25 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   const settings = computed(() => store.state().settings);
   let disposed = false;
   // NSH draws the system caption and the native editor palette outside ThemeProvider.
-  const appearance = computed(() => settings().theme);
+  const material = () => settings().backdrop && shell.materialAvailable();
+  const appearance = computed(() => platform.os === 'macos' && !material() ? 'system' : settings().theme);
+  let previousMode: string | undefined;
+  let captionTimer: ReturnType<typeof setTimeout> | undefined;
   effect(() => {
+    if (!store.isReady()) return;
     const mode = appearance();
-    queueMicrotask(() => { if (!disposed) setColorScheme(mode); });
+    const delay = props.reduceMotion || reduceMotion() ? 0 : resolveMotionDuration(1200, settings().speed) / 2;
+    if (previousMode === mode) return;
+    if (captionTimer) clearTimeout(captionTimer);
+    captionTimer = setTimeout(() => { if (!disposed) setColorScheme(mode); }, previousMode ? delay : 0);
+    previousMode = mode;
   });
+  cleanup(() => { if (captionTimer) clearTimeout(captionTimer); });
   const started = signal(false);
   const resolvedTheme = () => {
     const theme = settings().theme;
     return theme === 'system' ? colorScheme() : theme;
   };
-  const material = () => settings().backdrop && shell.materialAvailable();
   let restoring = true;
   let queued = Promise.resolve();
   const unsubscribe = bridge.subscribeOpen?.(uris => {
@@ -139,34 +181,61 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
     const place = win.state()?.placement;
     if (!place || place.mode === 'fullScreen') return;
     const { width, height } = place.bounds.size;
-    if (width >= 640 && height >= 420) store.updateWindow({ width, height, maximized: place.mode === 'maximized' });
+    const min = windowSizes().minimum;
+    if (width >= min.width && height >= min.height) store.updateWindow({ width, height, maximized: place.mode === 'maximized' });
   }
   cleanup(win.on('closePress', () => {
     rememberSize();
     void shell.requestClose(() => win.close());
   }));
-  cleanup(win.on('modeChange', e => shell.fullscreen.set(e.mode === 'fullScreen')));
+  let placement: WindowPlacement | undefined;
+  let transitionTimer: ReturnType<typeof setTimeout> | undefined;
+  const syncMode = (full: boolean) => {
+    clearTimeout(transitionTimer);
+    shell.fullscreenPending.set(false);
+    shell.fullscreen.set(full);
+  };
+  cleanup(() => clearTimeout(transitionTimer));
+  cleanup(win.on('modeChange', e => {
+    const full = e.mode === 'fullScreen';
+    if (!shell.fullscreenPending() || full === shell.fullscreen()) syncMode(full);
+  }));
   effect(() => {
     const enabled = shell.fullscreen();
     const native = untracked(() => win.state());
-    if (native && (native.mode === 'fullScreen') !== enabled) {
-      win.setMode(enabled ? 'fullScreen' : store.state().windowState.maximized ? 'maximized' : 'normal');
-    }
+    if (!native || (native.mode === 'fullScreen') === enabled) return;
+    queueMicrotask(() => {
+      if (disposed || shell.fullscreenPending() || shell.fullscreen() !== enabled) return;
+      shell.fullscreenPending.set(true);
+      // setMode is fire-and-forget. Unlock on modeChange, not when the call returns.
+      transitionTimer = setTimeout(() => syncMode(win.state()?.mode === 'fullScreen'), 2000);
+      try {
+        if (enabled) {
+          placement = native.placement;
+          win.setMode('fullScreen');
+        } else if (placement) {
+          win.setPlacement(placement);
+          placement = undefined;
+        } else win.setMode('normal');
+      } catch (reason) { syncMode(!enabled); shell.fail(reason); }
+    });
   });
   effect(() => {
     const enabled = material();
     win.set({ titleBar: shellTitleBar, closeOnPress: false,
-      backdrop: enabled ? 'sidebar' : 'none' });
+      backdrop: platform.os === 'macos' ? 'none' : enabled ? 'sidebar' : 'none',
+      transparent: platform.os === 'macos' && enabled });
   });
   effect(() => {
     const language = settings().language;
     const selected = language === 'system' ? (locale().startsWith('zh') ? 'zh-CN' : 'en-US') : language;
-    untracked(() => setLocale(selected));
+    queueMicrotask(() => { if (!disposed) setLocale(selected); });
   });
   effect(() => {
     if (!store.isReady()) return;
     const value = settings();
-    untracked(() => {
+    queueMicrotask(() => {
+      if (disposed) return;
       notifications.setHistoryLimit(value.titleBarNoticeHistoryLimit);
       tips.configure(value.tipsEnabled, value.tipsIntervalMinutes);
       if (bridge.settingsChanged) void shell.run(() => bridge.settingsChanged?.(value));
@@ -174,17 +243,25 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
   });
   effect(() => {
     if (!started() || props.autoTutorial === false || shell.busy() || shell.review() || tutorials.session()) return;
-    const dialog = shell.dialog();
-    const id = dialog === 'new' || dialog === 'templates' ? (bridge.templates ? 'welcome' : null)
-      : dialog ? null : shell.route() === 'welcome' ? 'overview' : store.project() ? 'workbench' : null;
-    if (id && !store.state().seenTutorials.includes(id)) untracked(() => tutorials.start(id));
+    if (shell.dialog() || shell.releaseNotesOpen()) return;
+    const page = shell.route();
+    const id = page === 'create-project' && bridge.templates ? 'welcome'
+      : page === 'welcome' ? 'overview'
+      : page === 'export' && shell.ports.hasActiveExportProfile?.() ? 'exportProject'
+      : page === 'collaboration' ? (shell.ports.needsGitInitialization?.() ?? !shell.ports.branch?.())
+        ? 'initializeVersionControl' : 'versionControl'
+      : page === 'workbench' && store.project() ? 'workbench' : null;
+    if (id && !store.state().seenTutorials.includes(id)) {
+      queueMicrotask(() => { if (!disposed && shell.route() === page && !tutorials.session()) tutorials.start(id); });
+    }
   });
   void store.initialize().then(async () => {
     if (disposed) return;
     if (store.error()) shell.fail(store.error());
     if (win.state() && (props.restoreWindow ?? (!props.controller && !props.store))) {
       const { width, height, maximized } = store.state().windowState;
-      win.setBounds({ size: { width, height } });
+      const min = windowSizes().minimum;
+      win.setBounds({ size: { width: Math.max(min.width, width), height: Math.max(min.height, height) } });
       if (maximized) win.setMode('maximized');
     }
     restoring = false;
@@ -193,7 +270,12 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
     if (!disposed && last && settings().reopenLastProject && bridge.openProject && !store.project() && !shell.allTabs().length) {
       await shell.openProject(last);
     }
-    if (!disposed) started.set(true);
+    if (disposed) return;
+    if (props.startupNotes !== false && settings().showReleaseNotesAfterUpdate
+      && settings().seenReleaseNotesVersion !== OPEN_CARD_VERSION) {
+      shell.releaseNotesOpen.set(true);
+    }
+    started.set(true);
   });
   cleanup(() => {
     disposed = true;
@@ -201,17 +283,20 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
     shell.dispose();
     void store.flush().catch(bridge.reportError ?? (() => {}));
   });
+  const palette = () => settings().themes[resolvedTheme()];
   return <ThemeProvider theme={resolvedTheme()}
-    overrides={settings().overrides} accentNeighborAngle={settings().accentNeighborAngle}
-    typography={{ baseFontSize: settings().baseFontSize, fontFamily: settings().fontFamily }}
-    speed={settings().speed} reduceMotion={props.reduceMotion} glassIntensity={settings().glassIntensity} backdrop={material()}>
+    overrides={palette().colors} accentNeighborAngle={palette().accentNeighborAngle}
+    typography={{ baseFontSize: settings().baseFontSize, fontFamily: palette().fontFamily }}
+    speed={settings().speed} reduceMotion={props.reduceMotion} glassIntensity={settings().glassIntensity}
+    phaseImageSpeed={settings().phaseImageSpeed} backdrop={material()}>
     <ShellFrame shell={shell} />
   </ThemeProvider>;
 }
 
 export function OpenCardWindow(props: OpenCardShellProps = {}) {
+  const { initial: defaultSize, minimum: minSize } = windowSizes();
   return <Window id="main" title="OpenCard" titleBar={shellTitleBar}
-    closeOnPress={false} defaultSize={{ width: 960, height: 640 }} minSize={{ width: 640, height: 420 }}>
+    closeOnPress={false} backdrop="none" defaultSize={defaultSize} minSize={minSize}>
     {() => <OpenCardShell {...props} />}
   </Window>;
 }

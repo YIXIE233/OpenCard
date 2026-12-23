@@ -1,10 +1,10 @@
-import { View } from 'nsh';
+import { Image, View } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcEntryMotion } from '../../theme/OcMotion';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
-import { OcPhaseImage } from '../../components/standard/OcPhaseImage';
+import logo from '../../../assets/opencard-logo.png';
 import { EMBEDDED_RELEASE_NOTES, OPEN_CARD_VERSION, parseReleaseNotes } from './releaseNotes';
 import { langText, PageStack, SectionCard, SwitchRow } from './rows';
 import type { SettingsPageProps } from './rows';
@@ -53,46 +53,49 @@ export function UpdatesPage(props: SettingsPageProps) {
   );
 }
 
-export function AboutPage(props: SettingsPageProps) {
+export function ReleaseNotes(props: { source?: string }) {
+  const sections = () => parseReleaseNotes(props.source || EMBEDDED_RELEASE_NOTES);
+  return <View style={{ gap: 4 }}>
+    {sections().map(section => <View style={{ gap: 2 }}>
+      {!!section.heading && <OcText bold>{section.heading}</OcText>}
+      {section.items.map(item => <View style={{ flexDirection: 'row', gap: 6 }}>
+        <OcText tone="muted">•</OcText>
+        <OcText tone="muted" style={{ flex: 1, lineHeight: 20 }}>
+          {item.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map(s => s.startsWith('**')
+            ? <OcText bold>{s.slice(2, -2)}</OcText> : s.startsWith('`') ? <OcText mono>{s.slice(1, -1)}</OcText> : s)}
+        </OcText>
+      </View>)}
+    </View>)}
+  </View>;
+}
+
+export function AboutPage(props: SettingsPageProps & { back?: () => void }) {
   const theme = useOcTheme();
   const entry = useOcEntryMotion('about-content-enter');
-  const sections = parseReleaseNotes(props.ports?.releaseNotes ?? EMBEDDED_RELEASE_NOTES);
-  return (
-    <View testID="settings-about" style={[{
-      flexDirection: 'column', gap: theme.number('space-lg'), minWidth: 0,
-    }, entry.style()]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-sm') }}>
-        <OcPhaseImage logo alt="OpenCard" style={{ width: 64, height: 64 }} />
-        <View>
-          <OcPhaseImage logo={false} alt="OpenCard" durationMs={12000} direction="reverse" style={{ width: 135, height: 45 }} />
-          <OcText>{t('app.about.version', { version: OPEN_CARD_VERSION })}</OcText>
-        </View>
+  return <View testID="settings-about" style={[{ gap: 14, minWidth: 0 }, entry.style()]}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 16,
+      borderBottomWidth: 1, borderBottomColor: theme.staticColor('border-muted') }}>
+      <Image src={logo.url} accessibilityLabel="OpenCard" style={{ width: 72, height: 72 }} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <OcText bold style={{ fontSize: 30, lineHeight: 36 }}>OpenCard</OcText>
+        <OcText tone="subtle">{t('app.about.version', { version: OPEN_CARD_VERSION })}</OcText>
       </View>
-      <OcText tone="muted">{t('app.about.description')}</OcText>
-      <OcText tone="muted">{t('app.about.detail')}</OcText>
-
-      <SectionCard title={t('app.about.releaseNotes')} icon="mdiLanguageMarkdownOutline" testID="settings-about-notes">
-        <View style={{ flexDirection: 'column', gap: theme.number('space-md') }}>
-          {sections.map(section => (
-            <View style={{ flexDirection: 'column', gap: theme.number('space-2xs') }}>
-              <OcText bold>{section.heading}</OcText>
-              {section.items.map(item => (
-                <OcText size="sm">{'- ' + item}</OcText>
-              ))}
-            </View>
-          ))}
-        </View>
-      </SectionCard>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <OcText size="sm" tone="muted">{t('app.about.copyright')}</OcText>
-        {props.ports?.onOpenExternal ? <>
-          <OcButton size="sm" variant="outline" icon="mdiPencilOutline" label={t('app.menu.sendFeedback')}
-            onPress={() => props.ports?.onOpenExternal?.('feedback')} />
-          <OcButton size="sm" variant="outline" icon="mdiFormatListBulletedSquare" label={t('app.menu.viewFeedback')}
-            onPress={() => props.ports?.onOpenExternal?.('history')} />
-        </> : null}
-      </View>
+      {!!props.ports?.updateAvailableVersion && props.ports.onDownloadUpdate && <OcButton variant="ghost" size="sm" iconOnly
+        icon="mdiDownload" accessibilityLabel={t('app.updater.available', { version: props.ports.updateAvailableVersion })}
+        disabled={props.ports.downloadingUpdate || props.ports.installingUpdate || props.ports.updateDownloaded}
+        onPress={props.ports.onDownloadUpdate} />}
     </View>
-  );
+    <OcText tone="muted">{t('app.about.description')}</OcText>
+    <OcText tone="muted">{t('app.about.detail')}</OcText>
+    <OcText bold size="lg">{t('app.about.releaseNotes')}</OcText>
+    <ReleaseNotes source={props.ports?.releaseNotes} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <OcText size="sm" tone="muted" style={{ flex: 1 }}>{t('app.about.copyright')}</OcText>
+      <OcButton variant="outline" icon="mdiPencilOutline" label={t('app.menu.sendFeedback')}
+        onPress={() => props.ports?.onOpenExternal?.('feedback')} />
+      <OcButton variant="outline" icon="mdiFormatListBulletedSquare" label={t('app.menu.viewFeedback')}
+        onPress={() => props.ports?.onOpenExternal?.('history')} />
+      {props.back && <OcButton variant="outline" icon="mdiArrowLeft" label={t('app.shell.back')} onPress={props.back} />}
+    </View>
+  </View>;
 }

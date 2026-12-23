@@ -1,8 +1,8 @@
 /** Shared setting rows and page plumbing for the settings dialog. */
-import { View } from 'nsh';
-import type { JSX } from 'nsh';
+import { context, View } from 'nsh';
+import type { JSX, ViewRef } from 'nsh';
 import { getLocale } from '../../foundation/i18n';
-import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import { useOcTheme } from '../../theme/ThemeProvider';
 import { useOcEntryMotion } from '../../theme/OcMotion';
 import { OcFieldInput } from '../../components/base/OcFieldInput';
 import { OcSwitch } from '../../components/base/OcSwitch';
@@ -14,12 +14,15 @@ import type { OcSelectOption } from '../../components/standard/OcSelect';
 import { OcSlider } from '../../components/standard/OcSlider';
 import type { SettingsPorts, SettingsState } from './model';
 
+export const SettingsRows = context<(key: string, node: ViewRef | null) => void>(() => {});
+
 export interface SettingsPageProps {
   value: SettingsState;
   patch: (patch: Partial<SettingsState>) => void;
   ports?: SettingsPorts;
   /** Setting key currently pulsing after a search jump ('' when idle). */
   focusKey: string;
+  scrollTop?: number;
 }
 
 /** Bilingual copy for fields that have no locale entry yet. */
@@ -31,7 +34,7 @@ export function langText(value: SettingsState, zh: string, en: string): string {
 export function SectionCard(props: {
   title: string; icon?: string; testID?: string; children?: JSX.Element;
 }) {
-  return <OcCard title={props.title} icon={props.icon} testID={props.testID}>{props.children}</OcCard>;
+  return <OcCard variant="plain" title={props.title} icon={props.icon} testID={props.testID}>{props.children}</OcCard>;
 }
 
 interface RowProps {
@@ -48,24 +51,23 @@ function FocusPulse() {
   const theme = useOcTheme();
   return <View testID="settings-focus-pulse" style={[{
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none',
-    borderRadius: theme.number('radius-control'), borderWidth: hairline(), borderColor: theme.color('accent'),
+    borderRadius: theme.number('radius-control'), outlineWidth: 2, outlineOffset: 2, outlineColor: theme.staticColor('accent'),
   }, motion.style()]} />;
 }
 
 export function SettingRow(props: RowProps) {
   const theme = useOcTheme();
+  const register = SettingsRows();
   const focused = () => !!props.rowKey && props.rowKey === props.focusKey;
   return (
     <View
+      ref={node => { if (props.rowKey) register(props.rowKey, node); }}
       testID={props.testID}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.number('space-md'),
-        paddingVertical: theme.number('space-sm'),
-        paddingHorizontal: focused() ? theme.number('space-xs') : 0,
-        borderBottomWidth: hairline(), borderBottomColor: theme.staticColor('border-muted'),
+        paddingVertical: theme.number('space-sm'), minHeight: 50,
         borderRadius: theme.number('radius-control'),
-        backgroundColor: focused() ? theme.color('bg-accent-subtle') : 'transparent',
-        boxShadow: focused() ? theme.token('focus-ring') : undefined,
+        backgroundColor: 'transparent',
       }}
     >
       {focused() && <FocusPulse />}

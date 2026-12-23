@@ -1,11 +1,11 @@
-import { cleanup, computed, Image, platform, signal, View, windowSize } from 'nsh';
-import { currentWindow, titleBar } from 'nsh/desktop';
-import logo from '../../../assets/opencard-logo-ui.svg';
+import { cleanup, computed, createAnimatedValue, effect, platform, Scroll, signal, View, windowSize } from 'nsh';
+import { currentWindow } from 'nsh/desktop';
 import { AppearanceShaderPreview, OcActionBar, OcButton, OcIcon, OcPhaseImage, OcText } from '../../components';
 import type { OcActionDefinition, OcActionMenuEntry } from '../../components';
 import { t } from '../../foundation';
-import { hairline, useOcTheme } from '../../theme';
-import { shellText } from './WorkbenchLayout';
+import { useOcTheme } from '../../theme';
+import { OcMotion } from '../../theme/OcMotion';
+import { NotificationHistory } from '../notifications';
 import type { FrameProps } from './WorkbenchLayout';
 import type { ShellCommand, ShellTask } from './ports';
 import type { ShellController } from './controller';
@@ -20,62 +20,79 @@ export function taskProgress(tasks: readonly ShellTask[]) {
   }
   return weights ? total / weights : 0;
 }
-function menuGroups(shell: ShellController): OcActionDefinition[] {
+
+export function menuGroups(shell: ShellController): OcActionDefinition[] {
   const mod = platform.os === 'macos' ? '⌘' : 'Ctrl';
   const project = shell.store.project();
   const tab = shell.current();
   const active = tab && shell.ports.session?.(tab.id);
   const writable = !!tab && tab.mode !== 'diff';
-  const contributions = shell.ports.menus?.();
+  const editing = shell.route() === 'workbench' || shell.route() === 'collaboration';
+  const contributions = editing ? shell.ports.menus?.() : undefined;
+  const autoSave = shell.store.state().settings.autoSave;
+  const unread = shell.bridge.feedbackUnreadCount?.() ?? 0;
+  const updates = shell.bridge.settings;
+  const updateState = updates?.installingUpdate ? 'installing' : updates?.updateDownloaded ? 'waitingInstall'
+    : updates?.downloadingUpdate ? 'downloading' : updates?.checkingUpdates ? 'checking' : 'check';
+  const updateBusy = updateState !== 'check';
   const item = (key: ShellCommand, title: string, icon: string, disabled = false, shortcut?: string[]): OcActionDefinition =>
     ({ key, title: t(title), icon, disabled, shortcut });
   const divider = (key: string): OcActionMenuEntry => ({ type: 'divider', key });
-  const group = (key: string, children: OcActionMenuEntry[]) => ({ key, title: t('app.menu.' + key), children });
+  const group = (key: string, children: OcActionMenuEntry[], badge = 0) => ({
+    key, title: t('app.menu.' + key), children, badge: badge || undefined,
+    badgeLabel: badge ? t('app.feedback.unreadReplies', { count: badge }) : undefined,
+  });
+  const files = editing ? [
+    divider('file-save'), item('save', 'app.menu.save', 'mdiContentSaveOutline', !tab, [mod, 'S']),
+    item('save-as', 'app.menu.saveAs', 'mdiContentSaveOutline', !tab),
+    item('save-all', 'app.menu.saveAll', 'mdiContentSaveOutline', !tab),
+    item('auto-save', autoSave ? 'app.menu.disableAutoSave' : 'app.menu.enableAutoSave',
+      autoSave ? 'mdiContentSaveOffOutline' : 'mdiContentSaveOutline'),
+  ] : [];
+  const edits = editing ? [
+    item('undo', 'app.menu.undo', 'mdiUndoVariant', !writable || !active?.canUndo, [mod, 'Z']),
+    item('redo', 'app.menu.redo', 'mdiRedoVariant', !writable || !active?.canRedo,
+      platform.os === 'macos' ? ['⇧', mod, 'Z'] : [mod, 'Y']),
+    ...(contributions?.edit?.items ?? []), divider('edit-settings'),
+  ] : [];
   return [
     group('file', [
       item('new', project ? 'app.menu.closeAndNewProject' : 'app.menu.newProject', 'mdiFolderPlusOutline', false, [mod, 'N']),
-      item('new-open-card', 'app.menu.newOpenCard', 'mdiFilePlusOutline', !shell.ports.fileAction, [mod, 'Shift', 'N']),
       divider('file-open'),
-      item('open-project', 'sidebar.openProject', 'mdiFolderOpenOutline', !shell.bridge.chooseFolder, [mod, 'O']),
+      item('open-project', 'sidebar.openProject', 'mdiFolderOpenOutline', !shell.bridge.chooseFolder),
       item('open-file', 'app.menu.openFile', 'mdiFileMultipleOutline', !shell.ports.openFile),
-      item('templates', 'projectTemplates.catalogLabel', 'mdiViewGridOutline'),
       item('close-project', 'app.menu.closeProjectFolder', 'mdiCompassOutline', !project),
-      divider('file-save'),
-      item('save', 'app.menu.save', 'mdiContentSaveOutline', !writable, [mod, 'S']),
-      item('save-as', 'app.menu.saveAs', 'mdiContentSaveEditOutline', !writable, [mod, 'Shift', 'S']),
-      item('save-all', 'app.menu.saveAll', 'mdiContentSaveAllOutline', !tab),
+      ...files,
       ...(contributions?.file?.items ?? []),
     ]),
-    group('edit', [
-      item('undo', 'app.menu.undo', 'mdiUndo', !writable || active?.canUndo === false, [mod, 'Z']),
-      item('redo', 'app.menu.redo', 'mdiRedo', !writable || active?.canRedo === false, [mod, 'Shift', 'Z']),
-      ...(contributions?.edit?.items ?? []), divider('edit-settings'),
-      item('settings', 'settings.title', 'mdiCogOutline', false, [mod, ',']),
-    ]),
+    group('edit', [...edits, item('settings', 'settings.title', 'mdiCogOutline')]),
     group('view', [
       ...(contributions?.view?.items ?? []),
-      item('sidebar', shell.sidebarVisible() ? 'app.shell.collapseSidebar' : 'app.shell.expandSidebar', 'mdiArrowCollapseLeft'),
-      item('bottom', shell.layout().bottomCollapsed ? 'app.shell.expandBottomPanel' : 'app.shell.collapseBottomPanel', 'mdiChevronUp'),
-      item('inspector', shellText('检查器', 'Inspector'), 'mdiDockRight'),
-      item('logs', 'app.problems.outputTab', 'mdiConsole'),
-      divider('view-display'),
-      item('fullscreen', shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen', 'mdiFullscreen', false, ['F11']),
+      item('sidebar', shell.sidebarVisible() ? 'app.shell.collapseSidebar' : 'app.shell.expandSidebar',
+        shell.sidebarVisible() ? 'mdiArrowCollapseLeft' : 'mdiArrowExpandRight'),
+      item('bottom', shell.bottomVisible() ? 'app.shell.collapseBottomPanel' : 'app.shell.expandBottomPanel',
+        shell.bottomVisible() ? 'mdiChevronDown' : 'mdiChevronUp'),
+      divider('view-window'),
+      item('fullscreen', shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen',
+        shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen', false, ['F11']),
     ]),
     group('help', [
-      item('updates', 'app.updater.check', 'mdiRefresh'),
-      item('tutorial', 'settings.cards.tutorials', 'mdiSchoolOutline'),
+      { ...item('updates', 'app.updater.' + updateState, 'mdiRefresh', updateBusy),
+        disabledReason: updateBusy ? updates?.updateMessage : undefined },
       ...(contributions?.help?.items ?? []), divider('help-feedback'),
       item('feedback', 'app.menu.sendFeedback', 'mdiPencilOutline'),
-      item('history', 'app.menu.viewFeedback', 'mdiFormatListBulletedSquare'),
+      { ...item('history', 'app.menu.viewFeedback', 'mdiFormatListBulletedSquare'), badge: unread || undefined,
+        badgeLabel: unread ? t('app.feedback.unreadReplies', { count: unread }) : undefined },
       divider('help-about'), item('about', 'app.menu.aboutOpenCard', 'mdiHelpCircleOutline'),
-    ]),
+    ], unread),
   ];
 }
+
 function owns(entries: readonly OcActionMenuEntry[], key: string): boolean {
   return entries.some(item => item.key === key || (item.type !== 'divider' && !!item.children
     && owns(typeof item.children === 'function' ? item.children() : item.children, key)));
 }
-// Keep native hit testing (including Snap Layouts) but draw with the active OpenCard foreground.
+
 function WindowsCaption() {
   const theme = useOcTheme();
   const win = currentWindow();
@@ -85,16 +102,16 @@ function WindowsCaption() {
     restore: 'M6 2h16v16h-4v4H2V6h4zM8 4v2h10v10h2V4zM4 8v12h12V8z',
     close: 'M2 3.5 3.5 2 12 10.5 20.5 2 22 3.5 13.5 12 22 20.5 20.5 22 12 13.5 3.5 22 2 20.5 10.5 12z',
   };
-  return <View style={{ flexDirection: 'row', flexShrink: 0 }}>
+  return <View style={{ flexDirection: 'row', gap: 4, flexShrink: 0 }}>
     {(['minimize', 'maximize', 'close'] as const).map(control => {
       const action = () => control === 'maximize' && win.state()?.mode === 'maximized' ? 'restore' : control;
       const hover = signal(false);
       const closing = () => hover() && control === 'close';
       return <View desktop={{ windowControl: control }} accessibilityLabel={t('app.shell.' + action())}
         onMouseEnter={() => hover.set(true)} onMouseLeave={() => hover.set(false)}
-        style={{ width: 46, height: 40, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: closing() ? theme.color('danger') : hover() ? theme.color('bg-hover') : 'transparent' }}>
-        <OcIcon path={paths[action()]} size={12} color={closing() ? '#ffffff' : theme.color('fg-default')} />
+        style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 4,
+          backgroundColor: closing() ? theme.color('bg-danger-subtle') : hover() ? theme.color('bg-hover') : 'transparent' }}>
+        <OcIcon path={paths[action()]} size={12} color={closing() ? theme.color('fg-danger') : theme.color('fg-default')} />
       </View>;
     })}
   </View>;
@@ -104,80 +121,94 @@ export function ShellTitleBar(props: FrameProps) {
   const { shell } = props;
   const theme = useOcTheme();
   const tasks = computed(() => shell.bridge.tasks?.() ?? []);
-  const taskOpen = signal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const showTasks = () => { clearTimeout(timer); taskOpen.set(!!tasks().length); };
-  const hideTasks = () => { timer = setTimeout(() => taskOpen.set(false), 120); };
-  cleanup(() => clearTimeout(timer));
+  const shaderOpacity = createAnimatedValue(0);
+  effect(() => {
+    const active = tasks().length > 0;
+    if (!active) queueMicrotask(() => { if (!tasks().length) shell.taskOpen.set(false); });
+    const duration = theme.duration(theme.number('duration'));
+    if (!duration) { shaderOpacity.set(active ? 1 : 0); return; }
+    void shaderOpacity.timing(active ? 1 : 0, { duration, easing: OcMotion.ease });
+  });
+  let taskTimer: ReturnType<typeof setTimeout> | undefined;
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const showTasks = () => { if (taskTimer) clearTimeout(taskTimer); shell.taskOpen.set(!!tasks().length); };
+  const hideTasks = () => {
+    clearTimeout(taskTimer);
+    taskTimer = setTimeout(() => shell.taskOpen.set(false), 120);
+  };
+  const showNotices = () => { if (noticeTimer) clearTimeout(noticeTimer); shell.noticeOpen.set(true); };
+  const hideNotices = () => {
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => shell.noticeOpen.set(false), 120);
+  };
+  cleanup(() => { if (taskTimer) clearTimeout(taskTimer); if (noticeTimer) clearTimeout(noticeTimer); });
   const choose = (key: string) => {
     const owner = Object.values(shell.ports.menus?.() ?? {}).find(group => group && owns(group.items, key));
     if (owner) return owner.select(key);
     shell.command(key as ShellCommand);
   };
-  const project = () => shell.store.project();
-  const switcher = () => [{
-    key: 'projects',
-    title: project().split('/').pop() || t('app.shell.space.welcome'),
-    icon: 'mdiFolderOutline',
-    children: shell.store.recent().map(p => ({ key: p.path, title: p.name, active: p.path === project() })),
-  }];
-  const wide = () => windowSize().width >= 960;
+  const tasksProgress = () => taskProgress(tasks());
   const latest = () => shell.notifications.latest();
-  return <View testID="shell-titlebar" style={{
-    height: 40, flexDirection: 'row', alignItems: 'center', gap: theme.number('space-xs'),
-    backgroundColor: theme.id() === 'light' ? theme.color('bg-base', 0.86) : 'transparent',
-    paddingLeft: titleBar().left + theme.number('space-xs'),
-    paddingRight: platform.os === 'windows' ? 0 : titleBar().right + theme.number('space-xs'),
-    borderBottomWidth: hairline(), borderColor: theme.color('border-muted'), zIndex: theme.number('z-shell-floating-control'),
+  return <View testID="shell-titlebar" desktop={{ windowDrag: true }} style={{
+    position: 'relative', height: 40, flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingLeft: platform.os === 'macos' ? 78 : 8, paddingRight: 8, zIndex: theme.number('z-shell-floating-control'),
   }}>
-    {tasks().length > 0 && <AppearanceShaderPreview progress={taskProgress(tasks())}
-      style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }} />}
-    <View ref={shell.anchor('shell.titlebar-menus')} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
-      <Image src={logo} accessibilityLabel="OpenCard" style={{ width: 22, height: 22, tintColor: theme.staticColor('fg-default') }} />
+    <AppearanceShaderPreview progress={tasksProgress()} style={{ position: 'absolute', left: 0, right: 0, top: 0,
+      bottom: 0, opacity: shaderOpacity }} />
+    <View ref={shell.anchor('shell.titlebar-menus')} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
       <OcButton testID="toggle-sidebar" ref={shell.anchor('shell.sidebar-toggle')} iconOnly
         icon={shell.sidebarVisible() ? 'mdiArrowCollapseLeft' : 'mdiArrowExpandRight'}
         accessibilityLabel={t(shell.sidebarVisible() ? 'app.shell.collapseSidebar' : 'app.shell.expandSidebar')}
         onPress={() => shell.command('sidebar')} />
       <OcActionBar menubar items={menuGroups(shell)} overflow="none" size="md" onSelect={e => choose(e.key)} />
     </View>
-    {wide() && !!project() && <View ref={shell.anchor('shell.page-heading')}
-      style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '25%' }}>
-      <OcActionBar items={switcher()} appearance="text" overflow="none" onSelect={e => void shell.openProject(e.key)} />
-      {shell.current() && <OcText tone="muted" size="sm" truncate style={{ flexShrink: 1 }}>{' / ' + shell.current()!.title}</OcText>}
+    <View ref={shell.anchor('shell.titlebar-tasks')} focusable={tasks().length > 0} onMouseEnter={showTasks} onMouseLeave={hideTasks}
+      onFocusIn={showTasks} onFocusOut={hideTasks} desktop={{ windowDrag: !tasks().length }}
+      style={{ position: 'absolute', left: '50%', transform: [{ translateX: -27.3 }], width: 54.6, height: 40,
+        alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
+      {tasks().length ? <OcText bold>OpenCard</OcText> : <OcPhaseImage logo={false} direction="reverse" durationMs={12000} alt="OpenCard"
+        style={{ width: 54.6, height: 18.2 }} />}
+    </View>
+    <View style={{ flex: 1 }} />
+    {!!latest() && <View ref={shell.anchor('shell.titlebar-notices')} focusable role="button"
+      accessibilityLabel={latest()!.message} onPress={() => showNotices()} onMouseEnter={showNotices}
+      onMouseLeave={hideNotices} onFocusIn={showNotices} onFocusOut={hideNotices}
+      style={{ position: 'relative', minWidth: 0, maxWidth: Math.min(windowSize().width * 0.36, 420), flexShrink: 1,
+        paddingHorizontal: theme.number('space-xs') }}>
+      <OcText size="sm" tone="muted" truncate>{latest()!.message}</OcText>
+      {shell.noticeOpen() && <View onMouseEnter={showNotices} onMouseLeave={hideNotices} testID="shell-history"
+        style={{ position: 'absolute', top: 32, right: 0, minWidth: Math.min(280, Math.max(0, windowSize().width - 16)),
+          maxWidth: Math.min(420, Math.max(0, windowSize().width - 16)),
+          maxHeight: 360, padding: theme.number('space-xs'), backgroundColor: theme.color('bg-raised'),
+          zIndex: theme.number('z-popover'), borderRadius: theme.number('radius-surface'), boxShadow: theme.token('shadow-lg') }}>
+        <NotificationHistory store={shell.notifications} />
+      </View>}
     </View>}
-    <View desktop={{ windowDrag: !shell.fullscreen() }} ref={shell.anchor('shell.titlebar-tasks')}
-      onMouseEnter={showTasks} onMouseLeave={hideTasks}
-      style={{ flex: 1, height: 40, alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
-      {tasks().length
-        ? <OcText truncate size="sm">
-          {tasks().length === 1 ? tasks()[0]!.title : t('app.shell.activeTasks', { count: tasks().length })}
-        </OcText>
-        : <OcPhaseImage logo={false} direction="reverse" durationMs={12000} alt="OpenCard" style={{ width: 84, height: 28 }} />}
-    </View>
-    <View ref={shell.anchor('shell.titlebar-notices')} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '20%' }}>
-      {wide() && latest() && <OcText size="sm" tone="muted" truncate style={{ flexShrink: 1 }}>{latest()?.message}</OcText>}
-      <OcButton testID="shell-notices" iconOnly icon="mdiBellOutline" active={shell.noticeOpen()}
-        accessibilityLabel={shellText('通知', 'Notifications')} onPress={() => shell.command('notifications')} />
-    </View>
-    {project() && shell.ports.gitPanel && <OcButton testID="toggle-git" iconOnly icon="mdiSourceBranch"
-      active={shell.ports.gitVisible?.()} accessibilityLabel="Git" onPress={() => shell.command('collaboration')} />}
-    <OcButton testID="toggle-theme" iconOnly icon={theme.id() === 'dark' ? 'mdiWeatherSunny' : 'mdiWeatherNight'}
-      accessibilityLabel={shellText('切换主题', 'Toggle theme')} onPress={() => shell.store.updateSettings({
-        ...shell.store.state().settings, theme: theme.id() === 'dark' ? 'light' : 'dark',
-      })} />
-    {wide() && <OcButton testID="open-settings" iconOnly icon="mdiCogOutline" accessibilityLabel={t('settings.title')}
-      onPress={() => shell.command('settings')} />}
     <OcButton iconOnly icon={shell.fullscreen() ? 'mdiFullscreenExit' : 'mdiFullscreen'}
       accessibilityLabel={t(shell.fullscreen() ? 'app.shell.exitFullscreen' : 'app.shell.enterFullscreen')}
       onPress={() => shell.command('fullscreen')} />
-    {platform.os === 'windows' && !shell.fullscreen() && <WindowsCaption />}
-    {taskOpen() && tasks().length > 0 && <View onMouseEnter={showTasks} onMouseLeave={hideTasks}
-      style={{ position: 'absolute', top: 40, alignSelf: 'center', left: '35%', padding: theme.number('space-sm'),
-        borderRadius: theme.number('radius-surface'), backgroundColor: theme.color('bg-raised'), boxShadow: theme.token('shadow-lg') }}>
-      {tasks().map(task => <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-xs') }}>
-        <OcText>{task.title + ' · ' + Math.round(100 * taskProgress([task])) + '%'}</OcText>
-        {task.cancel && <OcButton icon="mdiClose" iconOnly accessibilityLabel={t('app.shell.cancelTask')} onPress={task.cancel} />}
-      </View>)}
+    {platform.os !== 'macos' && <WindowsCaption />}
+    {shell.taskOpen() && tasks().length > 0 && <View onMouseEnter={showTasks} onMouseLeave={hideTasks}
+      style={{ position: 'absolute', top: 40, left: '50%',
+        transform: [{ translateX: -Math.min(320, Math.max(0, windowSize().width - 16)) / 2 }],
+        width: Math.min(320, Math.max(0, windowSize().width - 16)), maxHeight: 360, padding: theme.number('space-sm'),
+        borderRadius: theme.number('radius-surface'), backgroundColor: theme.color('bg-raised'),
+        boxShadow: theme.token('shadow-lg'), zIndex: theme.number('z-popover') }}>
+      <Scroll style={{ maxHeight: 344 }}>{tasks().map(task => {
+        const progress = Math.round(taskProgress([task]) * 100);
+        return <View style={{ gap: theme.number('space-2xs'), paddingVertical: theme.number('space-2xs') }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-xs') }}>
+            <OcText truncate style={{ flex: 1 }}>{task.title}</OcText>
+            <OcText numeric size="sm">{progress}%</OcText>
+            {task.cancel && <OcButton icon="mdiClose" iconOnly size="sm" accessibilityLabel={t('app.shell.cancelTask')}
+              onPress={task.cancel} />}
+          </View>
+          <View role="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }}
+            style={{ height: 3, overflow: 'hidden', backgroundColor: theme.color('bg-hover') }}>
+            <View style={{ width: `${progress}%`, height: 3, backgroundColor: theme.color('accent') }} />
+          </View>
+        </View>;
+      })}</Scroll>
     </View>}
   </View>;
 }

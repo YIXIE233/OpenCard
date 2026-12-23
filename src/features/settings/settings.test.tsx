@@ -1,5 +1,5 @@
 import { expect, open, test } from 'nsh/test';
-import { defaultSettings, normalizeHost, normalizeSettings, patchSettings } from './model';
+import { defaultSettings, deletePreset, normalizeHost, normalizeSettings, patchSettings, savePreset } from './model';
 
 const start = () => open('./SettingsTestApp.tsx', { platform: 'windows', width: 1100, height: 800 });
 
@@ -33,6 +33,24 @@ test('normalizeSettings clamps flat fields and maps the original nested shape', 
   const patched = patchSettings(nested, { glassIntensity: 500 });
   expect(patched.glassIntensity).toBe(100);
   expect(patched.publisherKey).toBe(nested.publisherKey);
+});
+
+test('nested themes persist independently, including user presets and locale filenames', () => {
+  const initial = normalizeSettings({ appearance: { locale: 'Français.json', theme: 'light', themes: {
+    dark: { colors: { '--oc-accent': '#010203' } }, light: { colors: { '--oc-accent': '#AABBCC' } },
+  } } });
+  expect(initial.language).toBe('Français.json');
+  expect(normalizeSettings({ language: '../x.json' }).language).toBe('system');
+  const dark = savePreset(initial.themes.dark, ' Midnight ');
+  const state = patchSettings(initial, { themes: { ...initial.themes, dark } });
+  expect(state.overrides['--oc-accent']).toBe('#AABBCC');
+  const reloaded = normalizeSettings({ appearance: { themes: state.themes, theme: 'dark' } });
+  expect(reloaded.overrides['--oc-accent']).toBe('#010203');
+  expect(reloaded.presetId).toBe('user:Midnight');
+  const renamed = savePreset(reloaded.themes.dark, 'Night');
+  expect(renamed.presets.map(p => p.name)).toEqual(['Night']);
+  expect(deletePreset(renamed).presets.length).toBe(0);
+  expect(patchSettings(reloaded, { theme: 'light' }).overrides['--oc-accent']).toBe('#AABBCC');
 });
 
 test('dialog opens, sidebar switches pages and Escape closes it', async () => {
@@ -101,7 +119,7 @@ test('network allowlist adds a normalized host and removes it again', async () =
   const app = await start();
   await app.press('Open settings');
   await app.waitFor('role:dialog[设置]');
-  await app.press('网络');
+  expect(app.shows('settings-tab-network')).toBe(false);
   await app.waitFor('settings-network');
   await app.press('仅白名单');
   await app.type('允许的主机', ' *.Example.com. ');
@@ -111,16 +129,14 @@ test('network allowlist adds a normalized host and removes it again', async () =
   has(await app.texts('state'), 'hosts= ');
 });
 
-test('storage clear and update check reach the ports', async () => {
+test('storage and release notes live in General without extra categories', async () => {
   const app = await start();
   await app.press('Open settings');
   await app.waitFor('role:dialog[设置]');
-  await app.press('存储');
+  expect(app.shows('settings-tab-storage')).toBe(false);
   await app.waitFor('settings-storage');
   await app.press('清理缓存');
   has(await app.texts('ports'), 'cleared:1');
-  await app.press('更新');
-  await app.waitFor('检查更新');
-  await app.press('检查更新');
-  has(await app.texts('ports'), 'checked:1');
+  expect(app.shows('settings-tab-updates')).toBe(false);
+  expect(app.shows('settings-general-updates')).toBe(true);
 });

@@ -39,7 +39,10 @@ export function OcOverlayGroupHost(props: OcOverlayGroupHostProps) {
   const theme = useOcTheme();
   const scope = props.scope ?? overlayScope;
   const revision = signal(0);
-  const refresh = () => revision.update(n => n + 1);
+  // Opening/closing a dialog may notify synchronously during NSH reconciliation.
+  let alive = true;
+  cleanup(() => { alive = false; });
+  const refresh = () => queueMicrotask(() => { if (alive) revision.update(n => n + 1); });
   cleanup(subscribeOverlayGroups(refresh));
   cleanup(scope.subscribe(refresh));
   cleanup(() => {

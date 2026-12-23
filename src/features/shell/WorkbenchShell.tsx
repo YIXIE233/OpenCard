@@ -1,10 +1,8 @@
 import { signal, View, windowSize } from 'nsh';
 import { OcButton, OcDock, OcFieldInput, OcResizeHandle, OcText, OcTree } from '../../components';
-import { getLocale, t } from '../../foundation';
-import { hairline, useOcTheme } from '../../theme';
+import { t } from '../../foundation';
+import { useOcTheme } from '../../theme';
 import { LogViewer } from '../logging';
-import { NetworkPolicyBadge } from '../network-resources';
-import { TipBar } from '../tips';
 import { EditorPaneView } from './EditorPane';
 import { Explorer } from './Explorer';
 import { shellText, WorkbenchLayout } from './WorkbenchLayout';
@@ -110,50 +108,12 @@ export function BottomPanel(props: FrameProps) {
   </View>;
 }
 
-function StatusBar(props: FrameProps) {
-  const { shell } = props;
-  const theme = useOcTheme();
-  const session = () => shell.current() && shell.ports.session?.(shell.current()!.id);
-  const layout = shell.layout;
-  const settings = () => shell.store.state().settings;
-  return <View testID="status-bar" style={{
-    flexDirection: 'row', height: 30, alignItems: 'center', gap: theme.number('space-xs'),
-    borderTopWidth: hairline(), borderColor: theme.color('border-muted'), paddingHorizontal: theme.number('space-xs'),
-  }}>
-    <View onMouseEnter={shell.expandBottom} onMouseLeave={shell.leaveBottom}>
-      <OcButton iconOnly icon={shell.bottomVisible() ? 'mdiChevronDown' : 'mdiChevronUp'} size="sm" testID="toggle-bottom"
-        accessibilityLabel={t(layout().bottomCollapsed ? 'app.shell.expandBottomPanel' : 'app.shell.collapseBottomPanel')}
-        onPress={() => shell.command('bottom')} />
-    </View>
-    {!!shell.ports.branch?.() && <OcButton size="sm" icon="mdiSourceBranch" label={shell.ports.branch?.()}
-      onPress={() => shell.command('collaboration')} />}
-    <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-      {shell.tips.visible() && <TipBar store={shell.tips} onDismiss={() => {
-        const tip = shell.tips.current();
-        if (tip) shell.store.dismissTip(tip);
-      }} />}
-    </View>
-    {session()?.line !== undefined && <OcText size="sm" numeric testID="cursor-position">
-      {shellText('行 ', 'Ln ') + session()!.line + shellText('，列 ', ', Col ') + (session()?.column ?? 1)}
-    </OcText>}
-    {windowSize().width >= 1000 && <View focusable role="button" onPress={() => shell.command('network')}>
-      <NetworkPolicyBadge policy={{ mode: settings().networkMode, allowedHosts: settings().allowedHosts }} />
-    </View>}
-    <OcButton size="sm" label={getLocale()} onPress={() => shell.command('settings')} />
-    <OcButton size="sm" iconOnly icon="mdiBellOutline" accessibilityLabel={shellText('通知', 'Notifications')}
-      onPress={() => shell.command('notifications')} />
-    <OcButton testID="toggle-inspector" size="sm" iconOnly icon="mdiDockRight" active={!layout().inspectorCollapsed}
-      accessibilityLabel={shellText('检查器', 'Inspector')} onPress={() => shell.command('inspector')} />
-  </View>;
-}
-
 export function WorkbenchShell(props: FrameProps) {
   const { shell } = props;
-  return <WorkbenchLayout shell={shell} sidebar={shell.ports.gitVisible?.() ? shell.ports.gitPanel?.() : <Explorer shell={shell} />}>
+  const git = () => shell.route() === 'collaboration' && !!shell.ports.gitPanel;
+  return <WorkbenchLayout shell={shell} sidebar={git() ? shell.ports.gitPanel?.() : <Explorer shell={shell} />}>
     <View testID="workbench" style={{ flex: 1, minHeight: 0 }}>
       <InspectorStage shell={shell} />
-      {shell.bottomVisible() && <BottomPanel shell={shell} />}
-      <StatusBar shell={shell} />
     </View>
   </WorkbenchLayout>;
 }

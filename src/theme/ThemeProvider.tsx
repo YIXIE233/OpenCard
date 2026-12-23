@@ -28,6 +28,7 @@ export interface OcTheme {
   backdrop(): boolean;
   veil(): OcColor;
   glass(): ReturnType<typeof resolveGlassIntensity>;
+  phaseImageSpeed(): number;
 }
 
 function makeTheme(
@@ -53,6 +54,7 @@ function makeTheme(
     duration: ms => reduced() ? 0 : resolveMotionDuration(ms, speed()),
     backdrop, veil: () => color('bg-base', backdrop() ? 0.75 : 1),
     glass: () => resolveGlassIntensity(props.glassIntensity ?? 50),
+    phaseImageSpeed: () => Math.min(400, Math.max(25, props.phaseImageSpeed ?? 100)),
   };
 }
 
@@ -66,6 +68,7 @@ export interface ThemeProviderProps {
   /** True only after the host has enabled system material. */
   backdrop?: boolean;
   glassIntensity?: number;
+  phaseImageSpeed?: number;
   children?: JSX.Element;
 }
 

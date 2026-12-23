@@ -184,7 +184,7 @@ export class TooltipStateMachine {
     this.pending = null;
     this.showAt = null;
     this.hideAt = null;
-    this.show(target, text, true, now);
+    this.show(target, text, false, now);
   }
 
   escape(): void {

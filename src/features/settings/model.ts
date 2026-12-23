@@ -10,16 +10,27 @@ import { OC_EDITABLE_THEME_COLOR_KEYS } from '../../foundation/themeTokens';
 import type { OcThemeColorOverrides, OcThemeId } from '../../foundation/themeTokens';
 import type { OcTransitionSpeed } from '../../foundation/theme';
 import { normalizeAllowedHost } from '../network-resources/networkPolicy';
+import { BUILTIN_THEME_PRESETS, resolvePresetId } from './presets';
 
 export type SettingsThemePreference = OcThemeId | 'system';
-export type SettingsLanguage = 'system' | 'zh-CN' | 'en-US';
+export type SettingsLanguage = 'system' | 'zh-CN' | 'en-US' | `${string}.json`;
 export type SettingsCategoryKey =
   | 'general' | 'appearance' | 'workspace' | 'versionControl'
   | 'storage' | 'network' | 'updates' | 'about';
 export type NetworkMode = 'deny' | 'allow-all' | 'allowlist';
 export type StructureTreeSelectionBehavior = 'none' | 'expand' | 'expand-exclusive';
 
+export interface ThemeDefinition {
+  colors: Required<OcThemeColorOverrides>;
+  accentNeighborAngle: number;
+  fontFamily: string;
+}
+export interface ThemeSettings extends ThemeDefinition {
+  presetId: string;
+  presets: { name: string; definition: ThemeDefinition }[];
+}
 export interface SettingsState {
+  themes: Record<OcThemeId, ThemeSettings>;
   theme: SettingsThemePreference;
   overrides: OcThemeColorOverrides;
   accentNeighborAngle: number;
@@ -41,6 +52,7 @@ export interface SettingsState {
   tipsIntervalMinutes: number;
   dragHints: boolean;
   showReleaseNotesAfterUpdate: boolean;
+  seenReleaseNotesVersion: string;
   openCdeWorkbookAfterExport: boolean;
   cachePackageLimitGb: number;
   cacheNetworkLimitGb: number;
@@ -89,6 +101,9 @@ export interface SettingsPorts {
   releaseNotes?: string;
   updateAvailableVersion?: string;
   checkingUpdates?: boolean;
+  downloadingUpdate?: boolean;
+  updateDownloaded?: boolean;
+  installingUpdate?: boolean;
   updateMessage?: string;
   fonts?: readonly string[];
   locales?: readonly SettingsLocaleOption[];
@@ -223,8 +238,53 @@ export function parseTheme(content: string): Partial<SettingsState> | null {
   };
 }
 
+function definition(id: OcThemeId, input: Record<string, unknown>): ThemeDefinition {
+  return {
+    colors: { ...BUILTIN_THEME_PRESETS[id][0]!.colors, ...normalizeOverrides(input.colors) },
+    fontFamily: strOr(input.fontFamily, '').trim() || 'system',
+    accentNeighborAngle: clampAccentNeighborAngle(input.accentNeighborAngle),
+  };
+}
+
+function readTheme(id: OcThemeId, raw?: unknown): ThemeSettings {
+  const input = isRecord(raw) ? raw : {};
+  const current = definition(id, input);
+  const presets: ThemeSettings['presets'] = [];
+  const list = input.presets ?? input.userPresets;
+  if (Array.isArray(list)) for (const item of list) {
+    if (!isRecord(item) || !isRecord(item.definition)) continue;
+    const name = strOr(item.name, '').trim();
+    if (!name || presets.some(p => p.name === name)) continue;
+    presets.push({ name, definition: definition(id, item.definition) });
+  }
+  const selected = strOr(input.presetId, '');
+  const builtin = current.fontFamily === 'system' ? resolvePresetId(id, current.colors, current.accentNeighborAngle) : '';
+  const saved = presets.filter(({ definition: d }) => current.fontFamily === d.fontFamily
+    && current.accentNeighborAngle === d.accentNeighborAngle
+    && OC_EDITABLE_THEME_COLOR_KEYS.every(k => current.colors[k] === d.colors[k]));
+  const presetId = saved.some(p => 'user:' + p.name === selected) ? selected
+    : builtin || (saved.length ? 'user:' + saved[0]!.name : '');
+  return { ...current, presets, presetId };
+}
+
+export function savePreset(theme: ThemeSettings, label: string): ThemeSettings {
+  const name = label.trim();
+  const old = theme.presetId.startsWith('user:') ? theme.presetId.slice(5) : '';
+  if (!name || name === old) return theme;
+  const { colors, fontFamily, accentNeighborAngle } = theme;
+  const presets = theme.presets.filter(item => item.name !== old && item.name !== name);
+  presets.push({ name, definition: { colors: { ...colors }, fontFamily, accentNeighborAngle } });
+  return { ...theme, presetId: 'user:' + name, presets };
+}
+
+export function deletePreset(theme: ThemeSettings): ThemeSettings {
+  if (!theme.presetId.startsWith('user:')) return theme;
+  return { ...theme, presetId: '', presets: theme.presets.filter(p => 'user:' + p.name !== theme.presetId) };
+}
+
 export function defaultSettings(): SettingsState {
   return {
+    themes: { dark: readTheme('dark'), light: readTheme('light') },
     theme: 'system',
     overrides: {},
     accentNeighborAngle: -50,
@@ -245,6 +305,7 @@ export function defaultSettings(): SettingsState {
     tipsIntervalMinutes: 5,
     dragHints: true,
     showReleaseNotesAfterUpdate: true,
+    seenReleaseNotesVersion: '',
     openCdeWorkbookAfterExport: true,
     cachePackageLimitGb: 2,
     cacheNetworkLimitGb: 1,
@@ -290,28 +351,31 @@ export function normalizeSettings(raw: unknown): SettingsState {
     }
     return undefined;
   };
-  const langValues: readonly string[] = ['system', 'zh-CN', 'en-US'];
-  const langFlat = pick('language');
-  const langNested = pick('appearance.locale');
-  const language: SettingsLanguage = langValues.includes(langFlat as string)
-    ? (langFlat as SettingsLanguage)
-    : langValues.includes(langNested as string) ? (langNested as SettingsLanguage) : d.language;
+  const lang = strOr(pick('language', 'appearance.locale'), '');
+  const language = lang === 'zh-CN' || lang === 'en-US' || /^[^\\/:*?"<>|\x00-\x1f]+\.json$/.test(lang)
+    ? lang as SettingsLanguage : d.language;
   const themeRaw = pick('theme', 'appearance.theme');
-  const colors = themeRaw === 'light' ? 'appearance.themes.light.' : 'appearance.themes.dark.';
+  const active = themeRaw === 'light' ? 'light' : 'dark';
+  const themes = {
+    dark: readTheme('dark', pick('themes.dark', 'appearance.themes.dark')),
+    light: readTheme('light', pick('themes.light', 'appearance.themes.light')),
+  };
+  if (!pick('themes.' + active, 'appearance.themes.' + active)) {
+    themes[active] = readTheme(active, { ...raw, colors: raw.overrides });
+  }
   const folders = pick('watchedFolders');
   const dotGridRaw = pick('cdeDotGridSpacingMm', 'workspace.cdeDotGridSpacingMm');
   return {
     theme: themeRaw === 'system' || themeRaw === 'dark' || themeRaw === 'light' ? themeRaw : d.theme,
-    overrides: normalizeOverrides(pick('overrides', colors + 'colors')),
-    accentNeighborAngle: clampAccentNeighborAngle(
-      pick('accentNeighborAngle', colors + 'accentNeighborAngle')),
+    themes, overrides: { ...themes[active].colors },
+    accentNeighborAngle: themes[active].accentNeighborAngle,
     speed: oneOf(pick('speed', 'appearance.transitionSpeed'), ['0.5x', '1x', '2x', 'off'], '1x'),
     glassIntensity: clampGlassIntensity(pick('glassIntensity', 'appearance.glassIntensity')),
     backdrop: boolOr(pick('backdrop', 'appearance.micaBackground'), d.backdrop),
     baseFontSize: clampBaseFontSize(pick('baseFontSize', 'appearance.baseFontSize')),
     language,
-    presetId: strOr(pick('presetId', colors + 'presetId'), d.presetId),
-    fontFamily: strOr(pick('fontFamily', colors + 'fontFamily'), 'system'),
+    presetId: themes[active].presetId,
+    fontFamily: themes[active].fontFamily,
     phaseImageSpeed: clampPhaseImageSpeed(pick('phaseImageSpeed', 'appearance.phaseImageSpeed')),
     launchOnStartup: boolOr(pick('launchOnStartup'), d.launchOnStartup),
     reopenLastProject: boolOr(pick('reopenLastProject'), d.reopenLastProject),
@@ -326,6 +390,7 @@ export function normalizeSettings(raw: unknown): SettingsState {
     dragHints: boolOr(pick('dragHints', 'shell.dragHints'), true),
     showReleaseNotesAfterUpdate: boolOr(
       pick('showReleaseNotesAfterUpdate', 'updates.showReleaseNotesAfterUpdate'), true),
+    seenReleaseNotesVersion: strOr(pick('seenReleaseNotesVersion'), ''),
     openCdeWorkbookAfterExport: boolOr(
       pick('openCdeWorkbookAfterExport', 'exporting.openCdeWorkbookAfterExport'), true),
     cachePackageLimitGb: clampCacheLimitGb(pick('cachePackageLimitGb', 'cache.packageLimitGb'), 2),
@@ -367,5 +432,14 @@ export function normalizeSettings(raw: unknown): SettingsState {
 
 /** Patch helper: every change goes through normalize so clamps always hold. */
 export function patchSettings(current: SettingsState, patch: Partial<SettingsState>): SettingsState {
-  return normalizeSettings({ ...current, ...patch, publisherKey: current.publisherKey });
+  let themes = patch.themes ?? current.themes;
+  if (!patch.themes && ('overrides' in patch || 'fontFamily' in patch || 'accentNeighborAngle' in patch || 'presetId' in patch)) {
+    const id = (patch.theme ?? current.theme) === 'light' ? 'light' : 'dark';
+    const base = themes[id];
+    themes = { ...themes, [id]: {
+      ...base, colors: patch.overrides ?? base.colors, fontFamily: patch.fontFamily ?? base.fontFamily,
+      accentNeighborAngle: patch.accentNeighborAngle ?? base.accentNeighborAngle, presetId: patch.presetId ?? '',
+    } };
+  }
+  return normalizeSettings({ ...current, ...patch, themes });
 }
