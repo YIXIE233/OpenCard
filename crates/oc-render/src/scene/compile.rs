@@ -11,8 +11,7 @@ use oc_domain::geometry::{
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-pub const MAX_DEPTH: usize = 32;
-pub const MAX_NODES: usize = 10_000;
+use super::CustomBlockLimits;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompileDiagnostic {
@@ -133,8 +132,20 @@ pub fn compile_card_with(
     key: CardFaceKey,
     instance: Option<&CardInstanceRecord>,
     scope: &str,
+    bindings: BindingContext,
+    resolve: impl FnMut(&str, &str) -> Option<(CardBlock, String)>,
+) -> Proof {
+    compile_card_with_limits(doc, key, instance, scope, bindings, resolve, CustomBlockLimits::default())
+}
+
+pub fn compile_card_with_limits(
+    doc: &CardDocument,
+    key: CardFaceKey,
+    instance: Option<&CardInstanceRecord>,
+    scope: &str,
     mut bindings: BindingContext,
     resolve: impl FnMut(&str, &str) -> Option<(CardBlock, String)>,
+    limits: CustomBlockLimits,
 ) -> Proof {
     let empty = CardFace::default();
     let face = doc.faces.get(&key).unwrap_or(&empty);
@@ -145,7 +156,7 @@ pub fn compile_card_with(
     let dim =
         |text: &str, default| evaluate_render_length(&bindings.expand(text, &[]), default, default);
     let size = (dim(&doc.width, 63.0), dim(&doc.height, 88.0));
-    build(face, size, scope, &layers, bindings, resolve)
+    build(face, size, scope, &layers, bindings, resolve, limits)
 }
 
 /// The catalog returns a template root and its namespace. Its "publicFields"
@@ -158,6 +169,18 @@ pub fn compile_face_with(
     resolve: impl FnMut(&str, &str) -> Option<(CardBlock, String)>,
     instance: Option<&CardInstanceRecord>,
 ) -> Proof {
+    compile_face_with_limits(face, width, height, scope, resolve, instance, CustomBlockLimits::default())
+}
+
+pub fn compile_face_with_limits(
+    face: &CardFace,
+    width: f64,
+    height: f64,
+    scope: &str,
+    resolve: impl FnMut(&str, &str) -> Option<(CardBlock, String)>,
+    instance: Option<&CardInstanceRecord>,
+    limits: CustomBlockLimits,
+) -> Proof {
     let mut bindings = BindingContext::default();
     bindings.face(face, instance);
     build(
@@ -167,6 +190,7 @@ pub fn compile_face_with(
         instance.as_slice(),
         bindings,
         resolve,
+        limits,
     )
 }
 
@@ -184,6 +208,7 @@ fn build(
     layers: &[&CardInstanceRecord],
     bindings: BindingContext,
     resolve: impl FnMut(&str, &str) -> Option<(CardBlock, String)>,
+    limits: CustomBlockLimits,
 ) -> Proof {
     let mut state = BuildState {
         resolve,
@@ -192,6 +217,7 @@ fn build(
         items: Vec::new(),
         stack: Vec::new(),
         diagnostics: Vec::new(),
+        limits,
     };
     let roots = state.children(&face.children, scope, "", &mut Vec::new());
     let mut scene = compute_scene_layout(size.0.max(0.0), size.1.max(0.0), &roots);
@@ -254,6 +280,7 @@ struct BuildState<'a, F> {
     items: Vec<Option<Payload>>,
     stack: Vec<(String, String)>,
     diagnostics: Vec<CompileDiagnostic>,
+    limits: CustomBlockLimits,
 }
 
 impl<F: FnMut(&str, &str) -> Option<(CardBlock, String)>> BuildState<'_, F> {
@@ -266,7 +293,7 @@ impl<F: FnMut(&str, &str) -> Option<(CardBlock, String)>> BuildState<'_, F> {
     ) -> Vec<SceneChildInput> {
         let mut output = Vec::new();
         for (n, item) in children.iter().enumerate() {
-            if self.items.len() >= MAX_NODES || parents.len() >= 128 {
+            if self.items.len() >= self.limits.max_nodes || parents.len() >= 128 {
                 self.diagnostics
                     .push(CompileDiagnostic::CustomExpansionLimited {
                         block_id: item.block.id().into(),
@@ -341,7 +368,7 @@ impl<F: FnMut(&str, &str) -> Option<(CardBlock, String)>> BuildState<'_, F> {
                     resolved.as_ref().map_or(scope, |(_, s)| s).to_owned(),
                     source.clone(),
                 );
-                if self.stack.len() >= MAX_DEPTH || self.stack.contains(&key) {
+                if self.stack.len() >= self.limits.max_depth || self.stack.contains(&key) {
                     self.diagnostics
                         .push(CompileDiagnostic::CustomExpansionLimited {
                             block_id: id.clone(),

@@ -24,6 +24,13 @@ export interface Camera {
   panY: number;
 }
 
+export interface ViewportInsets { left?: number; right?: number; top?: number; bottom?: number }
+
+export function wheelPixels(delta: number, mode: string, height: number): number {
+  const unit = mode === 'lines' ? 16 : mode === 'pages' ? height : 1;
+  return Math.max(-WHEEL_DELTA_LIMIT, Math.min(WHEEL_DELTA_LIMIT, delta * unit));
+}
+
 export interface WorldPoint {
   x: number;
   y: number;
@@ -98,15 +105,19 @@ export function fitCamera(
   viewW: number,
   viewH: number,
   padding = 16,
+  insets: ViewportInsets = {},
 ): Camera {
+  const { left = 0, right = 0, top = 0, bottom = 0 } = insets;
+  viewW -= left + right;
+  viewH -= top + bottom;
   const availW = Math.max(1, viewW - padding * 2);
   const availH = Math.max(1, viewH - padding * 2);
   const zoom = clampZoom(Math.min(availW / (cardWmm * DIP_PER_MM), availH / (cardHmm * DIP_PER_MM)));
   const ppm = pxPerMm(zoom);
   return {
     zoom,
-    panX: (viewW - cardWmm * ppm) / 2,
-    panY: (viewH - cardHmm * ppm) / 2,
+    panX: left + (viewW - cardWmm * ppm) / 2,
+    panY: top + (viewH - cardHmm * ppm) / 2,
   };
 }
 

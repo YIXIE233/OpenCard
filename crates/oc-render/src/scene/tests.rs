@@ -30,6 +30,31 @@ fn get<'a>(p: &'a Proof, id: &str, key: &str) -> &'a str {
 }
 
 #[test]
+fn custom_block_node_limit_is_configurable() {
+    let face = CardFace {
+        children: vec![block(BlockKind::Custom, "root", &[("source", "large")])],
+        ..Default::default()
+    };
+    let proof = compile_face_with_limits(
+        &face, 63.0, 88.0, "project",
+        |_, scope| {
+            let mut root = CardBlock::defaults(BlockKind::SimpleContainer);
+            root.children = (0..1_000)
+                .map(|n| block(BlockKind::Shape, &format!("node-{n}"), &[]))
+                .collect();
+            Some((root, scope.to_owned()))
+        },
+        None,
+        CustomBlockLimits { max_nodes: 1_000, ..Default::default() },
+    );
+    assert_eq!(proof.scene.nodes.len(), 1_000);
+    assert!(matches!(
+        proof.diagnostics.as_slice(),
+        [CompileDiagnostic::CustomExpansionLimited { .. }]
+    ));
+}
+
+#[test]
 fn source_guard_is_per_call_stack_and_private_fields_are_not_rebound() {
     let mut face = CardFace::default();
     for id in ["one", "two", "gone"] {

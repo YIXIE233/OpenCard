@@ -103,6 +103,7 @@ export interface WorkbookNewInstance {
 
 export interface WorkbookImportProjection {
   updateCount: number;
+  updatedCells?: readonly { label: string; before?: string; after?: string }[];
   blockRenames: readonly WorkbookBlockRename[];
   newInstances: readonly WorkbookNewInstance[];
   warnings: readonly string[];

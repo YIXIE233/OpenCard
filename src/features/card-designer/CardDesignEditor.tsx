@@ -1,9 +1,20 @@
 import { batch, cleanup, computed, effect, signal, View } from 'nsh';
+import type { KeyEvent } from 'nsh';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import type { OcTreeApi } from '../../components/standard/OcTree';
+import { OcDock, resolveDockGeometry } from '../../components/standard/OcDock';
+import { OcButton } from '../../components/base/OcButton';
+import { OcText } from '../../components/base/OcText';
+import { OcContextMenu, useOcContextMenu } from '../../components/standard/OcContextMenu';
+import { fitCamera } from '../card-rendering/cameraMath';
+import type { Camera } from '../card-rendering/cameraMath';
+import { useStageHost } from '../card-rendering/stageHost';
+import type { StageControls, StageHost } from '../card-rendering/stageHost';
+import { CardInfo, CdePreview, DotGrid } from './CdeCanvas';
 import { CdeHeaderBar } from './CdeHeaderBar';
 import { CdeLeftLayersPanel } from './CdeLeftLayersPanel';
+import { CdeStructurePanel } from './CdeStructurePanel';
 import { CdeRightInspectorPanel } from './CdeRightInspectorPanel';
 import { CdeToolbar } from './CdeToolbar';
 import { CdeDiffOverlay } from './CdeDiffOverlay';
@@ -21,18 +32,20 @@ import type { CardFace, GridApi, GridPorts } from './gridModel';
 export function CardDesignEditor(props: CardDesignEditorProps) {
   const theme = useOcTheme();
   const state = computed(() => props.ports.read());
-  const frozen = () => !!state().comparison || !!state().readonly;
+  const frozen = () => !!state().comparison || !!state().readonly || !!props.readOnlyDocument;
   const tableOpen = signal(false);
   const table = () => tableOpen() && !state().comparison;
   const issues = signal(false);
-  const available = signal(600);
+  const menu = useOcContextMenu();
+  const viewportSize = signal({ width: 960, height: 600 });
   const dialog = signal<{ kind: DesignerDialogKind; ports: DesignerDialogPorts } | null>(null);
   const status = signal('');
   const statusSeq = signal(0);
   const mode = signal<DiffMode>('split');
   const divider = signal(0.5);
   const options = signal<ViewportOptions>({
-    zoom: 1, fitRequest: 0, grid: false, guides: true, snapping: true, slotFrames: false, background: 'checker',
+    zoom: 1, fitRequest: 0, grid: false, guides: true,
+    snapping: props.alignmentSnappingEnabledByDefault ?? true, slotFrames: false, background: 'checker',
   });
   const trees: Partial<Record<'instance' | 'block', OcTreeApi>> = {};
   const Stage = props.ports.viewport;
@@ -81,7 +94,8 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   };
   const viewport = computed<Omit<ViewportSlotProps, 'revision' | 'side'>>(() => ({
     face: state().face, cardId: state().cardId, selected: state().selected, options: options(),
-    readonly: frozen() || table(), onSelect: (ids: readonly string[]) => send({ type: 'selectBlocks', ids }),
+    readonly: frozen() || table(), readOnlyDocument: frozen() || table(), interactiveViewport: props.interactiveViewport ?? true,
+    onSelect: (ids: readonly string[]) => send({ type: 'selectBlocks', ids }),
     onStatus: flash, onZoom: zoom,
   }));
   const grid: GridPorts = {
@@ -120,6 +134,16 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     issues.set(false);
     if (issue.cell) api.revealCell(issue.cell, issue.characterOffset);
   };
+  const treeShortcut = (scope: 'instance-tree' | 'structure-tree' | 'canvas') => (event: KeyEvent) => {
+    if (event.isComposing || event.modifiers.alt || ('defaultPrevented' in event && event.defaultPrevented)) return;
+    if (scope === 'canvas' && !frozen() && !dialog() && !table() && !event.modifiers.control && !event.modifiers.platform) {
+      const delta = event.modifiers.shift ? 10 : 1;
+      const dx = event.key === 'ArrowLeft' ? -delta : event.key === 'ArrowRight' ? delta : 0;
+      const dy = event.key === 'ArrowUp' ? -delta : event.key === 'ArrowDown' ? delta : 0;
+      if (dx || dy) return controls?.nudge(dx, dy);
+    }
+    api.shortcut(scope, event.key, event.modifiers.control || event.modifiers.platform, event.modifiers.shift);
+  };
   effect(() => {
     props.registerApi?.(api);
     return () => props.registerApi?.(null);
@@ -129,26 +153,112 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     if (timer !== undefined) clearTimeout(timer);
   });
 
+  const dockConfig = { collapsedExtent: 0, minExtent: 280, maxExtent: 420,
+    expandDragThreshold: 28, collapseDragThreshold: 70, floatingGap: 6 };
+  const dock = (side: 'left' | 'right') => {
+    const extent = signal(280), top = signal<number | null>(null);
+    let expanded = 280;
+    const name = side === 'left' ? 'Left' : 'Right';
+    return {
+      side, ...dockConfig, topMinHeight: 160, bottomMinHeight: 160, splitGap: 8, responsiveMinStageWidth: 720,
+      get stageWidth() { return viewportSize().width; },
+      get extent() { return extent(); },
+      get topSize() { return top() ?? (viewportSize().height - 20) / 2; },
+      widthLabel: t('cardDesigner.layout.resize' + name + 'Sidebar'), splitLabel: t('cardDesigner.layout.resize' + name + 'Split'),
+      onUpdateExtent(value: number) { extent.set(value); if (value >= 280) expanded = value; },
+      onUpdateTopSize: top.set, onToggleCollapse() { extent.set(extent() ? 0 : expanded); },
+    };
+  };
+  const left = dock('left'), right = dock('right');
+  const insets = computed(() => ({
+    left: resolveDockGeometry('left', left.extent, dockConfig).viewportInset,
+    right: resolveDockGeometry('right', right.extent, dockConfig).viewportInset,
+  }));
+  let controls: StageControls | null = null;
+  const current = signal<Camera | null>(null);
+  const camera = () => current() ?? fitCamera(state().widthMm, state().heightMm,
+    viewportSize().width, viewportSize().height, 32, insets());
+  const resize = async (width: number, height: number) => {
+    if (frozen()) return;
+    const rev = state().rev;
+    try {
+      const port = (await props.ports.prepareDialog('dimensions'))?.dimensions;
+      if (port && !frozen() && rev === state().rev) port.onApply({ width, height, presetId: null });
+    } catch (e) { flash(String(e)); }
+  };
+  const host: StageHost = {
+    role: 'designer', insets, camera: current.set, register: api => { controls = api; }, readonly: frozen,
+    positionOnMove: () => props.showSelectionPositionOnMove ?? true, sizeOnResize: () => props.showSelectionSizeOnResize ?? true,
+    selection(geom) {
+      const block = state().layers.find(l => l.id === geom.id);
+      if (!block || frozen() || block.locked || state().selected.length !== 1) return null;
+      const action = (key: string, label: string, icon: string) => <OcButton size="sm" iconOnly icon={icon}
+        accessibilityLabel={t('cardDesigner.selectionActions.' + label)} onPress={() => api.shortcut('canvas', key)} />;
+      return <View testID="cde-selection-actions" style={{ flexDirection: 'row', alignItems: 'center', padding: 5, gap: 1,
+        backgroundColor: theme.color('bg-surface', 0.88), borderRadius: 6, boxShadow: theme.token('shadow-md') }}>
+        {block.type === 'text-block' && props.editText && <OcButton size="sm" iconOnly icon="mdiFormatText"
+          accessibilityLabel={t('cardDesigner.selectionActions.editRichText')} onPress={props.editText} />}
+        {action('f', 'fillParent', 'mdiArrowExpandAll')}{action('c', 'centerInParent', 'mdiImageFilterCenterFocus')}
+        {action('i', 'inset', 'mdiArrowCollapse')}{action('o', 'outset', 'mdiArrowExpand')}
+        <OcText size="xs" truncate style={{ maxWidth: 100 }}>{block.label}</OcText>
+      </View>;
+    },
+  };
+  const canvasMenu = () => [
+    { key: 'fit', title: t('cardDesigner.shortcuts.fitViewport') },
+    { key: 'flip', title: t('cardDesigner.view.' + (state().face === 'front' ? 'switchToBack' : 'switchToFront')) },
+    { key: 'dimensions', title: t('cardDesigner.info.title'), disabled: frozen() },
+    { key: 'combination', title: t('cardDesigner.combination.open'), disabled: frozen() },
+  ];
   return <View testID="card-design-editor" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-base') }}>
-    <CdeHeaderBar state={state()} frozen={frozen()} table={table()} issues={issues()} open={open} editText={props.editText}
+    <CdeHeaderBar state={state()} frozen={frozen()} table={table()} issues={issues()}
       toggleTable={() => { gridApi?.finishEdit(); tableOpen.set(!table()); }}
-      toggleIssues={() => issues.set(!issues())} export={() => { gridApi?.finishEdit(); send({ type: 'export' }); }} />
-    <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>
-      <CdeLeftLayersPanel state={state()} frozen={frozen()} send={send} open={open} flip={flip}
-        registerTree={(kind, tree) => { trees[kind] = tree; }} />
-      <View style={{ flex: 1, minWidth: 0 }} onLayout={e => available.set(e.bounds.size.height)}>
-        <View testID="cde-stage" focusable style={{ flex: 1, overflow: 'hidden' }}
-          onKeyDown={e => api.shortcut('canvas', e.key, e.modifiers.control || e.modifiers.platform, e.modifiers.shift)}>
-          {state().comparison
-            ? <CdeDiffOverlay stage={Stage} viewport={viewport()} revisions={state().comparison!} mode={mode()}
-                divider={divider()} setDivider={setDivider} toggle={toggleDiff} />
-            : <Stage {...viewport()} revision={state().rev} side="current" />}
-          <CdeToolbar options={options()} change={change} zoom={zoom} fit={fit} flip={() => flip()}
-            status={status()} statusSeq={statusSeq()} />
+      toggleIssues={() => issues.set(!issues())}
+      export={() => { gridApi?.finishEdit(); send({ type: 'export' }); }}
+      exportWorkbook={() => { gridApi?.finishEdit(); props.ports.grid.dispatch({ type: 'exportWorkbook' }); }}
+      importWorkbook={() => open('workbook')} />
+    <View testID="cde-workspace" style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}
+      onLayout={e => viewportSize.set({ width: e.bounds.size.width, height: e.bounds.size.height })}>
+      {table() ? <>
+        <CdeBottomTableDrawer fullPage available={viewportSize().height} ports={grid} registerApi={registerGrid} readonly={frozen()} />
+        <View testID="cde-stage-table-preview" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <useStageHost.Provider value={{ role: 'table' }}>
+            <Stage {...viewport()} readonly revision={state().rev} side="current" selected={[]} onSelect={() => undefined}
+              onZoom={() => undefined} />
+          </useStageHost.Provider>
         </View>
-        {table() ? <CdeBottomTableDrawer available={available()} ports={grid} registerApi={registerGrid} readonly={frozen()} /> : null}
-      </View>
-      <CdeRightInspectorPanel inspector={props.ports.inspector()} comparison={state().comparison} open={open} frozen={frozen()} />
+      </> : <>
+        <View testID="cde-stage" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+          onKeyDown={treeShortcut('canvas')} onContextMenu={event => menu.trigger(event, canvasMenu, key => {
+            if (key === 'fit') fit();
+            if (key === 'flip') flip();
+            if (key === 'dimensions' || key === 'combination') open(key);
+          })}>
+          {(props.dotGridSpacingMm ?? 5) > 0 && <DotGrid spacing={props.dotGridSpacingMm ?? 5} size={viewportSize()} />}
+          {state().comparison
+            ? <View style={{ flex: 1, marginLeft: insets().left, marginRight: insets().right, marginBottom: 50 }}>
+                <CdeDiffOverlay stage={Stage} viewport={viewport()} revisions={state().comparison!} mode={mode()}
+                  divider={divider()} setDivider={setDivider} toggle={toggleDiff} />
+              </View>
+            : <useStageHost.Provider value={host}><Stage {...viewport()} revision={state().rev} side="current" /></useStageHost.Provider>}
+          {!state().comparison && !state().selected.length &&
+            <CardInfo state={state()} camera={camera()} frozen={frozen()} resize={resize} />}
+          <CdeToolbar options={options()} change={change} zoom={zoom} fit={fit} flip={() => flip()}
+            insets={insets()} status={status()} statusSeq={statusSeq()} />
+          <OcContextMenu menu={menu} />
+        </View>
+        <OcDock {...left} extent={left.extent} stageWidth={left.stageWidth} topSize={left.topSize}
+          top={<CdeLeftLayersPanel state={state()} frozen={frozen()} send={send}
+            registerTree={tree => { trees.instance = tree; }} shortcut={treeShortcut('instance-tree')} />}
+          bottom={!state().comparison ? <CdePreview stage={Stage} viewport={viewport()} state={state()} insets={insets()}
+            camera={camera()} size={viewportSize()} setCamera={cam => controls?.setCamera(cam)} /> : undefined} />
+        <OcDock {...right} extent={right.extent} stageWidth={right.stageWidth} topSize={right.topSize}
+          top={<CdeStructurePanel state={state()} frozen={frozen()}
+            scrollToSelection={props.structureTreeScrollToSelection ?? true} send={send} open={open}
+            registerTree={tree => { trees.block = tree; }} shortcut={treeShortcut('structure-tree')} />}
+          bottom={<CdeRightInspectorPanel inspector={props.ports.inspector()} comparison={state().comparison}
+            state={state()} send={send} open={open} frozen={frozen()} />} />
+      </>}
     </View>
     {issues() ? <CdeIssuesPanel issues={state().issues} navigate={navigate} /> : null}
     {dialog() && !frozen()

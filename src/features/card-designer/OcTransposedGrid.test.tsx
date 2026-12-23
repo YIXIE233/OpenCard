@@ -27,7 +27,7 @@ test('grid virtualizes heterogeneous rows and columns, resets own data to inheri
   expect(app.shows('id:grid-reset:c2:a:f2')).toBe(false);
 });
 
-test('grid leases one editor across rows; toggle, rich text, Excel actions use typed intents', async () => {
+test('grid leases one editor across rows; toggle and rich text use typed intents without duplicate workbook controls', async () => {
   const app = await start();
   await app.press('id:grid-cell:c1:a:f2');
   await app.clear('grid-input');
@@ -40,10 +40,8 @@ test('grid leases one editor across rows; toggle, rich text, Excel actions use t
   expect(app.texts('result')).toEqual(['write:c1:f4:false']);
   await app.press('id:grid-cell:c2:a:f6');
   expect(app.texts('result')).toEqual(['richText:c2:f6']);
-  await app.press('grid-export');
-  expect(app.texts('result')).toEqual(['exportWorkbook']);
-  await app.press('grid-import');
-  expect(app.texts('result')).toEqual(['importWorkbook']);
+  expect(app.shows('grid-export')).toBe(false);
+  expect(app.shows('grid-import')).toBe(false);
 });
 
 test('re-entering an inherited value is an explicit override, untouched values are not', async () => {

@@ -113,7 +113,7 @@ test('export dialog shows live progress and can cancel the running job', async (
   await app.waitFor('export-plan-summary');
   expect(app.texts('export-plan-summary')[0]).toContain('Documents: 2');
 
-  await app.press('Start export');
+  await app.press('start-export');
   await app.waitFor('1 / 4');
   expect(app.shows('Rendering')).toBe(true);
   expect(app.texts('export-plan-summary')[0]).toContain('Files: 4');

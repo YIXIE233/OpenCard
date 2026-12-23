@@ -3,21 +3,14 @@ import { OcProgressBar } from '../../components/standard/OcProgressBar';
 import { OcText } from '../../components/base/OcText';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { ExportSectionTitle } from './ExportFields';
-import type { ExportJobPhase, ExportJobProgress, ExportPlanSummary } from './exportPorts';
+import type { ExportJobProgress, ExportPlanSummary } from './exportPorts';
+import { exportLabel } from './exportMessages';
+import { t } from '../../foundation/i18n';
 
 export interface ExportPlanPreviewProps {
   plan: ExportPlanSummary | null;
   progress: ExportJobProgress | null;
 }
-
-const PHASE_LABELS: Record<ExportJobPhase, string> = {
-  queued: 'Queued',
-  rendering: 'Rendering',
-  writing: 'Writing',
-  done: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-};
 
 export function ExportPlanPreview(props: ExportPlanPreviewProps) {
   const theme = useOcTheme();
@@ -25,7 +18,7 @@ export function ExportPlanPreview(props: ExportPlanPreviewProps) {
   const progress = () => props.progress;
   const phaseLabel = () => {
     const current = progress();
-    return current ? PHASE_LABELS[current.phase] : '';
+    return current ? exportLabel(current.phase) : '';
   };
   const progressDetail = () => {
     const current = progress();
@@ -38,16 +31,17 @@ export function ExportPlanPreview(props: ExportPlanPreviewProps) {
   const planSummary = () => {
     const current = plan();
     if (!current) return '';
-    if (current.unavailable) return 'Documents: ' + current.documentCount + ' / Native plan unavailable';
-    return 'Documents: ' + current.documentCount
-      + ' / Cards: ' + current.cardCount
-      + ' / Files: ' + current.fileCount
-      + ' / Pages: ' + current.pageCount
+    const docs = t('projectExport.documents') + ': ' + current.documentCount;
+    if (current.unavailable) return docs + ' / ' + exportLabel('unavailable');
+    return docs
+      + ' / ' + exportLabel('cards') + ': ' + current.cardCount
+      + ' / ' + exportLabel('files') + ': ' + current.fileCount
+      + ' / ' + exportLabel('pages') + ': ' + current.pageCount
       + ' / DPI: ' + current.dpi;
   };
   return (
     <View style={{ gap: theme.number('space-2xs'), minWidth: 0 }}>
-      <ExportSectionTitle title="Plan preview" />
+      <ExportSectionTitle title={t('projectExport.preview.alt')} />
       {progress() ? (
         <View style={{ gap: theme.number('space-2xs') }}>
           <OcProgressBar
@@ -61,7 +55,7 @@ export function ExportPlanPreview(props: ExportPlanPreviewProps) {
       {plan() ? (
         <View style={{ gap: theme.number('space-2xs'), minWidth: 0 }}>
           <OcText testID="export-plan-summary" size="sm">{planSummary()}</OcText>
-          <OcText size="sm" tone="muted">{'Output: ' + plan()!.outputPath}</OcText>
+          <OcText size="sm" tone="muted">{t('projectExport.sections.output') + ': ' + plan()!.outputPath}</OcText>
           <Each of={plan()!.samplePaths} key={path => path}>
             {path => <OcText size="xs" tone="subtle">{path()}</OcText>}
           </Each>
@@ -74,7 +68,7 @@ export function ExportPlanPreview(props: ExportPlanPreviewProps) {
           </Each>
         </View>
       ) : (
-        <OcText size="sm" tone="muted">Planning...</OcText>
+        <OcText size="sm" tone="muted">{t('projectExport.preparing')}</OcText>
       )}
     </View>
   );

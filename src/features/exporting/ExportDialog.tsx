@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, View } from 'nsh';
+import { cleanup, effect, Scroll, signal, View } from 'nsh';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { OcDialog } from '../../components/standard/OcDialog';
@@ -14,6 +14,8 @@ import { ExportProfileEditor } from './ExportProfileEditor';
 import { ExportProfileManager } from './ExportProfileManager';
 import type { ExportProfile } from './exportTypes';
 import { createExportProfile } from './exportTypes';
+import { t } from '../../foundation/i18n';
+import { exportLabel } from './exportMessages';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -23,6 +25,7 @@ export interface ExportDialogProps {
   onActiveProfileIdChange?: (id: string) => void;
   onRequestClose: () => void;
   onExported?: (jobId: string) => void;
+  presentation?: 'dialog' | 'page';
 }
 
 function cloneProfile(profile: ExportProfile): ExportProfile {
@@ -83,7 +86,7 @@ export function ExportDialog(props: ExportDialogProps) {
       pickDraft(list, props.activeProfileId);
     };
     load().catch(() => {
-      if (!cancelled) status.set('Failed to load export profiles');
+      if (!cancelled) status.set(exportLabel('loadFailed'));
     });
     return () => { cancelled = true; };
   });
@@ -127,11 +130,11 @@ export function ExportDialog(props: ExportDialogProps) {
   const createProfile = () => {
     if (busy()) return;
     const id = props.ports.createProfileId();
-    const created = createExportProfile('Untitled profile', id);
+    const created = createExportProfile(t('projectExport.newProfile'), id);
     props.ports.saveProfile(created)
       .then(() => reloadProfiles(id))
-      .then(() => status.set('Profile created'))
-      .catch(() => status.set('Failed to create profile'));
+      .then(() => status.set(exportLabel('created')))
+      .catch(() => status.set(exportLabel('saveFailed')));
   };
 
   const saveProfile = () => {
@@ -141,9 +144,9 @@ export function ExportDialog(props: ExportDialogProps) {
       .then(() => props.ports.listProfiles())
       .then(list => {
         profiles.set(list);
-        status.set('Profile saved');
+        status.set(exportLabel('saved'));
       })
-      .catch(() => status.set('Failed to save profile'));
+      .catch(() => status.set(exportLabel('saveFailed')));
   };
 
   const deleteProfile = () => {
@@ -151,8 +154,8 @@ export function ExportDialog(props: ExportDialogProps) {
     if (!id || busy()) return;
     props.ports.deleteProfile(id)
       .then(() => reloadProfiles())
-      .then(() => status.set('Profile deleted'))
-      .catch(() => status.set('Failed to delete profile'));
+      .then(() => status.set(exportLabel('deleted')))
+      .catch(() => status.set(exportLabel('deleteFailed')));
   };
 
   const canStart = () => !!draft() && !busy() && !!plan() && !plan()?.unavailable && !plan()?.issues.length;
@@ -174,21 +177,20 @@ export function ExportDialog(props: ExportDialogProps) {
           if (next.phase === 'done') props.onExported?.(id);
           if (isTerminal(next)) {
             busy.set(false);
-            status.set(next.phase === 'done' ? 'Export finished'
-              : next.phase === 'cancelled' ? 'Export cancelled' : 'Export failed');
+            status.set(exportLabel(next.phase === 'done' ? 'finishedJob' : next.phase === 'cancelled' ? 'cancelledJob' : 'failedJob'));
           }
         });
       })
       .catch(() => {
         busy.set(false);
-        status.set('Export failed to start');
+        status.set(exportLabel('failedJob'));
       });
   };
 
   const cancelExport = () => {
     const id = jobId();
     if (!id || !busy()) return;
-    props.ports.cancelExport(id).catch(() => status.set('Failed to cancel export'));
+    props.ports.cancelExport(id).catch(() => status.set(exportLabel('cancelFailed')));
   };
 
   const running = () => busy() && jobId() != null;
@@ -199,23 +201,24 @@ export function ExportDialog(props: ExportDialogProps) {
       alignItems: 'center', flexWrap: 'wrap',
     }}>
       {running() ? (
-        <OcButton label="Cancel export" variant="ghost" onPress={cancelExport} />
+        <OcButton label={exportLabel('cancelJob')} variant="ghost" onPress={cancelExport} />
       ) : null}
-      <OcButton testID="close-export" variant="ghost" label="Close" disabled={busy()} onPress={props.onRequestClose} />
+      <OcButton testID="close-export" variant="ghost" label={t('app.shell.close')}
+        disabled={busy()} onPress={props.onRequestClose} />
       <OcButton
-        label="Delete profile"
+        label={t('projectExport.deleteProfile')}
         variant="ghost"
         disabled={!activeId() || busy()}
         onPress={deleteProfile}
       />
       <OcButton
-        label="Save profile" testID="save-profile"
+        label={t('projectExport.saveProfile')} testID="save-profile"
         variant="outline"
         disabled={!draft() || busy()}
         onPress={saveProfile}
       />
       <OcButton
-        label={busy() ? 'Exporting...' : 'Start export'} testID="start-export"
+        label={busy() ? t('projectExport.progress.title') : t('projectExport.submit')} testID="start-export"
         variant="solid"
         disabled={!canStart()}
         onPress={startExport}
@@ -223,10 +226,41 @@ export function ExportDialog(props: ExportDialogProps) {
     </View>
   );
 
+  if (props.presentation === 'page') {
+    return <View testID="export-page" style={{ flex: 1, minWidth: 0, minHeight: 0,
+      backgroundColor: theme.color('bg-base') }}>
+      <View style={{ height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16,
+        borderBottomWidth: 1, borderColor: theme.color('border-default'), backgroundColor: theme.color('bg-raised') }}>
+        <OcText bold style={{ flex: 1 }}>{exportLabel('title')}</OcText>
+        <OcButton size="sm" iconOnly icon="mdiClose" testID="close-export-page"
+          accessibilityLabel={t('app.shell.close')} disabled={busy()} onPress={props.onRequestClose} />
+      </View>
+      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row' }}>
+        <View style={{ width: 260, minHeight: 0, padding: theme.number('space-sm'),
+          borderRightWidth: 1, borderColor: theme.color('border-default') }}>
+          <ExportProfileManager profiles={profiles()} activeId={activeId()} disabled={busy()}
+            onSelect={selectProfile} onCreate={createProfile} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: theme.number('space-sm'), padding: theme.number('space-md') }}>
+          {status() ? <OcText testID="export-status" size="sm" tone="muted">{status()}</OcText> : null}
+          <ExportPlanPreview plan={plan()} progress={progress()} />
+        </View>
+        <Scroll style={{ width: 360, minHeight: 0, padding: theme.number('space-sm'),
+          borderLeftWidth: 1, borderColor: theme.color('border-default') }}>
+          {draft() && !busy() ? <ExportProfileEditor profile={draft()!} documents={documentsState()}
+            disabled={busy()} onChange={next => { plan.set(null); progress.set(null); draft.set(next); }} />
+            : <OcText size="sm" tone="muted">{t('projectExport.noProfiles')}</OcText>}
+        </Scroll>
+      </View>
+      <View style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: theme.number('space-sm'),
+        borderTopWidth: 1, borderColor: theme.color('border-default') }}>{footer}</View>
+    </View>;
+  }
+
   return (
     <OcDialog
       open={props.open}
-      title="Export"
+      title={exportLabel('title')}
       size="lg"
       dismissible={!busy()}
       footer={footer}
@@ -252,9 +286,13 @@ export function ExportDialog(props: ExportDialogProps) {
             onChange={next => { plan.set(null); progress.set(null); draft.set(next); }}
           />
         ) : (
-          !busy() ? <OcText size="sm" tone="muted">No export profile selected.</OcText> : null
+          !busy() ? <OcText size="sm" tone="muted">{t('projectExport.noProfiles')}</OcText> : null
         )}
       </View>
     </OcDialog>
   );
+}
+
+export function ExportPage(props: Omit<ExportDialogProps, 'presentation'>) {
+  return <ExportDialog {...props} presentation="page" />;
 }

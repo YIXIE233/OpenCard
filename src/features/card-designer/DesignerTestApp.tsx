@@ -6,8 +6,10 @@ import { BLUEPRINT_CARD_ID } from './gridModel';
 
 function Stage(props: ViewportSlotProps) {
   return <View style={{ flex: 1, justifyContent: 'center' }}>
-    <Text testID={'stage-' + props.side}>{props.face + ':' + props.options.zoom + ':' + props.options.background}</Text>
-    <Text testID="flags">{[props.options.grid, props.options.guides, props.options.slotFrames].join(':')}</Text>
+    <Text testID={props.miniature ? 'stage-preview' : 'stage-' + props.side}>
+      {props.miniature ? props.options.background : props.face + ':' + props.options.zoom + ':' + props.options.background}
+    </Text>
+    {!props.miniature && <Text testID="flags">{String(props.options.snapping)}</Text>}
   </View>;
 }
 
@@ -25,7 +27,7 @@ function TestApp() {
     issues: [{ id: '1', severity: 'warning', message: 'Missing binding', cell: { cardId: 'b', blockId: 'title', fieldKey: 'text' } }],
   });
   const ports: CardDesignerPorts = {
-    read: state, viewport: Stage, prepareDialog: () => null,
+    read: state, viewport: Stage, prepareDialog: kind => { last.set(kind); return null; },
     dispatch(intent) {
       last.set(intent.type);
       if (intent.type === 'flip') state.set({ ...state(), face: intent.face });
@@ -35,7 +37,7 @@ function TestApp() {
     grid: {
       columns: () => [{ cardId: BLUEPRINT_CARD_ID, label: 'Master' }, { cardId: 'b', label: 'Moon' }],
       rows: () => [{ kind: 'field-row', blockId: 'title', fieldKey: 'text', control: 'string', label: 'Title' }],
-      readCell: () => ({ value: 'Hello', origin: 'blueprint' }), dispatch() {},
+      readCell: () => ({ value: 'Hello', origin: 'blueprint' }), dispatch(intent) { last.set(intent.type); },
     },
   };
   return <View style={{ flex: 1 }}>

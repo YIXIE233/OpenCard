@@ -20,7 +20,10 @@ import { t } from '../../foundation/i18n';
 import { OcstateInspector } from './OcstateInspector';
 import { OcstateStage } from './OcstateStage';
 import type { OcstateStageProps } from './OcstateStage';
-import { OFF_TABLE_KEY, OBJECT_TREE_PREFIX } from './ocstateScene';
+import { OFF_TABLE_KEY, OBJECT_TREE_PREFIX, hitTestOcstateScene } from './ocstateScene';
+import { useStageHost } from '../card-rendering/stageHost';
+import type { StageControls, StageHost } from '../card-rendering/stageHost';
+import { zoomAtPoint } from '../card-rendering/cameraMath';
 import type {
   OcstateIntent,
   OcstateIntentAck,
@@ -70,6 +73,11 @@ export function OcstateEditor(props: OcstateEditorProps) {
   const expanded = signal<string[]>(Object.keys(props.projection.tree.children));
   const objectFocus = signal('');
   const lastError = signal('');
+  const cam = signal({ zoom: 1, panX: 0, panY: 0 }), size = signal({ width: 0, height: 0 });
+  let api: StageControls | null = null;
+  const host: StageHost = { role: 'board', register: value => { api = value; }, camera: cam.set,
+    hitBoard: (x, y) => hitTestOcstateScene(props.projection.root, x, y) };
+  const zoom = (value: number) => api?.setCamera(zoomAtPoint(cam(), size().width / 2, size().height / 2, value));
 
   const selectedEntityId = (): string | null =>
     (props.selectedEntityId !== undefined ? props.selectedEntityId : localSelection());
@@ -152,12 +160,35 @@ export function OcstateEditor(props: OcstateEditorProps) {
       </OcPanel>
 
       <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-        <Stage
+        {props.stage && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+          <OcButton size="sm" iconOnly icon="mdiMagnifyMinusOutline" accessibilityLabel={t('cardDesigner.shortcuts.zoomOut')}
+            onPress={() => zoom(cam().zoom / 1.25)} />
+          <OcButton size="sm" iconOnly icon="mdiFitToScreenOutline" accessibilityLabel={t('cardDesigner.shortcuts.fitViewport')}
+            onPress={() => api?.resetView()} />
+          <OcButton size="sm" label="100%" onPress={() => zoom(1)} />
+          <OcButton size="sm" iconOnly icon="mdiMagnifyPlusOutline" accessibilityLabel={t('cardDesigner.shortcuts.zoomIn')}
+            onPress={() => zoom(cam().zoom * 1.25)} />
+          <OcText testID="ocstate-zoom">{Math.round(cam().zoom * 100) + '%'}</OcText>
+        </View>}
+        <View focusable={!!props.stage} style={{ flex: 1, minHeight: 0 }} onLayout={e => size.set(e.bounds.size)}
+          onPress={e => { if (e.clickCount === 2) api?.resetView(); }}
+          onKeyDown={e => {
+            if (!props.stage || e.isComposing || e.modifiers.alt) return;
+            if (e.key === 'Escape') select(null);
+            if (e.key === '0') api?.resetView();
+            if (e.key === '+' || e.key === '=') zoom(cam().zoom * 1.25);
+            if (e.key === '-') zoom(cam().zoom / 1.25);
+            const x = e.key === 'ArrowLeft' ? 32 : e.key === 'ArrowRight' ? -32 : 0;
+            const y = e.key === 'ArrowUp' ? 32 : e.key === 'ArrowDown' ? -32 : 0;
+            if (x || y) api?.setCamera({ ...cam(), panX: cam().panX + x, panY: cam().panY + y });
+          }}>
+        <useStageHost.Provider value={host}><Stage
           projection={props.projection}
           selectedEntityId={selectedEntityId()}
           onSelect={select}
           onRotate={rotate}
-        />
+        /></useStageHost.Provider>
+        </View>
         {props.projection.issues.length ? (
           <View
             testID="ocstate-issues"
