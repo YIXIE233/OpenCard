@@ -98,9 +98,29 @@ test('project tree selection previews, node activation keeps, and the opened lis
   await app.press(row('Four'));
   expect(app.shows('id:opened:Three')).toBe(true);
   expect(app.shows('id:dirty:0:Two')).toBe(true);
+  await app.hover('id:activate:0:Three');
+  await app.waitFor('id:close:0:Three');
   await app.press('id:close:0:Three');
+  expect(app.shows('id:opened:Three')).toBe(false);
   expect(app.texts('id:active:0')).toEqual(['Four']);
   expect(app.accessibility(row('Four'))?.selected).toBe(true);
+});
+
+test('Space keeps a preview, but leaving the tree releases its activation keys', async () => {
+  const app = await open('./ShellTestApp.tsx', desktop);
+  await app.press('id:open-recent:C:/Cards');
+  await app.waitFor('id:project-tree');
+  const row = (name: string) => 'id:tree-row:C:/Cards/cards/' + name + '.ocdocument >> role:treeitem';
+  await app.press(row('Three'));
+  await app.press('id:activate:0:Two');
+  await app.keyboard.press('Enter');
+  expect(app.texts('id:active:0')).toEqual(['Two']);
+  await app.press(row('Four'));
+  expect(app.shows('id:opened:Three')).toBe(false);
+  await app.keyboard.press('Space');
+  await app.press(row('Three'));
+  expect(app.shows('id:opened:Four')).toBe(true);
+  expect(app.texts('id:active:0')).toEqual(['Three']);
 });
 
 test('Workbench lists share height; search expands only its own list and retracts when cleared', async () => {

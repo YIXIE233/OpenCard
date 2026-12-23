@@ -106,7 +106,11 @@ export function Explorer(props: FrameProps) {
     equals: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]),
   });
   const activeLists = () => store.project() ? lists : lists.slice(0, 1);
-  const collapsed = (key: List) => !shell.highlights(anchors[key]) && !!store.workspace().sidebar?.collapsedLists.includes(key);
+  // A preview updates the workspace, not list visibility. Recreating the list
+  // body on every workspace write drops the native focus before Enter arrives.
+  const hidden = new Map(lists.map(key => [key, computed(() =>
+    !shell.highlights(anchors[key]) && !!store.workspace().sidebar?.collapsedLists.includes(key))]));
+  const collapsed = (key: List) => hidden.get(key)!();
   let bodyRef: ViewRef | null = null;
   const toggle = (key: List, only = false) => {
     const duration = theme.duration(theme.number('duration'));

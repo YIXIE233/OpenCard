@@ -1,4 +1,4 @@
-import { signal, View } from 'nsh';
+import { cleanup, keymap, signal, View } from 'nsh';
 import type { InputRef, KeyEvent, PressEvent, ViewProps, ViewRef } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import type { OcViewProps } from '../base/control';
@@ -14,6 +14,7 @@ import { OcNodeTail } from './OcNodeTail';
 import { OcRow } from './OcRow';
 import { OcTreeDragPreview } from './OcTreeDragPreview';
 import type { OcTreeDragPreviewState } from './OcTreeDragPreview';
+import type { OcTreeKeyModifiers } from './ocTreeKeys';
 
 export interface OcTreeRowDragVisual {
   source: boolean; before: boolean; inside: boolean; after: boolean;
@@ -42,7 +43,7 @@ export interface OcTreeRowProps extends OcViewProps {
   setRowRef?: (node: ViewRef | null) => void;
   onRowPress?: (e: PressEvent) => void;
   onRowAuxClick?: ViewProps['onAuxClick'];
-  onRowKeyDown?: (e: KeyEvent) => void;
+  onRowKeyDown?: (e: { key: string; modifiers: OcTreeKeyModifiers }) => void;
   onRowContextMenu?: ViewProps['onContextMenu'];
   onRowFocus?: () => void;
   onIconPress?: (e: PressEvent) => void;
@@ -68,6 +69,19 @@ export function OcTreeRow(props: OcTreeRowProps) {
   const hovered = signal(false);
   const focused = signal(false);
   const iconHovered = signal(false);
+  // A pressable's default Return/Space gesture is a single click (preview).
+  // Only while the row itself has focus, consume it as keyboard activation.
+  let unbind: (() => void) | undefined;
+  const blurRow = () => { unbind?.(); unbind = undefined; };
+  cleanup(blurRow);
+  const focusRow = () => {
+    blurRow();
+    props.onRowFocus?.();
+    const activate = (key: string) => () => {
+      if (!props.renaming) props.onRowKeyDown?.({ key, modifiers: { control: false, platform: false, shift: false } });
+    };
+    unbind = keymap.bind({ enter: activate('Enter'), space: activate(' ') }, { forFocus: true, when: 'notEditing' });
+  };
   const entry = () => props.entry;
   const item = () => entry().item;
   const indent = () => entry().level * theme.number('indent-step');
@@ -169,7 +183,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
       }}
       onPress={props.onRowPress} onKeyDown={props.onRowKeyDown}
       captureKeys={props.renaming ? undefined : ['up', 'down', 'home', 'end', 'left', 'right', 'f2', 'shift+f10', 'enter', 'space']}
-      onFocus={() => props.onRowFocus?.()}
+      onFocus={focusRow} onBlur={blurRow}
       style={[{
         paddingLeft: theme.number('space-sm') + indent(),
         backgroundColor: drag()?.inside ? theme.color('bg-accent-subtle') : undefined,
