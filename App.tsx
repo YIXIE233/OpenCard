@@ -12,7 +12,8 @@ function App() {
   const status = signal('starting');
   const shell = untracked(() => nativeAppBridge(temporary, id => status.set(id)));
   return <View testID={temporary ? status() : 'opencard'} style={{ flex: 1 }}>
-    <OpenCardShell controller={shell} autoTutorial={!temporary} restoreWindow={!temporary} startupNotes={!temporary} />
+    <OpenCardShell controller={shell} autoTutorial={!temporary} restoreWindow={!temporary} startupNotes={!temporary}
+      reduceMotion={temporary && host.params.reduceMotion === true} />
   </View>;
 }
 

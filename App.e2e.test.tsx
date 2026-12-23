@@ -1,8 +1,8 @@
 import { expect, open, test } from 'nsh/test';
 
-test('Desktop: tutorial, editing, print export, settings and version control', async () => {
+async function tutorial(staticSample = false) {
   const app = await open('./App.tsx', { width: 1440, height: 900,
-    host: { params: { temporaryWorkspace: true } } });
+    host: { params: { temporaryWorkspace: true, reduceMotion: staticSample } } });
   const press = (id: string) => app.press('id:' + id);
   const ready = async (id: string, timeout = 10000) => {
     try { await app.waitFor('id:' + id, { timeout }); }
@@ -21,21 +21,23 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await ready('welcome');
   await ready('welcome-covers');
   await ready('welcome-gravity');
-  await app.wait(2400);
-  await capture('01-welcome-dark');
+  if (!staticSample) {
+    await app.wait(2400);
+    await capture('01-welcome-dark');
+  }
   await press('rail-settings');
   await press('settings-tab-appearance');
   await app.press('浅色');
   await app.wait(1200);
   await press('rail-welcome');
-  await capture('02-welcome-light');
+  if (!staticSample) await capture('02-welcome-light');
   await press('welcome-new');
   await press('template:builtin:tutorial');
   await app.clear('id:new-project-name');
   await app.paste('id:new-project-name', { text: 'Tutorial' });
   await press('new-project-browse');
   await app.press('Game Icons');
-  await capture('create');
+  if (!staticSample) await capture('create');
   await press('new-project-create');
   await ready('card-design-editor');
   await app.waitFor('结束引导');
@@ -44,6 +46,32 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await ready('stage-visible');
   labels('属性', '常规', '名称', '注释', '尺寸', '宽度', '高度');
   expect(app.count('id:oc-card-stage-unavailable')).toBe(0);
+  return { app, press, ready, labels, capture };
+}
+
+// Static diagnostic only. The separate live-motion test below remains mandatory.
+test('Repeatability: reduced motion grid and collaboration from the tutorial', async () => {
+  const { app, press, ready, capture } = await tutorial(true);
+  await press('cde-table');
+  await ready('grid-configure:face:back');
+  expect(app.count('id:grid-row:block:base')).toBe(0);
+  await capture('static-grid');
+  await capture('static-grid-repeat');
+  await press('rail-settings');
+  await press('settings-tab-versionControl');
+  await app.waitFor('作者身份');
+  await app.clear('作者 ID');
+  await app.type('作者 ID', 'publisher-123abc');
+  await app.submit('作者 ID');
+  await press('settings-tab-general');
+  await press('settings-tab-versionControl');
+  await app.waitFor('作者身份');
+  await capture('static-collaboration');
+  await capture('static-collaboration-repeat');
+}, 180000);
+
+test('Desktop: tutorial, editing, print export, settings and version control', async () => {
+  const { app, press, ready, labels, capture } = await tutorial();
   await capture('03-card-designer');
   await press('cde-table');
   await ready('grid-corner');
@@ -141,7 +169,9 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
     ['尺寸', '宽度', 'width'], ['尺寸', '高度', 'height'], ['内容', '形状', 'shape'], ['图形样式', '填充颜色', 'fill'],
   ]) {
     await press('grid-configure:block:base');
-    await app.press(category);
+    await app.waitFor(category);
+    await app.hover(category);
+    await app.waitFor(field);
     await app.press(field);
     await ready('grid-row:4:base' + key);
   }

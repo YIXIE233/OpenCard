@@ -1,5 +1,6 @@
 //! Compare orig-<scene>.png and ours-<scene>.png. No resizing, alignment, mask or tolerance.
 //! cargo run -p oc-render --example pixel_diff -- REFS CAPTURES OUT welcome-dark designer ...
+//! Add --stable before REFS to require independent -repeat.png frames from both sides.
 //! Exit 0: identical RGBA8, 1: differences, 2: missing/incompatible evidence or I/O error.
 use image::{Rgb, RgbImage, Rgba, RgbaImage};
 use std::error::Error;
@@ -47,9 +48,31 @@ fn capture(path: &Path) -> Result<(RgbaImage, blake3::Hash), Box<dyn Error>> {
     Ok((image.into_rgba8(), blake3::hash(&bytes)))
 }
 
+fn stable_frame(first: &RgbaImage, path: &Path) -> Result<blake3::Hash, Box<dyn Error>> {
+    let (repeat, hash) = capture(path)?;
+    if first.dimensions() != repeat.dimensions() {
+        return Err(format!("{}: repeat size changed", path.display()).into());
+    }
+    let changed = first
+        .pixels()
+        .zip(repeat.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
+    if changed != 0 {
+        return Err(format!(
+            "{}: unstable capture ({changed} pixels changed)",
+            path.display()
+        )
+        .into());
+    }
+    Ok(hash)
+}
+
 fn run(args: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    let stable = args.first().is_some_and(|s| s == "--stable");
+    let args = if stable { &args[1..] } else { args };
     let [refs, captures, out, scenes @ ..] = args else {
-        return Err("usage: pixel_diff REFS CAPTURES OUT SCENE ...".into());
+        return Err("usage: pixel_diff [--stable] REFS CAPTURES OUT SCENE ...".into());
     };
     if scenes.is_empty()
         || scenes.iter().any(|s| {
@@ -64,11 +87,28 @@ fn run(args: &[String]) -> Result<ExitCode, Box<dyn Error>> {
     let out = Path::new(out);
     std::fs::create_dir_all(out)?;
     let mut report =
-        String::from("scene,width,height,changed,total,peak,original_blake3,capture_blake3\n");
+        String::from("scene,width,height,changed,total,peak,original_blake3,capture_blake3");
+    if stable {
+        report.push_str(",original_repeat_blake3,capture_repeat_blake3");
+    }
+    report.push('\n');
     let mut equal = true;
     for scene in scenes {
         let (a, hash_a) = capture(&Path::new(refs).join(format!("orig-{scene}.png")))?;
         let (b, hash_b) = capture(&Path::new(captures).join(format!("ours-{scene}.png")))?;
+        let repeat = if stable {
+            let left = stable_frame(
+                &a,
+                &Path::new(refs).join(format!("orig-{scene}-repeat.png")),
+            )?;
+            let right = stable_frame(
+                &b,
+                &Path::new(captures).join(format!("ours-{scene}-repeat.png")),
+            )?;
+            format!(",{left},{right}")
+        } else {
+            String::new()
+        };
         let (overlay, heat, changed, peak) =
             compare(&a, &b).map_err(|e| format!("{scene}: {e}"))?;
         overlay.save(out.join(format!("overlay-{scene}.png")))?;
@@ -76,7 +116,7 @@ fn run(args: &[String]) -> Result<ExitCode, Box<dyn Error>> {
         let (w, h) = a.dimensions();
         let total = u64::from(w) * u64::from(h);
         report.push_str(&format!(
-            "{scene},{w},{h},{changed},{total},{peak},{hash_a},{hash_b}\n"
+            "{scene},{w},{h},{changed},{total},{peak},{hash_a},{hash_b}{repeat}\n"
         ));
         println!("{scene}: {changed}/{total} changed, max channel delta {peak}");
         equal &= changed == 0;
@@ -112,6 +152,31 @@ mod tests {
         assert_eq!(overlay[(1, 0)][3], 155);
         assert_ne!(heat[(0, 0)], Rgb([0; 3]));
         assert_eq!(heat[(2, 0)], Rgb([0; 3]));
+    }
+
+    #[test]
+    fn unstable_or_missing_repeat_cannot_pass_even_with_identical_first_frames() {
+        let dir = std::env::temp_dir().join(format!("oc-repeat-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let name = dir.to_string_lossy().into_owned();
+        let args = [
+            "--stable".into(),
+            name.clone(),
+            name.clone(),
+            name,
+            "x".into(),
+        ];
+        let mut frame = RgbaImage::from_pixel(1, 1, Rgba([240, 2, 0, 255]));
+        for file in ["orig-x.png", "ours-x.png", "orig-x-repeat.png"] {
+            frame.save(dir.join(file)).unwrap();
+        }
+        assert!(run(&args).is_err());
+        frame.save(dir.join("ours-x-repeat.png")).unwrap();
+        assert_eq!(run(&args).unwrap(), ExitCode::SUCCESS);
+        frame[(0, 0)][3] -= 1;
+        frame.save(dir.join("ours-x-repeat.png")).unwrap();
+        assert!(run(&args).unwrap_err().to_string().contains("unstable"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
