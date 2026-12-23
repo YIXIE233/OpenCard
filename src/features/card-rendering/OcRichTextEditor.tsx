@@ -1,4 +1,6 @@
-import { cleanup, computed, effect, keymap, pixelRatio, signal, untracked, View } from 'nsh';
+import { cleanup, computed, effect, keymap, pixelRatio, Scroll, signal, untracked, View } from 'nsh';
+import { OcResizeTrack } from '../../components/standard/OcResizeTrack';
+import { formatSelection, richShortcuts } from './richTransactions';
 import type { InputRef } from 'nsh';
 import { Input } from 'nsh/base';
 import { OcNativeImage } from 'opencard-native';
@@ -30,6 +32,11 @@ export interface OcRichTextEditorProps {
   widthMm?: number;
   heightMm?: number;
   fontFamily?: string;
+  fontFamilies?: readonly string[];
+  fontWeight?: string;
+  lineHeightMm?: number;
+  onSave?: (value: string) => void;
+  onCancel?: () => void;
   fontSizeMm?: number;
   color?: string;
   scope?: string;
@@ -87,11 +94,12 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
   effect(() => {
     const cfg = JSON.stringify({ zoom: zoomNow(), dpr: pixelRatio(), projectRoot: props.projectRoot ?? '', scope: props.scope,
       widthMm: props.widthMm, heightMm: props.heightMm, fontFamily: props.fontFamily,
-      fontSizeMm: props.fontSizeMm, color: props.color });
+      fontSizeMm: props.fontSizeMm, color: props.color ?? '#24292f', fontWeight: props.fontWeight, lineHeightMm: props.lineHeightMm });
     untracked(() => act(h => h.configure(cfg)));
   });
 
-  cleanup(() => handle.dispose());
+  let disposed = false;
+  cleanup(() => { disposed = true; handle.dispose(); });
 
   // Caret blink is the only repeating UI work, only while focused and
   // outside an IME composition.
@@ -190,8 +198,7 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
       backspace: () => act((h) => h.deleteBackward()),
       delete: () => act((h) => h.deleteForward()),
       enter: () => onEnter(),
-      'ctrl+z': () => act((h) => h.undo()),
-      'ctrl+y': () => act((h) => h.redo()),
+      ...richShortcuts(s, act, () => !disposed && focusedS() && !imeBusy() && !sourceMode() && !bindingS(), error.set),
       escape: () => act((h) => h.clearPreview()),
     };
     return keymap.bind(shortcuts, opts);
@@ -324,7 +331,6 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
         onCompositionChange={(e) => handleComposition(e.composing, e.text)}
         onChange={(e) => acceptSink(e.value)}
       />
-      <OcScaleBar zoom={zoomNow()} />
       {bubbleText() !== null ? (
         <View testID="richtext-bubble" onPress={() => openDraft(bubbleMode(), -1, bubbleText() ?? '')}
           style={{
@@ -358,34 +364,48 @@ export function OcRichTextEditor(props: OcRichTextEditorProps) {
           borderWidth: hairline(), borderColor: theme.color('border-default'),
           borderRadius: theme.number('radius-control'),
         }}
-        onChange={(e) => sourceDraftS.set(e.value)} />
+        onChange={(e) => { sourceDraftS.set(e.value); props.onChange?.(e.value); }} />
     </View>
   );
 
-  return (
-    <View testID={props.testID} style={{ alignSelf: 'flex-start', gap: theme.number('space-xs') }}>
-      <RichTextToolbar snapshot={s()} pickerSlot={props.pickerSlot}
-        onUndo={() => act((h) => h.undo())} onRedo={() => act((h) => h.redo())}
-        onFormat={(kind) => act((h) => h.toggleFormat(kind))}
-        onInsertBinding={() => openFromToolbar('binding')}
-        onInsertIcon={() => openFromToolbar('icon')}
-        onPreviewColor={(c, bg) => act((h) => h.previewColor(c, bg))}
-        onClearPreview={() => act((h) => h.clearPreview())}
-        onCommitPreview={() => act((h) => h.commitPreview())} />
-      <View style={{ flexDirection: 'row', gap: theme.number('space-xs'), alignItems: 'center' }}>
-        <OcButton testID="richtext-mode-rich" size="sm"
-          variant={s()?.mode === 'rich' ? 'soft' : 'ghost'} label={t('propertyEditor.richText.richTextMode')} onPress={() => toRich()} />
-        <OcButton testID="richtext-mode-source" size="sm"
-          variant={s()?.mode === 'source' ? 'soft' : 'ghost'} label={t('propertyEditor.richText.sourceMode')}
-          onPress={() => requestFlush()} />
-        {error() || s()?.layoutError ? <OcText size="xs" tone="danger">{error() || s()?.layoutError}</OcText> : null}
+  const side = signal(320), collapsed = signal(false);
+  const controls = (inspector = false) => <RichTextToolbar snapshot={s()} inspector={inspector}
+    fontSizeMm={props.fontSizeMm} fontFamily={props.fontFamily} color={props.color} fontFamilies={props.fontFamilies}
+    pickerSlot={props.pickerSlot}
+    onUndo={() => act(h => h.undo())} onRedo={() => act(h => h.redo())}
+    onFormat={kind => act(h => h.toggleFormat(kind))}
+    onStyle={command => { const snap = s(); if (snap) formatSelection(snap, command, act); }}
+    onInsertBinding={() => openFromToolbar('binding')} onInsertIcon={() => openFromToolbar('icon')}
+    onPreviewColor={(c, bg) => act(h => h.previewColor(c, bg))}
+    onClearPreview={() => act(h => h.clearPreview())} onCommitPreview={() => act(h => h.commitPreview())} />;
+  const save = () => { if (!imeBusy()) props.onSave?.(sourceMode() ? sourceDraftS() : lastSource); };
+  return <View testID={props.testID} style={{ flex: 1, flexDirection: 'row', minWidth: 0, minHeight: 0 }}>
+    <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
+      {!sourceMode() && controls()}
+      <View style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: theme.color('bg-raised') }}>
+        <Scroll testID="rich-scroll" style={{ flex: 1, minHeight: 0, padding: 8 }}>
+          {sourceMode() ? sourceView() : richView()}
+          {diagnosticLines().map(line => <OcText size="xs" tone="danger" mono>{line}</OcText>)}
+        </Scroll>
+        {!sourceMode() && <OcScaleBar zoom={zoomNow()} />}
       </View>
-      {sourceMode() ? sourceView() : richView()}
-      {(s()?.diagnostics ?? []).length > 0 ? (
-        <View>{diagnosticLines().map((line, i) => (
-          <OcText size="xs" tone="danger" mono>{line}</OcText>
-        ))}</View>
-      ) : null}
+      <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', height: 40, paddingHorizontal: 6 }}>
+        <OcButton testID="richtext-mode-rich" size="sm" active={!sourceMode()} iconOnly icon="mdiFormatText"
+          accessibilityLabel={t('propertyEditor.richText.richTextMode')} onPress={toRich} />
+        <OcButton testID="richtext-mode-source" size="sm" active={sourceMode()} iconOnly icon="mdiCodeTags"
+          accessibilityLabel={t('propertyEditor.richText.sourceMode')} onPress={requestFlush} />
+        <OcText size="xs" truncate style={{ flex: 1 }} tone="danger">{error() || s()?.layoutError || ''}</OcText>
+        {props.onCancel && <OcButton testID="rich-cancel" size="sm" iconOnly icon="mdiClose" iconTone="danger"
+          accessibilityLabel={t('propertyEditor.richText.cancel')} onPress={props.onCancel} />}
+        {props.onSave && <OcButton testID="rich-apply" size="sm" iconOnly icon="mdiCheck" iconTone="success"
+          disabled={imeBusy()} accessibilityLabel={t('propertyEditor.richText.confirm')} onPress={save} />}
+      </View>
     </View>
-  );
+    {props.onSave && !sourceMode() && <>
+      <OcResizeTrack orientation="vertical" direction="reverse" minimum={240} maximum={440} value={side()}
+        label={t('propertyEditor.richText.toggleProperties')} onUpdateValue={side.set}
+        onDoubleClick={() => collapsed.set(!collapsed())} />
+      {!collapsed() && <View style={{ width: side(), minHeight: 0 }}>{controls(true)}</View>}
+    </>}
+  </View>;
 }

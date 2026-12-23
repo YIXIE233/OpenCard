@@ -50,8 +50,9 @@ export function RichTextField(props: RichTextFieldProps) {
       </View>
       <OcDialog
         open={open()}
-        title={props.title}
-        size="lg"
+        title={t('propertyEditor.fields.content')}
+        size="xl"
+        scrollable={false}
         heightMode="fixed"
         height="workspace"
         padded={false}

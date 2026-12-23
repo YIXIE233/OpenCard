@@ -41,6 +41,8 @@ export interface RevisionPair {
 export interface DesignerProjection {
   readonly rev: string;
   readonly title: string;
+  readonly fileName?: string;
+  readonly version?: string;
   readonly widthMm: number;
   readonly heightMm: number;
   readonly face: CardFace;
@@ -89,6 +91,9 @@ export interface ViewportSlotProps {
   readonly selected: readonly string[];
   readonly readonly: boolean;
   readonly options: ViewportOptions;
+  readonly miniature?: boolean;
+  readonly interactiveViewport?: boolean;
+  readonly readOnlyDocument?: boolean;
   onZoom(zoom: number): void;
   onSelect(ids: readonly string[]): void;
   onStatus(message: string): void;
@@ -116,4 +121,12 @@ export interface CardDesignEditorProps {
   editText?: () => void;
   ports: CardDesignerPorts;
   registerApi?: (api: DesignerApi | null) => void;
+  dotGridSpacingMm?: 0 | 2.5 | 5 | 10;
+  alignmentSnappingEnabledByDefault?: boolean;
+  structureTreeScrollToSelection?: boolean;
+  showSelectionPositionOnMove?: boolean;
+  showSelectionSizeOnResize?: boolean;
+  interactiveViewport?: boolean;
+  readOnlyDocument?: boolean;
+  dataTableFieldMenuMode?: 'category' | 'expanded';
 }

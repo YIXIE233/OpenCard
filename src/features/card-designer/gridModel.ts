@@ -71,7 +71,7 @@ function fieldId(row: Pick<GridField, 'blockId' | 'fieldKey'>) {
   return row.blockId.length + ':' + row.blockId + row.fieldKey;
 }
 
-export const FIELD_WIDTH = 174;
+export const FIELD_WIDTH = 232;
 export const TAIL_WIDTH = 48;
 export const HEADER_HEIGHT = 36;
 export const REVEAL_MS = 1600;
@@ -100,7 +100,7 @@ export function columnMetrics(columns: readonly GridColumn[], dpr: number) {
   const edges = [0];
   let sum = 0;
   const slots = columns.map((column, i) => {
-    sum += Math.max(96, column.width ?? 150);
+    sum += Math.max(96, column.width ?? 260);
     edges.push(Math.round(sum * dpr) / dpr);
     index.set(column.cardId, i);
     return { column, left: FIELD_WIDTH + edges[i], width: edges[i + 1] - edges[i] };

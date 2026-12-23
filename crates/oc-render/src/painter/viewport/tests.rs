@@ -180,6 +180,32 @@ fn located(kind: BlockKind, id: &str, x: &str, y: &str, fields: &[(&str, &str)])
     item
 }
 
+#[test]
+fn tutorial_zero_ink_width_tracks_requested_weight_at_both_sizes() {
+    use crate::painter::text_block::{layout_text_block, paint_text_block};
+    use crate::text::rich::RichMode;
+    let port = FixturePort(Arc::from(&include_bytes!("../../../../../assets/fonts/JetBrainsMono-numeric.ttf")[..]));
+    for size in [34.0_f32, 7.0] {
+        let render = |weight: &str| {
+            let mut b = CardBlock::defaults(BlockKind::Text);
+            b.fields.insert("fontWeight".into(), weight.into());
+            b.fields.insert("fontSize".into(), format!("{size}mm").into());
+            let layout = layout_text_block(&b, "0", size, size * 2.0, &port, "project", RichMode::Print).unwrap();
+            let scale = 320.0 / size;
+            let mut image = tiny_skia::Pixmap::new(320, 640).unwrap();
+            paint_text_block(&mut image, tiny_skia::Transform::from_scale(scale, scale), &layout, &port, "project", "");
+            // Measure the outer left stem away from the centre dot of the zero.
+            let rows: Vec<_> = image.pixels().chunks_exact(320)
+                .filter(|row| row.iter().any(|p| p.alpha() >= 128)).collect();
+            let row = rows[rows.len() * 2 / 5];
+            row.iter().skip_while(|p| p.alpha() < 128).take_while(|p| p.alpha() >= 128).count() as i32
+        };
+        let regular = render("normal");
+        let bold = render("bold");
+        assert!(regular > 0 && (10..=13).contains(&(bold - regular)), "{size}mm: {regular} -> {bold}");
+    }
+}
+
 fn rich_scene() -> Proof {
     let mut parent = located(
         BlockKind::SimpleContainer,

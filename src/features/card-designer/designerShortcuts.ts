@@ -20,7 +20,7 @@ export function shortcuts(ctx: ShortcutContext): DesignerApi['shortcut'] {
   return (scope, key, mod, shift) => {
     if (ctx.blocked() || ctx.table()) return false;
     const state = ctx.read();
-    const input = { key, ctrlKey: mod, shiftKey: shift };
+    const input = { key, ctrlKey: mod, shiftKey: key === '+' ? true : shift };
     const selected = state.layers.find(item => item.id === state.selected[0]);
     const flow = state.layers.some(item => selected?.parentId === item.id && item.type === 'flow-container-block');
     for (const command of SHORTCUT_REGISTRY) {

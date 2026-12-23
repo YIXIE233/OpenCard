@@ -1,4 +1,5 @@
 import { View } from 'nsh';
+import { t } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { useOcTheme } from '../../theme/ThemeProvider';
@@ -17,7 +18,7 @@ export function ExportProfileManager(props: ExportProfileManagerProps) {
   const theme = useOcTheme();
   return (
     <View style={{ gap: theme.number('space-2xs'), minWidth: 0 }}>
-      <ExportSectionTitle title="Export profiles" />
+      <ExportSectionTitle title={t('projectExport.profiles')} />
       <Each of={props.profiles} key={profile => profile.id}>
         {profile => (
           <View style={{
@@ -38,7 +39,7 @@ export function ExportProfileManager(props: ExportProfileManagerProps) {
         )}
       </Each>
       <OcButton
-        label="New profile"
+        label={t('projectExport.newProfile')}
         variant="outline"
         disabled={props.disabled}
         onPress={() => props.onCreate()}

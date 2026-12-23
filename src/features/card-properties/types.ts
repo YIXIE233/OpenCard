@@ -244,6 +244,9 @@ export interface CardPropertiesProps {
   bindingCandidates?: readonly BindingCandidate[];
   richTextSlot?: RichTextSlot;
   sortMode?: 'category' | 'alphabetical';
+  compact?: boolean;
+  deleteMode?: boolean;
+  editDefinition?: (field: CardFieldProjection) => void;
   showHidden?: boolean;
   // Show the ReadAt source line under field labels (default true when present).
   showReadAt?: boolean;

@@ -8,6 +8,7 @@ use crate::text::rich::{
     RichLayoutResult, RichMode, RichResolvers, ShadowPaint, layout_rich_document,
 };
 use oc_domain::card::CardBlock;
+use read_fonts::TableProvider;
 use skrifa::FontRef;
 use tiny_skia::{
     Color, FillRule, LineJoin, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke,
@@ -136,10 +137,19 @@ pub fn paint_text_block(
     // Pass 2. A run's entire silhouette (including stroke and rules) casts one shadow.
     let mut runs = Vec::new();
     for line in &layout.lines {
-        for glyphs in layout.glyphs[line.glyph_start..line.glyph_end]
-            .chunk_by(|a, b| a.style == b.style && a.angle_rad == b.angle_rad)
+        for glyphs in layout.glyphs[line.glyph_start..line.glyph_end].chunk_by(|a, b| {
+            a.style == b.style
+                && a.angle_rad == b.angle_rad
+                && a.font.face_index == b.font.face_index
+                && std::sync::Arc::ptr_eq(&a.font.bytes, &b.font.bytes)
+        })
         {
             let style = &glyphs[0].style;
+            let embolden = needs_synthetic_bold(&glyphs[0]).then(|| Stroke {
+                width: style.font_size * 0.035,
+                line_join: LineJoin::Round,
+                ..Default::default()
+            });
             let mut ink = PathBuilder::new();
             let mut rules = PathBuilder::new();
             for g in glyphs {
@@ -159,7 +169,7 @@ pub fn paint_text_block(
                     Some((
                         color(&s.color)?,
                         Stroke {
-                            width: s.width * 2.0,
+                            width: s.width * 2.0 + embolden.as_ref().map_or(0.0, |b| b.width),
                             line_join: LineJoin::Round,
                             ..Default::default()
                         },
@@ -171,12 +181,13 @@ pub fn paint_text_block(
                 if let Some(ref r) = rules {
                     bounds = bounds.join(&r.bounds()).unwrap_or(bounds);
                 }
-                let margin = stroke.as_ref().map_or(0.0, |(_, s)| s.width * 0.5);
+                let outer = stroke.as_ref().map(|(_, s)| s).or(embolden.as_ref());
+                let margin = outer.map_or(0.0, |s| s.width * 0.5);
                 if let Some((mut mask, t)) = surface(bounds, margin, transform) {
                     let mut paint = Paint::default();
                     paint.set_color(Color::WHITE);
                     mask.fill_path(&path, &paint, FillRule::Winding, t, None);
-                    if let Some((_, s)) = &stroke {
+                    if let Some(s) = outer {
                         mask.stroke_path(&path, &paint, s, t, None);
                     }
                     if let Some(r) = &rules {
@@ -190,7 +201,7 @@ pub fn paint_text_block(
                 paint.set_color(c);
                 dst.stroke_path(&path, &paint, &s, transform, None);
             }
-            runs.push((style, path, rules));
+            runs.push((style, path, rules, embolden));
         }
     }
     let atoms: Vec<_> = layout
@@ -201,7 +212,10 @@ pub fn paint_text_block(
 
     // Pass 3. Canvas repeat uses one source pixel per local coordinate unit.
     let mut tiles = std::collections::HashMap::new();
-    for (style, path, _) in &runs {
+    for (style, path, _, embolden) in &runs {
+        if let Some(stroke) = embolden {
+            dst.stroke_path(path, &solid(style), stroke, transform, None);
+        }
         let source = style.fill_source.as_deref().unwrap_or(fill_tile);
         if !source.is_empty()
             && let Some(tile) = tiles
@@ -225,7 +239,7 @@ pub fn paint_text_block(
     }
 
     // Pass 4. Draw rules last, over glyphs and inline images.
-    for (style, _, rules) in runs {
+    for (style, _, rules, _) in runs {
         if let Some(path) = rules {
             dst.fill_path(&path, &solid(style), FillRule::Winding, transform, None);
         }
@@ -236,6 +250,18 @@ fn solid(style: &ResolvedStyle) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color(color(&style.color).unwrap_or(Color::BLACK));
     paint
+}
+
+// The system fallback cache is coverage-based. Its resident face can be
+// regular even when the shaped run requests bold. Never thicken a bold face twice.
+fn needs_synthetic_bold(glyph: &PositionedGlyph) -> bool {
+    if glyph.style.weight != FontWeight::Bold {
+        return false;
+    }
+    FontRef::from_index(&glyph.font.bytes, glyph.font.face_index)
+        .ok()
+        .and_then(|face| face.os2().ok().map(|os2| os2.us_weight_class()))
+        .is_none_or(|weight| weight < 600)
 }
 
 fn decorations(g: &PositionedGlyph, b: &mut PathBuilder) {

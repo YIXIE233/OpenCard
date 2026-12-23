@@ -11,6 +11,10 @@ import type { OverlayGuide, OverlayPoint } from './selectionOverlay';
 
 export interface NodeGeometry {
   id: string;
+  parentId?: string | null;
+  transformCenter?: WorldPoint;
+  worldMatrix?: number[];
+  worldAnchor?: WorldPoint;
   obbCorners: WorldPoint[];
   rotationDeg: number;
   worldAabb: { x: number; y: number; width: number; height: number };
@@ -18,6 +22,7 @@ export interface NodeGeometry {
 }
 
 export interface OverlayPreviewLike {
+  resizeCorners?: CornerTuple;
   dxDip: number;
   dyDip: number;
   rotateDeltaDeg: number;
@@ -44,15 +49,28 @@ export function cornersFromGeometry(geom: NodeGeometry, cam: Camera): CornerTupl
 }
 
 /** Screen positions of the 8 handles, the rotate knob and the centre. */
-export function handleScreenPositions(corners: CornerTuple): Record<string, OverlayPoint> {
+export function anchorInWorld(geom: NodeGeometry, parent?: NodeGeometry): WorldPoint {
+  const p = geom.transformCenter;
+  if (!p || (geom.parentId && !parent?.worldMatrix)) return centerOf(geom.obbCorners);
+  if (!parent?.worldMatrix) return p;
+  const [a, b, c, d, e, f] = parent.worldMatrix;
+  return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
+}
+
+export function anchorOnScreen(geom: NodeGeometry, cam: Camera) {
+  const p = geom.worldAnchor ?? anchorInWorld(geom);
+  return worldToScreen(cam, p.x, p.y);
+}
+
+export function handleScreenPositions(corners: CornerTuple, anchor?: OverlayPoint): Record<string, OverlayPoint> {
   const [lt, rt, rb, lb] = corners;
   const mid = (a: OverlayPoint, b: OverlayPoint) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  const center = centerOf(corners);
+  const center = anchor ?? centerOf(corners);
   const topMid = mid(lt, rt);
-  const len = Math.hypot(topMid.x - center.x, topMid.y - center.y) || 1;
+  const len = Math.hypot(rt.x - lt.x, rt.y - lt.y) || 1;
   const knob = {
-    x: topMid.x + ((topMid.x - center.x) / len) * 44,
-    y: topMid.y + ((topMid.y - center.y) / len) * 44,
+    x: center.x + ((rt.y - lt.y) / len) * 44,
+    y: center.y - ((rt.x - lt.x) / len) * 44,
   };
   return { lt, t: topMid, rt, r: mid(rt, rb), rb, b: mid(lb, rb), lb, l: mid(lt, lb), knob, center };
 }
@@ -63,13 +81,14 @@ export function previewCorners(
   pv: OverlayPreviewLike | null,
   kind: string | null,
   handleName: string,
+  anchor?: OverlayPoint,
 ): CornerTuple {
   if (!pv || !kind) return base;
   let pts = base.map((p) => ({ ...p }));
   if (kind === 'move') {
     pts = pts.map((p) => ({ x: p.x + pv.dxDip, y: p.y + pv.dyDip }));
   } else if (kind === 'rotate' && pv.rotateDeltaDeg !== 0) {
-    const c = centerOf(pts);
+    const c = anchor ?? centerOf(pts);
     const rad = (pv.rotateDeltaDeg * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
@@ -78,6 +97,7 @@ export function previewCorners(
       y: c.y + (p.x - c.x) * sin + (p.y - c.y) * cos,
     }));
   } else if (kind === 'resize') {
+    if (pv.resizeCorners) return pv.resizeCorners;
     const edge = (axis: 1 | 3, start: string, end: string, a: number[], b: number[]) => {
       if (!handleName.includes(start) && !handleName.includes(end)) return;
       const dx = base[axis].x - base[0].x, dy = base[axis].y - base[0].y;

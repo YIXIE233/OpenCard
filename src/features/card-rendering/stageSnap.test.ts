@@ -1,5 +1,43 @@
 import { expect, test } from 'nsh/test';
 import { snapMove } from './snapGuides';
+import { DIP_PER_MM, fitCamera, wheelPixels } from './cameraMath';
+import { resizeGeometry } from './resizeGeometry';
+import { anchorInWorld, handleScreenPositions } from './stageGeometry';
+import type { CornerTuple, NodeGeometry } from './stageGeometry';
+
+test('dock insets fit the tutorial card, wheel deltas use line and page units before clamping', () => {
+  const camera = fitCamera(63, 88, 1100, 828, 32, { left: 286, right: 286 });
+  expect(Math.round(camera.zoom * 100)).toBe(195);
+  expect(Math.round(camera.panX)).toBe(318);
+  expect(wheelPixels(-2, 'lines', 740)).toBe(-32);
+  expect(wheelPixels(1, 'pages', 740)).toBe(240);
+  expect(wheelPixels(-2000, 'points', 740)).toBe(-240);
+});
+
+const cam = { zoom: 10 / DIP_PER_MM, panX: 0, panY: 0 };
+const bounds: CornerTuple = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }];
+const free = { x: false, y: false };
+test('resize snaps only the grabbed edge; preview and local commit share the 8/12 DIP hysteresis', () => {
+  const resize = (dx: number, locks = free) => resizeGeometry(bounds, cam,
+    { edge: 'r', dx, dy: 6, symmetric: false, proportional: false }, [{ x: 12, y: 0, w: 20, h: 10 }], locks);
+  const hit = resize(12);
+  expect(hit.dx).toBe(2);
+  expect(hit.corners[2]).toEqual({ x: 120, y: 50 });
+  expect(hit.locks).toEqual({ x: true, y: false });
+  expect(resize(9, hit.locks).dx).toBe(2);
+  expect(resize(7, hit.locks).guides.length).toBe(0);
+});
+
+test('rotated Shift+Alt edge resize keeps centre and ratio; parent-space anchor controls the dial', () => {
+  const rotated = bounds.map(p => ({ x: -p.y, y: p.x })) as CornerTuple;
+  const r = resizeGeometry(rotated, cam, { edge: 'r', dx: 0, dy: 10, symmetric: true, proportional: true }, [], free);
+  expect(r.corners[0]).toEqual({ x: 5, y: -10 });
+  expect(r.corners[2]).toEqual({ x: -55, y: 110 });
+  const anchor = anchorInWorld({ parentId: 'p', transformCenter: { x: 10, y: 20 } } as NodeGeometry,
+    { worldMatrix: [0, 1, -1, 0, 30, 40] } as NodeGeometry);
+  expect(anchor).toEqual({ x: 10, y: 50 });
+  expect(handleScreenPositions(rotated, anchor).knob).toEqual({ x: 54, y: 50 });
+});
 import type { SnapRect } from './snapGuides';
 
 // At 10 NSH layout points/mm: enter = 0.8mm, release = 1.2mm.

@@ -1,4 +1,5 @@
-import { signal, View } from 'nsh';
+import { Clipboard, signal, View } from 'nsh';
+import { OcContextMenu, useOcContextMenu } from '../../components/standard/OcContextMenu';
 import { t } from '../../foundation/i18n';
 import { OcButton } from '../../components/base/OcButton';
 import { OcIcon } from '../../components/base/OcIcon';
@@ -54,6 +55,7 @@ function isResettable(projection: CardFieldProjection, disabled: boolean): boole
 }
 
 function FieldRow(props: {
+  compact?: boolean; deleteMode?: boolean; editDefinition?: CardPropertiesProps['editDefinition'];
   projection: CardFieldProjection;
   disabled?: boolean;
   showReadAt: boolean;
@@ -68,23 +70,44 @@ function FieldRow(props: {
   const disabled = () => props.disabled || def.readonly;
   const badge = () => originBadge(props.projection, props.labels);
   const customField = def.category === 'customFields';
+  const menu = useOcContextMenu();
+  const removable = () => !disabled() && !def.unremovable;
+  const remove = () => props.onIntent({ type: customField ? 'remove-custom-field' : 'remove-field',
+    key: props.recordKey, fieldKey: def.key });
+  const reset = () => props.onIntent({ type: 'reset-value', key: props.recordKey, fieldKey: def.key });
   const readAt = () => props.showReadAt ? props.projection.readAt : undefined;
   const jump = () => {
     const at = readAt();
     if (at) props.onIntent({ type: 'jump-to-source', key: props.recordKey, fieldKey: def.key, readAt: at });
   };
   return (
-    <View style={{ gap: theme.number('space-2xs'), minWidth: 0 }}>
+    <View style={{ gap: theme.number('space-2xs'), minWidth: 0,
+      flexDirection: props.compact ? 'row' : 'column', alignItems: props.compact ? 'center' : 'stretch' }}
+      onContextMenu={e => menu.trigger(e, () => [
+        { key: 'copy', title: t('propertyEditor.actions.copyFieldKey', { key: def.key }) },
+        { key: 'reset', title: t('propertyEditor.actions.reset'), disabled: !isResettable(props.projection, !!props.disabled) },
+        { key: 'delete', title: t('propertyEditor.actions.delete'), disabled: !removable() },
+        ...(customField && props.editDefinition ? [{ key: 'edit', title: t('propertyEditor.customFields.edit'),
+          disabled: disabled() }] : []),
+      ], key => {
+        if (key === 'copy') void Clipboard.writeText(def.key);
+        if (key === 'reset') reset();
+        if (key === 'delete') remove();
+        if (key === 'edit') props.editDefinition?.(props.projection);
+      })}>
+      <OcContextMenu menu={menu} />
       <View style={{
+        width: props.compact ? '36%' : undefined,
         flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'),
       }}>
-        <OcText size="sm" tone={def.readonly ? 'muted' : 'default'}>{def.title}</OcText>
-        {badge() ? (
+        {props.compact && <OcIcon name={def.fieldType === 'number' ? 'mdiNumeric' : 'mdiFormatText'} size="sm" />}
+        <OcText size="sm" truncate tone={def.readonly ? 'muted' : 'default'}>{def.title}</OcText>
+        {!props.compact && badge() ? (
           <OcText size="xs" tone={badge()!.tone}>{badge()!.text}</OcText>
         ) : null}
         {props.projection.invalid ? <OcText size="xs" tone="danger">{t('editorUi.invalid')}</OcText> : null}
         <View style={{ flex: 1 }} />
-        {isResettable(props.projection, !!props.disabled) ? (
+        {!props.compact && isResettable(props.projection, !!props.disabled) ? (
           <OcButton
             variant="ghost"
             iconOnly
@@ -96,7 +119,7 @@ function FieldRow(props: {
             })}
           />
         ) : null}
-        {customField && !def.unremovable ? (
+        {!props.compact && customField && !def.unremovable ? (
           <OcButton
             variant="ghost"
             iconOnly
@@ -114,6 +137,7 @@ function FieldRow(props: {
           {readAt()!.readOrigin + ' → ' + readAt()!.writeTarget + ' · ' + readAt()!.resourceScope}
         </OcText>
       </View> : null}
+      <View style={{ flex: props.compact ? 1 : undefined, minWidth: 0 }}>
       <FieldControl
         projection={props.projection}
         disabled={disabled()}
@@ -134,11 +158,18 @@ function FieldRow(props: {
           type: 'request-resource-picker', key: props.recordKey, fieldKey: def.key, kind, index,
         })}
       />
+      </View>
+      {props.compact && <OcButton size="sm" iconOnly variant="ghost"
+        icon={props.deleteMode ? 'mdiTrashCanOutline' : 'mdiUndoVariant'}
+        accessibilityLabel={t('propertyEditor.actions.' + (props.deleteMode ? 'delete' : 'reset')) + ' ' + def.title}
+        disabled={props.deleteMode ? !removable() : !isResettable(props.projection, !!props.disabled)}
+        onPress={() => props.deleteMode ? remove() : reset()} />}
     </View>
   );
 }
 
 function CategorySection(props: {
+  compact?: boolean; deleteMode?: boolean; editDefinition?: CardPropertiesProps['editDefinition'];
   group: CategoryGroup;
   theme: OcTheme;
   disabled?: boolean;
@@ -157,7 +188,7 @@ function CategorySection(props: {
   const adding = signal(false);
   const addable = () => (props.addableFields ?? []).filter((f) => f.category === group().id);
   return (
-    <View style={{ gap: theme.number('space-xs') }}>
+    <View style={{ gap: props.compact ? 3 : theme.number('space-xs') }}>
       <View style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'),
         paddingBottom: theme.number('space-2xs'),
@@ -203,6 +234,7 @@ function CategorySection(props: {
         <Each of={group().fields} key={(f) => props.recordKey + ':' + f.definition.key + ':' + f.definition.fieldType}>
           {(field) => (
             <FieldRow
+              compact={props.compact} deleteMode={props.deleteMode} editDefinition={props.editDefinition}
               projection={field()}
               disabled={props.disabled}
               showReadAt={props.showReadAt}
@@ -264,6 +296,7 @@ export function CardProperties(props: CardPropertiesProps) {
       <Each of={groups()} key={(g) => g.id}>
         {(group) => (
           <CategorySection
+            compact={props.compact} deleteMode={props.deleteMode} editDefinition={props.editDefinition}
             group={group()}
             theme={theme}
             disabled={props.disabled}

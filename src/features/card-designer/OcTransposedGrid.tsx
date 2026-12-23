@@ -4,6 +4,7 @@ import { OcButton } from '../../components/base/OcButton';
 import { OcText } from '../../components/base/OcText';
 import { t } from '../../foundation/i18n';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import { OcResizeHandle } from '../../components/standard/OcResizeHandle';
 import {
   columnMetrics, FIELD_WIDTH, HEADER_HEIGHT, nearestOffset, REVEAL_MS, rowHeight, rowKey, rowMetrics, sameCell,
   TAIL_WIDTH, visibleColumns,
@@ -25,6 +26,7 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
   const offset = signal(0);
   const width = signal(640);
   const height = signal(240);
+  const customWidths = signal<Record<string, number>>({});
   const lease = signal<GridLease | null>(null);
   const draft = signal('');
   let modified = false;
@@ -34,7 +36,9 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
   let vertical: ListRef | undefined;
   let top = 0;
 
-  const columns = computed(() => columnMetrics(props.ports.columns(), pixelRatio() || 1));
+  const columns = computed(() => columnMetrics(props.ports.columns().map(column => ({
+    ...column, width: customWidths()[column.cardId] ?? column.width ?? 260,
+  })), pixelRatio() || 1));
   const contentWidth = () => Math.max(width(), columns().tail + TAIL_WIDTH);
   const visible = computed(() => visibleColumns(columns(), offset(), width()));
   const expanded = computed(() => lease()?.multiline ? lease()?.cell : undefined);
@@ -156,20 +160,12 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
   };
 
   return <View testID="transposed-grid" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6,
-      height: lease()?.multiline ? 70 : 36, backgroundColor: theme.color('bg-surface') }}>
-      <Each of={lease() ? [lease()!] : []}>{entry =>
+    <Each of={lease() ? [lease()!] : []}>{entry =>
+      <View style={{ height: entry().multiline ? 70 : 36, backgroundColor: theme.color('bg-surface') }}>
         <GridEditBar lease={entry()} draft={draft()} finish={finish}
           onDraft={value => { if (entry() === lease()) { modified = true; draft.set(value); } }} />
-      }</Each>
-      {!lease() ? <OcText truncate size="sm" tone="muted" style={{ flex: 1 }}>
-        {t('cardDesigner.dataTable.title') + ' · ' + columns().slots.length + ' × ' + rows().length}
-      </OcText> : null}
-      <OcButton size="sm" label="XLSX ↑" testID="grid-export" accessibilityLabel={t('cardDesigner.dataTable.exportWorkbook')}
-        onPress={() => run({ type: 'exportWorkbook' })} />
-      <OcButton size="sm" label="XLSX ↓" testID="grid-import" accessibilityLabel={t('cardDesigner.dataTable.importWorkbook')}
-        disabled={props.readonly} onPress={() => run({ type: 'importWorkbook' })} />
-    </View>
+      </View>
+    }</Each>
     <Scroll testID="grid-x" horizontal scrollValue={x} ref={node => { horizontal = node; }}
       onScroll={event => offset.set(event.offset.x)} style={{ flex: 1 }}
       onLayout={e => { width.set(e.bounds.size.width); height.set(e.bounds.size.height); }}>
@@ -181,6 +177,14 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
               style={{ position: 'absolute', left: slot().left, width: slot().width, height: HEADER_HEIGHT,
                 paddingHorizontal: 8, justifyContent: 'center', borderWidth: hairline(), borderColor: theme.color('border-default') }}>
               <OcText truncate bold size="sm">{slot().column.label}</OcText>
+              <OcResizeHandle testID={'grid-column-resize:' + slot().column.cardId}
+                label={t('cardDesigner.dataTable.resizeColumn', { title: slot().column.label })}
+                orientation="vertical" appearance="invisible" minimum={120} maximum={640}
+                value={slot().width} unitsPerPixel={1} disabled={props.readonly}
+                onUpdateValue={value => customWidths.update(current => ({
+                  ...current, [slot().column.cardId]: Math.round(value),
+                }))}
+                style={{ position: 'absolute', right: -4, top: 0, bottom: 0, zIndex: 1, width: 8 }} />
             </View>
           }</Each>
           <OcButton testID="grid-add" label="+" disabled={props.readonly} accessibilityLabel={t('cardDesigner.dataTable.addInstance')}

@@ -188,7 +188,7 @@ export function OcstateStage(props: OcstateStageProps) {
     onPanResponderMove: (e: GestureResponderEvent) => {
       const dx = e.pageX - dragStartX;
       const dy = e.pageY - dragStartY;
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      if (Math.hypot(dx, dy) > 4) moved = true;
       if (moved) {
         panX.set(panStartX + dx);
         panY.set(panStartY + dy);
@@ -205,7 +205,8 @@ export function OcstateStage(props: OcstateStageProps) {
   });
 
   const handleWheel = (event: WheelEvent): void => {
-    const delta = Math.max(-240, Math.min(240, event.delta.y * (event.deltaMode === 'lines' ? 40 : 1)));
+    const mode = String(event.deltaMode);
+    const delta = Math.max(-240, Math.min(240, event.delta.y * (mode === 'lines' ? 16 : mode === 'pages' ? viewH() : 1)));
     if (!delta) return;
     zoomAt(scale() * Math.exp(-0.0015 * delta), event.position.x, event.position.y);
   };
@@ -275,6 +276,7 @@ export function OcstateStage(props: OcstateStageProps) {
           })}
           focusable
           onKeyDown={handleKeyDown}
+          onPress={e => { if (e.clickCount === 2) fit(); }}
           onWheel={handleWheel}
           onLayout={(e) => { viewW.set(e.bounds.size.width); viewH.set(e.bounds.size.height); }}
           style={{

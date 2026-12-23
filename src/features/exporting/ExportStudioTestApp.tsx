@@ -92,4 +92,6 @@ export function ExportStudioTestApp() {
   );
 }
 
+import { setLocale } from '../../foundation/i18n';
+setLocale('en-US');
 mount(ExportStudioTestApp);
