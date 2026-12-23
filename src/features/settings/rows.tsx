@@ -33,8 +33,9 @@ export function langText(value: SettingsState, zh: string, en: string): string {
 }
 
 export function SectionCard(props: OcCardProps) {
+  const theme = useOcTheme();
   return <OcCard {...props} variant="plain">
-    <View style={{ gap: 8 }}>{props.children}</View>
+    <View style={{ gap: theme.number('space-2xs') }}>{props.children}</View>
   </OcCard>;
 }
 
@@ -67,8 +68,8 @@ export function SettingRow(props: RowProps) {
       ref={node => { if (props.rowKey) register(props.rowKey, node); }}
       testID={props.testID}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: theme.number('space-md'),
-        minHeight: 50, justifyContent: 'space-between',
+        flexDirection: 'row', alignItems: 'center', gap: theme.number('space-lg'),
+        minHeight: 54, justifyContent: 'space-between',
         borderRadius: theme.number('radius-control'),
         backgroundColor: 'transparent',
       }}

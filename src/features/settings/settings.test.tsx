@@ -69,6 +69,10 @@ test('collaboration edits author on commit and owns both identity and project ac
   expect(app.layout('role:adjustable[自动保存间隔]')!.width).toBe(220);
   await app.press('协作');
   await app.waitFor('settings-vc-project');
+  // Subtract the header-only card: reference rows are 54px each, with 4px only between rows.
+  const frame = app.layout('settings-vc-project')!.height;
+  expect(app.layout('settings-vc-identity')!.height - frame).toBe(54);
+  expect(app.layout('settings-vc-committer')!.height - frame).toBe(3 * 54 + 2 * 4);
   await app.clear('作者 ID');
   await app.type('作者 ID', 'Author.One');
   has(await app.texts('state'), 'key=publisher-test01');
