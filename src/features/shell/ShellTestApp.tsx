@@ -27,6 +27,11 @@ function TestShell() {
   }));
   for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
   if (!host.params.projectAtStart) store.closeProject();
+  if (host.params.reopenLastProject) {
+    const path = typeof host.params.reopenLastProject === 'string' ? host.params.reopenLastProject : 'C:/Cards';
+    store.updateProjects({ lastProject: path });
+    store.updateSettings({ ...store.state().settings, reopenLastProject: true });
+  }
   const dirty = signal(true);
   const resets = signal(0);
   const adapted = signal('');
@@ -44,6 +49,8 @@ function TestShell() {
         onClearCache: () => {},
       },
       chooseFolder: () => 'C:/Cards',
+      canOpenProject: path => path === 'C:/Cards',
+      openProject: path => ({ path }),
       openExternal: uris => ({ tabs: uris.map(uri => exampleTab(uri.split('/').pop()!)) }),
       workspace: {
         exportPage: () => <View testID="profile-manager" style={{ flex: 1 }}><OcText>Profiles</OcText></View>,
