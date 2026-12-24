@@ -50,7 +50,10 @@ function TestShell() {
       },
       chooseFolder: () => 'C:/Cards',
       canOpenProject: path => path === 'C:/Cards',
-      openProject: path => ({ path }),
+      openProject: path => {
+        if (host.params.failProjectActivation) throw new Error('activation failed');
+        return { path };
+      },
       openExternal: uris => ({ tabs: uris.map(uri => exampleTab(uri.split('/').pop()!)) }),
       workspace: {
         exportPage: () => <View testID="profile-manager" style={{ flex: 1 }}><OcText>Profiles</OcText></View>,

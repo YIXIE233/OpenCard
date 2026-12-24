@@ -19,3 +19,12 @@ test('startup keeps Welcome available when the remembered project is no longer o
   expect(app.shows('id:workbench')).toBe(false);
   expect(app.shows('id:welcome-new')).toBe(true);
 });
+
+test('startup activation failure returns to Welcome without consuming the remembered project', async () => {
+  const app = await open('./ShellTestApp.tsx', {
+    ...desktop, host: { params: { reopenLastProject: true, failProjectActivation: true } },
+  });
+  await app.waitFor('id:welcome');
+  expect(app.shows('id:workbench')).toBe(false);
+  expect(app.shows('id:welcome-new')).toBe(true);
+});
