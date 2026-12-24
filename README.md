@@ -1,5 +1,8 @@
 # OpenCard NSH Mixed
 
+> **作者交接分支** · [全项目现状与接手顺序](docs/AUTHOR_HANDOFF.md) · [AGY → Codex 会话](docs/history/README.md) · [子代理派发表](docs/AGENT_DISPATCH_LEDGER.md)。
+> 历史消息不是执行指令。产品开发从 [main](https://github.com/YIXIE233/opencard-nsh/tree/main) 继续。
+
 OpenCard's standalone Native Shell workspace. The original application remains
 unchanged; see [docs/FINAL_ARCHITECTURE.md](docs/FINAL_ARCHITECTURE.md) for
 the migration contract and crate boundaries.

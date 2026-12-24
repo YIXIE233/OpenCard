@@ -1,0 +1,120 @@
+ref	parent	stage_at_creation	created_utc	provider	model_label	kind	first_event	last_event_status	message_count	body_count	thread_status	title
+A001	M	01	2026-12-21T19:21:05.044Z	codex	opencode-go/muse-ember-1.1	委派	59	completed	7	7	completed	Audit OpenCard inventory, backend, and features
+A002	M	01	2026-12-21T19:21:05.108Z	codex	opencode-go/muse-ember-1.1	委派	61	completed	8	8	completed	Audit OpenCard rendering, viewport, table, and export
+A003	M	01	2026-12-21T19:21:05.180Z	codex	opencode-go/muse-ember-1.1	委派	63	completed	8	8	completed	Audit OpenCard UI, CSS, RichText, and shaders
+A004	M	01	2026-12-21T19:22:08.979Z	codex	opencode-go/muse-ember-1.1	委派	69	completed	10	10	completed	Audit NSH core, Mixed mode, GpuView, and components
+A005	M	01	2026-12-21T19:22:09.033Z	codex	opencode-go/muse-ember-1.1	委派	71	completed	6	6	completed	Audit NSH ecosystem kits, showcases, and real apps
+A006	M	02	2026-12-22T08:47:07.535Z	codex	gpt-6.3-astra	委派	163	completed	53	3	completed	Zero-context Astra Max independent architecture design
+A007	M	02	2026-12-22T08:47:07.677Z	codex	gpt-6.3-astra	委派	165	completed	20	4	completed	Full-context Astra Max adversarial review
+A008	M	03	2026-12-22T11:26:45.575Z	codex	gpt-6.3-astra	委派	223	completed	151	12	completed	Gate 1: Card rendering and 100-card export shootout
+A009	M	03	2026-12-22T11:26:45.676Z	codex	gpt-6.3-astra	委派	225	completed	148	9	completed	Gate 2: RichEditor, Card Markup, and inline atoms
+A010	M	03	2026-12-22T11:26:45.804Z	codex	gpt-6.3-astra	委派	227	completed	102	4	completed	Gate 3: OcTransposedGrid and real xlsx workbook round-trip
+A011	M	03	2026-12-22T11:26:45.989Z	codex	gpt-6.3-astra	委派	229	completed	100	15	completed	Gate 4: Visual shell, Mica, 3 shaders, and overlays
+A012	M	03	2026-12-22T11:26:46.090Z	codex	gpt-6.3-astra	委派	231	completed	142	4	completed	Gate 5: OS integration, packaging, src-tauri reuse, and disk JSON
+A013	M	04	2026-12-22T17:08:10.682Z	codex	gpt-6.3-astra	委派	533	completed	9	9	completed	Spike 1: Unified Parley+tiny-skia RichText Kit & Zero-Polling Async C...
+A014	M	04	2026-12-22T17:08:10.784Z	codex	gpt-6.3-astra	委派	535	completed	8	8	completed	Spike 2: Hayro Pure-Rust PDF, Native CodeEditor+Minimap & Isolated Fo...
+A015	M	04	2026-12-22T17:08:11.013Z	codex	gpt-6.3-astra	委派	537	completed	7	7	completed	Spike 3: 1.2s Theme Morph, 3D Flip, Zero-Skew Grid & Crisp 2000% View...
+A016	M	04	2026-12-22T17:08:11.139Z	codex	gpt-6.3-astra	委派	539	completed	6	6	completed	Brainstorm 1 (Astra Max): Wild Systems & Wheel-Building Architecture ...
+A017	M	04	2026-12-22T17:08:11.245Z	antigravity	gemini-helium	委派	541	completed	2	2	completed	Brainstorm 2 (Helium High): Author Philosophy & Radical Craft Archite...
+A018	M	04	2026-12-22T17:08:11.338Z	antigravity	gemini-4-neon	委派	543	completed	2	2	completed	Brainstorm 3 (Neon High): Cross-Paradigm Radical Synthesis & Challenge
+A019	M	04	2026-12-22T17:15:02.798Z	codex	gpt-6.3-astra	委派	564	completed	5	5	completed	Arena Candidate 1 (Blind Design - Astra Max)
+A020	M	04	2026-12-22T17:15:02.966Z	codex	gpt-6.3-astra	委派	566	completed	5	5	completed	Arena Candidate 2 (Blind Design - Astra XHigh)
+A021	M	04	2026-12-22T17:15:03.090Z	antigravity	gemini-helium	委派	568	completed	2	2	completed	Arena Candidate 3 (Blind Design - Helium High)
+A022	M	04	2026-12-22T17:15:03.358Z	antigravity	gemini-4-neon	委派	570	completed	2	2	completed	Arena Candidate 4 (Blind Design - Neon High)
+A023	M	04	2026-12-22T18:55:23.710Z	antigravity	gemini-4-carbon	委派	706	completed	6	6	completed	Carbon High: Independent Blind Verdict & Final Architecture Blueprint
+A024	M	05	2026-12-22T19:33:36.061Z	codex	gpt-6.3-astra	委派	736	completed	33	3	completed	Wave 0: Foundation, 5-Crate Workspace, EventStream & Guards
+A025	M	05	2026-12-22T19:33:36.152Z	codex	gpt-6.3-astra	委派	738	completed	24	2	completed	Cartographer: Exhaustive 1:1 Parity Inventory from OpenCard main
+A026	A025	05	2026-12-22T19:34:06.185Z	codex	opencode-go/muse-ember-1.1	委派	8	completed	5	5	completed	Parity metadata packaging scan
+A027	A025	05	2026-12-22T19:34:12.607Z	codex	opencode-go/muse-ember-1.1	委派	11	completed	8	8	completed	Parity domain schema scan
+A028	A025	05	2026-12-22T19:34:19.198Z	codex	opencode-go/muse-ember-1.1	委派	14	completed	8	8	completed	Parity host Rust and workbook scan
+A029	A025	05	2026-12-22T19:34:25.916Z	codex	opencode-go/muse-ember-1.1	委派	17	completed	8	8	completed	Parity render pipeline scan
+A030	A025	05	2026-12-22T19:34:33.552Z	codex	opencode-go/muse-ember-1.1	委派	20	completed	11	11	completed	Parity visual shell component scan
+A031	A025	05	2026-12-22T19:34:39.834Z	codex	opencode-go/muse-ember-1.1	委派	23	completed	10	10	completed	Parity features shortcuts tests scan
+A032	M	06	2026-12-22T20:30:09.941Z	codex	gpt-6.3-astra	委派	808	completed	11	3	completed	Wave 1A: oc-domain (Source/Splice, Card, Markup, Geometry, Theme)
+A033	M	06	2026-12-22T20:30:10.040Z	codex	gpt-6.3-astra	委派	810	completed	40	3	completed	Wave 1B: oc-host (src-tauri 66 cmds, mmap ocpack, git2, xlsx)
+A034	M	06	2026-12-22T20:30:10.184Z	codex	gpt-6.3-astra	委派	812	completed	34	3	completed	Wave 1C: oc-render (FontVault, oc-sfnt, Typography, Circular Silhouette)
+A035	M	06	2026-12-22T20:30:10.361Z	codex	gpt-6.3-astra	委派	814	completed	42	3	completed	Wave 1D: TS Locales (100% i18n) & Foundation (Tokens, Overlay, Tooltip)
+A036	A032	06	2026-12-22T20:31:22.753Z	codex	opencode-go/muse-ember-1.1	委派	14	completed	12	12	completed	Implement markup codec
+A037	A033	06	2026-12-22T20:31:39.697Z	codex	opencode-go/muse-ember-1.1	委派	10	completed	12	12	completed	1B · Git2 service and all original tests
+A038	A033	06	2026-12-22T20:31:54.959Z	codex	opencode-go/muse-ember-1.1	委派	12	completed	17	17	completed	1B · Port archive, builder, and their tests
+A039	A032	06	2026-12-22T20:32:07.443Z	codex	opencode-go/muse-ember-1.1	委派	25	completed	26	26	completed	Implement source CST and splice
+A040	A032	06	2026-12-22T20:32:18.017Z	codex	opencode-go/muse-ember-1.1	委派	28	completed	6	6	completed	Implement geometry
+A041	A033	06	2026-12-22T20:32:18.555Z	codex	opencode-go/muse-ember-1.1	委派	16	completed	37	37	completed	1B · Card Data XLSX writer/importer
+A042	A033	06	2026-12-22T20:32:33.263Z	codex	opencode-go/muse-ember-1.1	委派	18	completed	11	11	completed	1B · Shared XLSX core and dictionary workbook
+A043	A032	06	2026-12-22T20:33:33.620Z	codex	opencode-go/muse-ember-1.1	委派	47	completed	16	16	completed	Implement project models
+A044	A032	06	2026-12-22T20:33:43.305Z	codex	opencode-go/muse-ember-1.1	委派	49	completed	26	26	completed	Implement faithful theme
+A045	M	06	2026-12-22T20:53:51.297Z	codex	gpt-6.3-astra	委派	832	completed	50	3	completed	Wave 1A Pass 2: Close oc-domain 1:1 Parity Gaps (120 Markup + Full Sc...
+A046	M	07	2026-12-22T21:24:22.516Z	codex	gpt-6.3-astra	委派	865	completed	76	10	completed	Wave 3A: Complete OpenCard Oc* UI Kit, ThemeClock, Glass & 3 Shaders
+A047	A046	07	2026-12-22T21:36:10.885Z	codex	opencode-go/muse-ember-1.1	委派	90	completed	20	20	completed	Wave 3A standard controls and bars
+A048	A046	07	2026-12-22T21:36:23.913Z	codex	opencode-go/muse-ember-1.1	委派	94	completed	34	34	completed	Wave 3A overlays and containers
+A049	A046	07	2026-12-22T21:36:31.856Z	codex	opencode-go/muse-ember-1.1	委派	97	completed	33	33	completed	Wave 3A color and value controls
+A050	A046	07	2026-12-22T21:36:41.552Z	codex	opencode-go/muse-ember-1.1	委派	100	completed	31	31	completed	Wave 3A tree and card containers
+A051	A046	07	2026-12-22T21:36:50.849Z	codex	opencode-go/muse-ember-1.1	委派	103	completed	18	18	completed	Wave 3A shader and tutorial components
+A052	M	07	2026-12-22T21:54:50.614Z	codex	gpt-6.3-astra	委派	900	completed	63	7	completed	Wave 2A: oc-render Complete 8-Block Painter, Tile Viewport, Impositio...
+A053	M	07	2026-12-22T21:54:50.767Z	codex	gpt-6.3-astra	委派	902	completed	34	6	completed	Wave 2B: oc-workspace (ResourceEnv, Session/History, ReadTicket, Grid...
+A054	A052	07	2026-12-22T21:55:39.506Z	codex	opencode-go/muse-ember-1.1	委派	7	completed	16	16	completed	hayro viewer and PDF writer
+A055	A052	07	2026-12-22T21:56:09.388Z	codex	opencode-go/muse-ember-1.1	委派	11	completed	29	29	completed	Rich markup layout and cache
+A056	A052	07	2026-12-22T21:56:19.350Z	codex	opencode-go/muse-ember-1.1	委派	13	completed	7	7	completed	Imposition and page composition
+A057	A052	07	2026-12-22T21:57:07.509Z	codex	opencode-go/muse-ember-1.1	委派	21	completed	17	17	completed	Raster assets, shape and QR brushes
+A058	A052	07	2026-12-22T21:58:11.630Z	codex	opencode-go/muse-ember-1.1	委派	33	completed	8	8	completed	.ocstate stage painter
+A059	A052	07	2026-12-22T22:02:37.426Z	codex	opencode-go/muse-ember-1.1	委派	49	completed	8	8	completed	Split rich layout into architecture-sized modules
+A060	M	08	2026-12-22T23:08:45.859Z	codex	gpt-6.3-astra	委派	959	completed	7	7	completed	Wave 3C: OpenCard Shell, Welcome, Settings, Tutorials & Workbench Frame
+A061	A060	08	2026-12-22T23:09:32.283Z	codex	opencode-go/muse-ember-1.1	委派	11	completed	24	24	completed	3C-1 · Settings & About
+A062	A060	08	2026-12-22T23:09:40.632Z	codex	opencode-go/muse-ember-1.1	委派	13	completed	12	12	completed	3C-2 · Tutorials, Tips & Notifications
+A063	A060	08	2026-12-22T23:09:48.847Z	codex	opencode-go/muse-ember-1.1	委派	15	completed	63	63	completed	3C-3 · Templates, Feedback, Logs & Network
+A064	M	08	2026-12-22T23:35:36.097Z	codex	gpt-6.3-astra	委派	988	completed	10	10	completed	Wave 3B: opencard-native Bridge, OcCardStage, OcRichTextEditor & Code...
+A065	M	08	2026-12-22T23:35:36.231Z	codex	gpt-6.3-astra	委派	990	completed	7	7	completed	Wave 4A: CardDesignEditor, OcTransposedGrid, CardProperties, Exportin...
+A066	M	08	2026-12-22T23:35:36.501Z	codex	gpt-6.3-astra	委派	992	completed	7	7	completed	Wave 4B: All Studio Editors (PDF/Font/Image/Dict/Registries), Git Wor...
+A067	A066	08	2026-12-22T23:36:20.617Z	codex	opencode-go/muse-ember-1.1	委派	11	completed	25	25	completed	4B · PDF 与图片预览
+A068	A065	08	2026-12-22T23:36:23.131Z	codex	opencode-go/muse-ember-1.1	委派	12	completed	17	17	completed	4A — CardProperties inspector and headless tests
+A069	A066	08	2026-12-22T23:36:28.349Z	codex	opencode-go/muse-ember-1.1	委派	13	completed	18	18	completed	4B · 字体预览与对照
+A070	A065	08	2026-12-22T23:36:32.468Z	codex	opencode-go/muse-ember-1.1	委派	14	completed	15	15	completed	4A — Export Studio and profile manager
+A071	A066	08	2026-12-22T23:36:35.380Z	codex	opencode-go/muse-ember-1.1	委派	15	completed	14	14	completed	4B · 词典和项目配置
+A072	A065	08	2026-12-22T23:36:40.669Z	codex	opencode-go/muse-ember-1.1	委派	16	completed	22	22	completed	4A — .ocstate tabletop editor
+A073	A064	08	2026-12-22T23:36:41.022Z	codex	opencode-go/muse-ember-1.1	委派	15	completed	33	33	completed	3B stage & native viewport
+A074	A066	08	2026-12-22T23:36:41.728Z	codex	opencode-go/muse-ember-1.1	委派	17	completed	16	16	completed	4B · 资源包和 Gitignore
+A075	A066	08	2026-12-22T23:36:48.515Z	codex	opencode-go/muse-ember-1.1	委派	19	completed	27	27	completed	4B · 字体和自定义块注册表
+A076	A065	08	2026-12-22T23:36:49.677Z	codex	opencode-go/muse-ember-1.1	委派	18	completed	18	18	completed	4A — Five card-designer dialogs
+A077	A064	08	2026-12-22T23:36:50.287Z	codex	opencode-go/muse-ember-1.1	委派	17	completed	39	39	completed	3B WYSIWYG Rust + IME TSX
+A078	A066	08	2026-12-22T23:36:55.149Z	codex	opencode-go/muse-ember-1.1	委派	21	completed	34	34	completed	4B · 图标注册表
+A079	A064	08	2026-12-22T23:36:59.057Z	codex	opencode-go/muse-ember-1.1	委派	19	completed	16	16	completed	3B minimap + code/diff editors
+A080	A066	08	2026-12-22T23:37:02.552Z	codex	opencode-go/muse-ember-1.1	委派	23	completed	30	30	completed	4B · 工作区文件树与打开路由
+A081	A064	08	2026-12-22T23:37:07.939Z	codex	opencode-go/muse-ember-1.1	委派	21	completed	17	17	completed	3B workspace service bridge
+A082	A066	08	2026-12-22T23:37:09.696Z	codex	opencode-go/muse-ember-1.1	委派	26	completed	32	32	completed	4B · Markdown 与不支持文件
+A083	A064	08	2026-12-22T23:37:15.367Z	codex	opencode-go/muse-ember-1.1	委派	23	completed	39	39	completed	3B grid and Git adapters
+A084	M	09	2026-12-23T00:56:55.847Z	codex	gpt-6.3-astra	委派	1068	completed	8	8	completed	Wave 5A: Full App Assembly, Live Native Wiring, Win11 8-Screen QA & P...
+A085	M	09	2026-12-23T02:27:09.512Z	codex	gpt-6.3-astra	委派	1141	completed	7	7	completed	Wave 5B: Visual Pixel-Polish (7 Fixes), 10-Screen Win11 Re-QA & Final...
+A086	M	10	2026-12-23T03:32:29.223Z	codex	gpt-6.3-astra	委派	1205	completed	7	7	completed	Astra #1: Win11 Original-vs-Ours Full Pixel, Motion & UX Parity Hunter
+A087	M	10	2026-12-23T03:32:29.358Z	codex	gpt-6.3-astra	委派	1207	failed	2	2	failed	Astra #2: Linux (WSL2 WSLg) Real-Desktop Parity, Glass & Zero-WebKit ...
+A088	M	10	2026-12-23T03:32:29.646Z	codex	gpt-6.3-astra	委派	1209	failed	3	3	failed	Astra #3: Real Apple Silicon macOS (+ Ubuntu CI) Parity & Packaging H...
+A089	A086	10	2026-12-23T03:33:17.495Z	codex	opencode-go/muse-ember-1.1	委派	12	completed	11	11	completed	Windows read-only: shell, welcome, theme and shortcuts
+A090	A086	10	2026-12-23T03:33:24.219Z	codex	opencode-go/muse-ember-1.1	委派	14	failed	12	12	failed	Windows read-only: card, stage, properties, grid
+A091	A086	10	2026-12-23T03:33:32.271Z	codex	opencode-go/muse-ember-1.1	委派	16	completed	10	10	completed	Windows read-only: rich text, PDF, code and media
+A092	A086	10	2026-12-23T03:33:40.009Z	codex	opencode-go/muse-ember-1.1	委派	18	failed	11	11	failed	Windows read-only: settings, Git, registries and dialogs
+A093	M	10	2026-12-23T04:05:18.656Z	codex	gpt-6.3-astra	委派	1247	failed	1	1	failed	Astra #4: macOS Pure Code-Level & NSH-Platform-macOS Deep Parity Audit
+A094	M	10	2026-12-23T04:09:26.348Z	codex	gpt-6.3-astra	委派	1271	completed	6	6	completed	Astra #4 (Retry): macOS Pure Code-Level & NSH-Platform-macOS Deep Par...
+A095	M	10	2026-12-23T04:09:26.439Z	codex	gpt-6.3-astra	委派	1273	completed	5	5	completed	Astra #2 (Resume): Linux WSL2 WSLg Real-Desktop Parity, Glass & Zero-...
+A096	M	11	2026-12-23T05:03:13.886Z	codex	gpt-6.3-astra	委派	1379	completed	62	38	completed	Wave 6A-1: Shell, Welcome, Explorer, Full-Page Settings, Backdrop & M...
+A097	M	11	2026-12-23T05:03:14.057Z	codex	gpt-6.3-astra	委派	1381	completed	46	46	completed	Wave 6A-2: Card Designer 4-Float-Panels, oc-render Bold Fix, Grid, XL...
+A098	M	11	2026-12-23T05:17:25.074Z	codex	gpt-6.3-astra	委派	1397	completed	41	41	completed	Wave 6A-3: P0 Storage Protocol (M01), Rust Host/Bridge APIs, All Edit...
+A099	M	11	2026-12-23T06:23:07.670Z	antigravity	gemini-4-carbon	委派	1462	interrupted	1	1	interrupted	Wave 6A-2 (Resume - Carbon High): Complete Card Designer 4-Float-Pane...
+A100	M	11	2026-12-23T06:23:07.740Z	codex	opencode-go/muse-ember-1.1	委派	1464	interrupted	11	11	interrupted	Wave 6A-3 (Resume - Ember 1.1 Max): Complete M01 Storage, Rust Bridge...
+A101	M	11	2026-12-23T06:26:59.255Z	antigravity	gemini-4-carbon	委派	1474	interrupted	1	1	interrupted	Wave 6A-1 (Resume - Carbon High): Complete Shell, Welcome, Explorer, ...
+A102	M	12	2026-12-23T11:42:15.716Z	codex	gpt-6.2-astra	原生	3629	completed	13	13	idle	/root/tree_focus_review
+A103	M	12	2026-12-23T11:42:56.789Z	codex	gpt-6.2-astra	原生	3631	completed	11	11	idle	/root/parity_gap_audit
+A104	M	12	2026-12-23T12:09:22.133Z	codex	gpt-6.3-astra	委派	3690	completed	3	3	completed	Wave 6B 第三路：项目树新卡对照
+A105	M	12	2026-12-23T12:50:17.530Z	codex	gpt-6.3-astra	委派	3860	completed	2	2	completed	6B 选中行像素差核对
+A106	M	12	2026-12-23T12:50:31.228Z	codex	gpt-6.3-astra	委派	3862	completed	25	2	completed	6B 重命名路径与未保存数据核对
+A107	M	12	2026-12-23T12:50:45.575Z	codex	gpt-6.3-astra	委派	3864	completed	37	3	completed	6B Win 基线隔离可行性
+A108	M	12	2026-12-23T13:37:14.057Z	codex	gpt-6.3-astra	委派	4147	completed	3	3	completed	6B 重命名原生写入边界
+A109	M	12	2026-12-23T13:37:35.801Z	codex	gpt-6.3-astra	委派	4150	completed	2	2	completed	6B 多窗格与保存联动
+A110	M	12	2026-12-23T13:37:46.664Z	codex	gpt-6.3-astra	委派	4152	completed	2	2	completed	6B 协作画面的剩余差异
+A111	M	12	2026-12-23T15:08:12.156Z	codex	gpt-6.3-astra	委派	4716	completed	3	3	completed	6B 协作剩余像素定位
+A112	M	12	2026-12-23T15:08:23.792Z	codex	gpt-6.3-astra	委派	4718	completed	3	3	completed	6B 表格剩余像素定位
+A113	M	12	2026-12-23T15:08:35.756Z	codex	gpt-6.3-astra	委派	4720	completed	5	5	completed	6B 共享工作区边沿差异
+A114	M	13	2026-12-23T15:30:28.636Z	codex	gpt-6.3-astra	原生	4892	interrupted	1	1	idle	/root/renderer_feasibility
+A115	M	13	2026-12-23T15:30:28.727Z	codex	gpt-6.3-astra	原生	4893	interrupted	1	1	idle	/root/collab_contract
+A116	M	13	2026-12-23T15:30:28.825Z	codex	gpt-6.3-astra	原生	4894	interrupted	1	1	idle	/root/shell_golden_harness
+A117	M	13	2026-12-23T15:38:53.675Z	codex	gpt-6.3-astra	原生	4947	completed	1	1	idle	/root/collab_behavior_contract
+A118	M	13	2026-12-23T15:38:53.764Z	codex	gpt-6.3-astra	原生	4948	completed	2	2	idle	/root/collab_geometry_contract
+A119	M	13	2026-12-23T15:38:53.849Z	codex	gpt-6.3-astra	原生	4949	completed	3	3	idle	/root/collab_diff_harness
