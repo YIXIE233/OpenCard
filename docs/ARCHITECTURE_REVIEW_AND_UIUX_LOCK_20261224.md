@@ -50,9 +50,10 @@
 
 ## 3. 当前状态的事实基线
 
-- 当前 `opencard-nsh` 为 `main`，HEAD `bc4966d`，相对 `origin/main` ahead 82；工作树有前代理留下的 staged 与 unstaged 改动，未 reset、stash 或覆盖。
-- 本轮即时验证：`nsh check --offline` 通过；`target/debug/check-arch.exe .` 为 0 violations；真实 native `src/bridge/collaboration.test.tsx` 为 1/1 通过。
-- 已有回归基线（前一阶段记录）：Rust workspace 389/0、NSH headless 346/0；由于当前工作树仍有未提交改动，不能把这两个数字当成本轮最终签收。
+- 当前 `opencard-nsh` 为 `main`，HEAD `6811df6`，相对 `origin/main` ahead 84；工作树干净（测试日志在被忽略的 `artifacts/qa/` 下）。
+- 本轮即时验证：`nsh check --offline` 通过；`target/debug/check-arch.exe .` 为 0 violations；真实 Windows native 协作测试为 1/1 通过。
+- 正确排除平台专属 E2E 后，NSH headless 集合为 **346/346**（`artifacts/qa/nsh-headless-20261224.log`）。把 `App.e2e.test.tsx` 直接混入 headless 会产生“需要真实平台绘制”的环境失败，不能作为产品失败或通过依据。
+- Windows development host 的树创建/重命名场景已复测 **1/1** 通过；完整 E2E 仍须以 `--target windows --headless` 单独签收。
 - 协作页已闭合的关键行为：单击普通变更先打开原编辑器再查历史；有历史才进入同一编辑器对比；删除项/目录不打开；勾选不立即写 index；提交时才执行 unstage/stage/commit；活动项目或编辑器改变后丢弃迟到结果。
 - 已有真实 Windows 截图：`artifacts/qa/collaboration-path-vs-disk.png`。Linux 证据明确列出仍未闭合的窗口尺寸/CSD、设置 envelope、URI decode、welcome 视觉、clipboard、package 清洗等缺口。
 
