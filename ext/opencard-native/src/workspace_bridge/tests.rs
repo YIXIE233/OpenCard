@@ -241,6 +241,30 @@ fn project_rename_uses_literal_entry_names_and_protects_internal_files() {
 }
 
 #[test]
+fn project_rename_never_reuses_plain_text_encoding_for_json() {
+    let root = tempfile::tempdir().unwrap();
+    let original = r#"{"name":"A"}"#;
+    fs::write(root.path().join("a.txt"), original).unwrap();
+    let mut ws = session_with_project(root.path());
+    let opened = parse(&ws.open_document_sync("a.txt").unwrap());
+    let id = opened["sessionId"].as_str().unwrap();
+    let edit = json!({
+        "sessionId": id, "sessionEpoch": opened["sessionEpoch"], "baseRev": "0", "clientSeq": 1,
+        "segments": [], "op": { "kind": "setJson", "value": "\"unsaved\"" },
+    });
+    assert_eq!(parse(&ws.dispatch_intent_sync(&edit.to_string()).unwrap())["status"], "committed");
+    assert!(ws.rename_project_entry_sync("a.txt", "a.json").is_err());
+    assert_eq!(fs::read_to_string(root.path().join("a.txt")).unwrap(), original);
+    assert_eq!(parse(&ws.undo_document_sync(id).unwrap())["dirty"], false);
+    assert_eq!(parse(&ws.rename_project_entry_sync("a.txt", "a.json").unwrap()), json!([id]));
+    assert!(!ws.sessions.contains_key(id));
+    let json = parse(&ws.open_document_sync("a.json").unwrap());
+    let new_id = json["sessionId"].as_str().unwrap();
+    assert_ne!(new_id, id);
+    assert_eq!(parse(&ws.read_field_sync(new_id, r#"["name"]"#).unwrap())["valueJson"], "\"A\"");
+}
+
+#[test]
 fn document_dispatch_undo_save_and_freeze() {
     let root = temp_root("doc");
     write_card(&root, "a.ocdocument");

@@ -129,7 +129,7 @@ impl OcWorkspaceSession {
         Ok(())
     }
 
-    pub(super) fn rename_project_entry_sync(&mut self, path: &str, name: &str) -> Result<(), String> {
+    pub(super) fn rename_project_entry_sync(&mut self, path: &str, name: &str) -> Result<String, String> {
         self.flush_pending_reliable();
         let project = self.project_ref()?;
         let name = crate::desktop::leaf(name)?;
@@ -149,6 +149,7 @@ impl OcWorkspaceSession {
         let destination_key = editor_path(&destination);
         // Resolve all addresses before the move. A failed rename must not retarget any writer.
         let mut moves = Vec::new();
+        let mut retired = Vec::new();
         for session in self.sessions.values().filter(|s| !s.target.path.starts_with("draft://")) {
             let old = editor_path(&project.root.join(&session.target.path));
             let Some(suffix) = entry_suffix(&old, &source_key) else {
@@ -159,8 +160,16 @@ impl OcWorkspaceSession {
             };
             let relative = if suffix.is_empty() { next.clone() } else { format!("{next}/{suffix}") };
             let mut target = project.adapter.resolve(&relative).map_err(|e| e.to_string())?;
-            if target.family != session.target.family && session.is_dirty() {
-                return Err("Save edits before changing the document type".into());
+            // A plain text session stores a JSON string internally. Reusing it as a JSON
+            // document would change the on-disk encoding on the next edit and save.
+            if target.family != session.target.family || target.kind != session.target.kind
+                || target.plain_text() != session.target.plain_text()
+            {
+                if session.is_dirty() {
+                    return Err("Save edits before changing the document type".into());
+                }
+                retired.push(session.id.0.clone());
+                continue;
             }
             if detached(session) && target.family == ResourceFamily::Card {
                 target.path = editor_path(&project.root.join(&relative));
@@ -168,12 +177,15 @@ impl OcWorkspaceSession {
             moves.push((session.id.0.clone(), target));
         }
         std::fs::rename(source, destination).map_err(|e| e.to_string())?;
+        for id in &retired {
+            self.sessions.remove(id);
+        }
         for (id, target) in moves {
             if let Some(session) = self.sessions.get_mut(&id) {
                 session.target = target;
             }
         }
-        Ok(())
+        Ok(json!(retired).to_string())
     }
 
     /// Open a document through the project AddressAdapter.

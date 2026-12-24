@@ -171,11 +171,12 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       changes.set(tab.id, { saved, reopen });
     }
     // No save/reopen: a failed filesystem move leaves both maps, all panes and undo history untouched.
-    ws.renameProjectEntry(from, name);
+    const retired = new Set<string>(JSON.parse(ws.renameProjectEntry(from, name)));
     for (const [key, { saved, reopen }] of changes) {
       const doc = active.get(key);
       if (!doc) continue;
       active.delete(key);
+      if (retired.has(doc.id)) continue;
       if (reopen) {
         if (doc.id) ws.closeDocument(doc.id);
       } else {

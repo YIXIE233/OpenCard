@@ -154,8 +154,8 @@ impl OcWorkspaceSession {
         crate::desktop::read_text(&path)
     }
 
-    /// Rename a project entry without saving or replacing its live editors.
-    pub fn rename_project_entry(&mut self, path: String, name: String) -> Result<(), String> {
+    /// Move without saving. Return the clean session IDs retired due to a storage format change.
+    pub fn rename_project_entry(&mut self, path: String, name: String) -> Result<String, String> {
         self.rename_project_entry_sync(&path, &name)
     }
 

@@ -97,3 +97,43 @@ test('rename: a saved external draft follows its directory when that project ope
     stream.dispose();
   }
 });
+
+test('rename: changing a card to a text file retires only its clean native writer', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    const root = join(home, 'project');
+    ws.fileAction('mkdir', root, '');
+    ws.fileAction('create-card', join(root, 'A.ocdocument'), 'A.ocdocument');
+    await ws.activateProject(root);
+    const docs = sessions(ws, () => root, home, () => 100);
+    const tab = tabFor(root, 'A.ocdocument');
+    const state = normalizeWorkspaceState({ panes: [{ tabs: [tab], active: tab.id }] });
+    const card = docs.get(tab);
+    const before = ws.readFile(card.absolute);
+    card.set(['name'], 'unsaved');
+    let failed = false;
+    try { docs.renameEntry(state, tab.path, 'A.txt'); } catch { failed = true; }
+    expect(failed).toBe(true);
+    expect(docs.get(tab)).toBe(card);
+    expect(card.status().dirty).toBe(true);
+    expect(ws.readFile(card.absolute)).toBe(before);
+    await card.command('undo');
+    const moved = docs.renameEntry(state, tab.path, 'A.txt');
+    const text = moved.panes[0]!.tabs[0]!;
+    expect(text.editorId).toBe('monaco');
+    expect(docs.get(text).text()).toBe(before);
+    expect(docs.session(tab.id)).toBe(undefined);
+    const restored = docs.renameEntry(moved, text.path, tab.path);
+    const reopened = docs.get(restored.panes[0]!.tabs[0]!);
+    expect(reopened.id).not.toBe(card.id);
+    expect(reopened.field('name')).toBe('A');
+    expect(ws.readFile(reopened.absolute)).toBe(before);
+    await docs.clear();
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});
