@@ -72,6 +72,7 @@
 - Windows development host 的树创建/重命名场景已有 **1/1** 通过；本轮完整 Desktop E2E 也已单独以 `--target windows --headless` 签收 **1/1**。这只验证该测试覆盖的旅程，不代表所有 UI/UX journey 已闭合。
 - 协作页已闭合的关键行为：单击普通变更先打开原编辑器再查历史；有历史才进入同一编辑器对比；删除项/目录不打开；勾选不立即写 index；提交时才执行 unstage/stage/commit；活动项目或编辑器改变后丢弃迟到结果。
 - 已有真实 Windows 截图：`artifacts/qa/collaboration-path-vs-disk.png`。Linux 证据明确列出仍未闭合的窗口尺寸/CSD、设置 envelope、URI decode、welcome 视觉、clipboard、package 清洗等缺口。
+- 2026-12-24 从 Welcome → 新建项目开始逐条补旅程证据。原版 `useApplicationActions.newProject` 与 lifecycle spec 明确要求：有项目时先走带 `create-project` 目的地的关闭协调器；NSH 原先直接切路由，绕过 dirty-session 询问。现已让命令复用既有关闭 owner，并验证取消保留项目、保存失败阻止关闭、确认后进入创建页、返回原页面及无项目直达；定向 UI/controller 测试 **13/13**、Windows native target UI 测试 **2/2**、`nsh check --offline`、`check-arch` **0 violations** 通过。该证据没有比较原版成对截图、动画帧或打包应用，不能标记为整个 Welcome journey 完成。
 
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
@@ -117,8 +118,8 @@ Rust 五 crate DAG、无损 Source/Splice、Session/History、纯 Rust render、
 
 ## 6. 继续顺序（Go/No-Go）
 
-1. **收口资产与契约（当前）**：保留现有 Rust/NSH 底座、原版只读、基准截图/日志与已通过测试；建立按 journey 的原版源码/测试 → 轨迹 → NSH 当前实现/证据映射。冻结未有映射的新功能和视觉“顺手优化”。
-2. **Shell/Welcome → 项目生命周期**：从启动、欢迎页、新建/打开/失败回退、项目树、编辑器开关/恢复开始。它是所有后续页面的共享入口；先让原版与 NSH 对同一输入序列给出同一转移和副作用，再核关键帧。
+1. **收口资产与契约（审查完成，映射继续）**：架构骨架与代码洁癖准入规则已落在本文件第 1–3 节；按 journey 的原版源码/测试 → 轨迹 → NSH 当前实现/证据映射仍需逐条建立。冻结未有映射的新功能和视觉“顺手优化”。
+2. **Shell/Welcome → 项目生命周期（当前）**：已从 Welcome → 新建项目的 dirty-close 分支开工，仍需覆盖打开/失败回退、创建取消/成功、项目树和编辑器开关/恢复。它是所有后续页面的共享入口；先让原版与 NSH 对同一输入序列给出同一转移和副作用，再核关键帧。
 3. **全局交互底座 → Settings**：窗口/CSD、菜单、焦点、快捷键/IME、tooltip、Escape、拖放与关闭层级；随后按原版设置分组与行契约重放，不新增设置语义。
 4. **Designer → Grid/Registry**：以状态机和输入回放为先，再连接已有 Rust render/grid；先修手势、焦点、滚动、提交和 Undo/Redo，不先做孤立像素微调。
 5. **编辑器 / Export / Collaboration**：按旅程接通保存、关闭、另存、打印、导出冻结、外部 fallback、Git 历史和提交生命周期。已有协作实现按原版轨迹审查，不因“最近做过”自动优先，也不整块重写。

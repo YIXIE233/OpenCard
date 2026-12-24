@@ -186,13 +186,16 @@ export function createShellController(options: ShellControllerOptions = {}) {
       if (selected) await activate({ path: selected }, relocate);
     });
   }
-  function closeProject() {
+  function closeProject(destination: 'current' | 'create-project' = 'current') {
     return exclusive(async () => {
       if (!await approve(allTabs().filter(tab => !detachedCard(tab)))) return;
       await bridge.closeProject?.();
       store.closeProject();
       store.updateProjects({ lastProject: '' });
-      route.set(current() ? 'workbench' : 'welcome');
+      if (destination === 'create-project') {
+        route.set(destination);
+        tutorials.completeStep('overview', 'new-project');
+      } else route.set(current() ? 'workbench' : 'welcome');
     });
   }
   function resetProjectWorkspace() {
@@ -330,8 +333,9 @@ export function createShellController(options: ShellControllerOptions = {}) {
         for (const item of allTabs()) if (ports.session?.(item.id)?.dirty && !await editor('save', item)) break;
       });
       case 'new': case 'templates':
-        tutorials.completeStep('overview', 'new-project');
         dialog.set(null);
+        if (store.project()) return void closeProject('create-project');
+        tutorials.completeStep('overview', 'new-project');
         route.set('create-project');
         return;
       default: dialog.set(action);

@@ -226,6 +226,27 @@ test('failed save cancels project switch before discarding other editors', async
   shell.dispose();
 });
 
+test('failed save cancels new-project close and keeps the active project', async () => {
+  let closes = 0;
+  const shell = createShellController({ bridge: {
+    closeProject: () => { closes++; },
+    workspace: {
+      session: () => ({ dirty: true, rev: '1' }),
+      editorCommand: action => action === 'discard',
+    },
+  } });
+  shell.acceptProject({ path: 'D:/before' });
+  shell.store.tabs({ kind: 'open', tab: makeTab('dirty') });
+  const closing = shell.closeProject('create-project');
+  shell.review()?.decide(new Map([['dirty', 'save']]));
+  await closing;
+  expect(closes).toBe(0);
+  expect(shell.store.project()).toBe('D:/before');
+  expect(shell.route()).toBe('workbench');
+  expect(shell.notifications.active().length).toBe(1);
+  shell.dispose();
+});
+
 test('file drop is queued during another host request and preserves standalone file tabs', async () => {
   const actions: string[] = [];
   let finish: () => void = () => {};

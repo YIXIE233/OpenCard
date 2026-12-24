@@ -26,7 +26,7 @@ function TestShell() {
     ...ws, sidebar: { collapsedLists: ['project-management'], listWeights: { 'opened-editors': 2, 'project-files': 1 } },
   }));
   for (const id of ['One', 'Two']) store.tabs({ kind: 'open', tab: exampleTab(id) });
-  store.closeProject();
+  if (!host.params.projectAtStart) store.closeProject();
   const dirty = signal(true);
   const resets = signal(0);
   const adapted = signal('');
