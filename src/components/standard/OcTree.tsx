@@ -1,10 +1,9 @@
-import { computed, effect, linkedSignal, signal, View } from 'nsh';
+import { computed, effect, linkedSignal, Scroll, signal, View } from 'nsh';
 import type { ScrollRef, ViewProps, ViewRef } from 'nsh';
 import { Menu } from 'nsh/desktop';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { t } from '../../foundation/i18n';
 import type { OcViewProps } from '../base/control';
-import { Scroll } from 'nsh';
 import { OcText } from '../base/OcText';
 import {
   buildVisibleEntries, filterNodeCollection, isNodeExpandable,
@@ -87,7 +86,6 @@ export function OcTree(props: OcTreeProps) {
   let plainAnchor: OcNodeKey | null = null;
   let plainRenaming: OcNodeKey | null = null;
   let lastDropAt = 0;
-  let lastRevealMark = '';
   const setRenaming = (key: OcNodeKey | null) => { plainRenaming = key; renamingKey.set(key); };
   const selectedKeys = () => props.selectedKeys ?? [];
   const rowRole = (): 'treeitem' | 'menuitem' | 'option' =>
@@ -152,24 +150,25 @@ export function OcTree(props: OcTreeProps) {
       if (ref && pendingFocus === key) { pendingFocus = null; ref.focus(); }
     });
   };
-  const revealSelection = () => {
-    if (!props.scrollToSelection) return;
-    if (props.virtualized && viewportH() <= 0) return;
+  // A hidden selection waits for its ancestors. Once revealed, row moves must not steal the user's scroll.
+  let revealed = '';
+  effect(() => {
     const sel = selectedKeys();
-    const target = plainActive && sel.includes(plainActive) ? plainActive : sel[sel.length - 1] ?? null;
-    if (!target) { lastRevealMark = ''; return; }
-    const st = structure();
-    if (!st.indexByKey.has(target)) { lastRevealMark = ''; return; }
-    const mark = `${target}|${sel.join(',')}|${props.filter ?? ''}|${st.indexByKey.get(target)}`;
-    if (mark === lastRevealMark) return;
-    lastRevealMark = mark;
+    const request = props.scrollToSelection && sel.length ? JSON.stringify([sel, props.filter ?? '']) : '';
+    if (request === revealed) return;
+    revealed = '';
+    if (!request || (props.virtualized && viewportH() <= 0)) return;
+    const target = plainActive && sel.includes(plainActive) ? plainActive : sel[sel.length - 1]!;
+    if (!structure().indexByKey.has(target)) return;
+    let stale = false;
     queueMicrotask(() => {
-      if (mark !== lastRevealMark) return;
+      if (stale) return;
+      revealed = request;
       if (props.virtualized) ensureVisible(target);
       else rowRefs.get(target)?.reveal();
     });
-  };
-  effect(revealSelection);
+    return () => { stale = true; };
+  });
   const toggleExpanded = (key: OcNodeKey) => {
     if (!isExpandable(key)) return;
     const openKeys = filteredView().openKeys;

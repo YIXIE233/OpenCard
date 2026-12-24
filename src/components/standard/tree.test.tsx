@@ -36,6 +36,25 @@ test('tree virtualizes, switches filtered roots and exposes roving selection', a
   await app.waitFor('id:tree-row:Item 151');
 });
 
+test('expanding an unrelated branch respects manual scroll; a hidden selection waits for its parent', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480 });
+  await app.press('Reveal');
+  await app.waitFor('id:tree-row:Item 150');
+  await app.scroll('id:tree', -6000);
+  await app.waitFor('id:tree-row:Item 0');
+  await app.press('Expand first');
+  await app.waitFor('id:tree-row:First child');
+  expect(app.texts('result')).toEqual(['Item 150']);
+  expect(app.shows('id:tree-row:Item 150')).toBe(false);
+
+  await app.press('Select hidden');
+  expect(app.texts('result')).toEqual(['Late child']);
+  expect(app.shows('id:tree-row:Item 0')).toBe(true);
+  await app.press('Expand last');
+  await app.waitFor('id:tree-row:Late child');
+  expect(app.shows('id:tree-row:Item 0')).toBe(false);
+});
+
 test('keyboard navigation moves focus across virtualized pages and wraps to the first row', async () => {
   const app = await open('./TreeTestApp.tsx', { platform: 'linux', width: 500, height: 480 });
   for (let i = 0; i < 3; i++) await app.keyboard.press('tab');
