@@ -1,68 +1,85 @@
-import { getLocale } from '../../foundation/i18n';
-import type { OcNode, OcNodeCollection } from '../../components/standard/ocNode';
-import type { CommitSummary, GitStatusEntry } from './gitPorts';
+import { getLocale, t } from '../../foundation/i18n';
+import { normalizeNodeTail } from '../../components/standard/ocNode';
+import type { OcNode, OcNodeBadge, OcNodeCollection } from '../../components/standard/ocNode';
+import type { CommitSummary, GitStatusEntry, GitWorkbenchPorts } from './gitPorts';
 
 export const label = (zh: string, en: string) => getLocale() === 'zh-CN' ? zh : en;
-export type Group = 'conflicts' | 'staged' | 'unstaged' | 'untracked';
-export interface Change { group: Group; path: string; code: string }
 
-export function changeTree(entries: readonly GitStatusEntry[]) {
-  const groups: Record<Group, Change[]> = { conflicts: [], staged: [], unstaged: [], untracked: [] };
-  for (const file of entries) {
-    if (file.ignored || !file.path.split('/').some(Boolean)) continue;
-    const path = file.path;
-    if (file.conflicted) {
-      groups.conflicts.push({ group: 'conflicts', path, code: '!' });
-      continue;
-    }
-    if (file.indexNew || file.indexModified || file.indexDeleted) {
-      groups.staged.push({ group: 'staged', path, code: file.indexNew ? 'A' : file.indexDeleted ? 'D' : 'M' });
-    }
-    if (file.worktreeNew) groups.untracked.push({ group: 'untracked', path, code: 'U' });
-    if (file.worktreeModified || file.worktreeDeleted) {
-      groups.unstaged.push({ group: 'unstaged', path, code: file.worktreeDeleted ? 'D' : 'M' });
-    }
+function statusBadge(entry: GitStatusEntry): OcNodeBadge {
+  if (entry.indexDeleted || entry.worktreeDeleted) {
+    return { type: 'badge', label: label('删除', 'Deleted'), icon: 'mdiMinus', tone: 'danger' };
   }
+  if (entry.indexNew || entry.worktreeNew) {
+    return { type: 'badge', label: label('新增', 'Added'), icon: 'mdiPlus', tone: 'success' };
+  }
+  return { type: 'badge', label: label('修改', 'Modified'), icon: 'mdiCircleMedium', tone: 'warning' };
+}
+
+// Each relative path occurs once, even if the index and working tree both changed.
+export function changeTree(entries: readonly GitStatusEntry[], entryIcon?: GitWorkbenchPorts['entryIcon']) {
   const rootKeys: string[] = [];
   const children = new Map<string, string[]>();
-  const items = new Map<string, OcNode>();
-  const leaves = new Map<string, Change>();
-  const titles = {
-    conflicts: label('冲突', 'Conflicts'), staged: label('已暂存', 'Staged'),
-    unstaged: label('未暂存', 'Unstaged'), untracked: label('未跟踪', 'Untracked'),
-  };
-  for (const group of Object.keys(groups) as Group[]) {
-    const changes = groups[group];
-    if (!changes.length) continue;
-    rootKeys.push(group);
-    items.set(group, { label: titles[group], tone: group === 'conflicts' ? 'danger' : 'accent',
-      visual: { type: 'icon', icon: 'mdiChevronRight', iconTone: 'muted' } });
-    children.set(group, []);
-    for (const change of changes) {
-      let parent: string = group;
-      // libgit2 reports an untracked directory as a single entry with a trailing slash.
-      const parts = change.path.split('/').filter(Boolean);
-      parts.forEach((part, index) => {
-        const key = parent + '/' + part;
-        if (!items.has(key)) {
-          children.get(parent)!.push(key);
-          if (index < parts.length - 1) {
-            items.set(key, { label: part, visual: { type: 'icon', icon: 'mdiFolder', iconTone: 'folder' } });
-            children.set(key, []);
-          } else {
-            leaves.set(key, change);
-            const tone = change.code === '!' || change.code === 'D' ? 'danger' : change.code === 'M' ? 'warning'
-              : change.code === 'A' ? 'success' : 'accent';
-            items.set(key, { label: part + (change.path.endsWith('/') ? '/' : ''), searchText: change.path,
-              badge: { text: change.code, tone } });
-          }
-        }
-        parent = key;
-      });
+  const leaves = new Map<string, GitStatusEntry>();
+  const names = new Map<string, string[]>();
+  for (const entry of entries) {
+    const { path } = entry;
+    if (entry.ignored || !path || leaves.has(path)) continue;
+    if (!(entry.indexNew || entry.indexModified || entry.indexDeleted || entry.worktreeNew || entry.worktreeModified
+      || entry.worktreeDeleted || entry.conflicted)) continue;
+    leaves.set(path, entry);
+    const parts = path.replace(/\/+$/, '').split('/');
+    const at = parts.slice(0, -1).findIndex(part => part.startsWith('.'));
+    names.set(path, parts.slice(at + 1));
+    if (at < 0) rootKeys.push(path);
+    else {
+      const folder = 'folder:' + parts[at];
+      if (!children.has(folder)) { children.set(folder, []); rootKeys.push(folder); }
+      children.get(folder)!.push(path);
     }
   }
+  // Only disambiguate colliding basenames, using the shortest unique suffix within each group.
+  const items = new Map<string, OcNode>();
+  function rows(paths: readonly string[]) {
+    const counts = new Map<string, number>();
+    for (const path of paths) {
+      const parts = names.get(path)!;
+      for (let i = 0; i < parts.length; i++) {
+        const suffix = parts.slice(i).join('/');
+        counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
+      }
+    }
+    for (const path of paths) {
+      const parts = names.get(path)!;
+      let i = parts.length - 1;
+      while (i > 0 && counts.get(parts.slice(i).join('/'))! > 1) i--;
+      const icon = entryIcon?.(path, path.endsWith('/'));
+      items.set(path, { label: parts.slice(i).join('/'), searchText: path, tail: statusBadge(leaves.get(path)!),
+        visual: icon && { type: 'icon', icon: icon.icon, iconTone: icon.tone } });
+    }
+  }
+  rows(rootKeys.filter(key => leaves.has(key)));
+  for (const [key, paths] of children) {
+    items.set(key, { label: key.slice('folder:'.length), visual: { type: 'icon', icon: 'mdiFolderOpen' } });
+    rows(paths);
+  }
   const data: OcNodeCollection = { rootKeys, items, children };
-  return { groups, leaves, data, folders: [...children.keys()] };
+  const pathsUnder = (key: string) => children.get(key) ?? (leaves.has(key) ? [key] : []);
+  return { leaves, data, folders: [...children.keys()], pathsUnder, paths: rootKeys.flatMap(pathsUnder) };
+}
+
+export function checkedTree(tree: ReturnType<typeof changeTree>, unchecked: ReadonlySet<string>): OcNodeCollection {
+  const items = new Map<string, OcNode>();
+  for (const [key, node] of tree.data.items) {
+    const paths = tree.pathsUnder(key);
+    const checked = paths.every(path => !unchecked.has(path));
+    const action = checked ? { key: 'changes.deselect', title: t('versionControl.changesDeselect'), icon: 'mdiCheckboxMarkedOutline' }
+      : { key: 'changes.select', title: t('versionControl.changesSelect'), icon: 'mdiCheckboxBlankOutline' };
+    const tail = [...normalizeNodeTail(node.tail), action];
+    const contextActions = paths.some(path => !tree.leaves.get(path)?.conflicted)
+      ? [{ key: 'changes.discard', title: t('versionControl.changesDiscard'), icon: 'mdiUndoVariant', iconTone: 'danger' as const }] : [];
+    items.set(key, { ...node, tail, contextActions });
+  }
+  return { ...tree.data, items };
 }
 
 // Keep column numbers stable across rows. A merged parent may already have an

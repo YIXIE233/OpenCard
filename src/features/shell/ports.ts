@@ -48,7 +48,6 @@ export interface ShellMenuContribution {
 }
 export interface WorkspacePorts {
   gitPanel?(): JSX.Element;
-  gitVisible?(): boolean;
   exportDialog?(): JSX.Element;
   exportPage?(): JSX.Element;
   hasActiveExportProfile?(): boolean;

@@ -1,5 +1,6 @@
 import { computed, signal, View } from 'nsh';
 import { OcButton, OcText } from '../components';
+import { t } from '../foundation/i18n';
 import { OcCodeEditor } from '../components/code/OcCodeEditor';
 import { GitignoreEditor } from '../components/editors/GitignoreEditor';
 import { ImagePreviewEditor } from '../components/editors/ImagePreviewEditor';
@@ -74,8 +75,6 @@ export function nativeEditorRegistry(docs: Sessions, shell: () => ShellControlle
   const { ws } = docs;
   function route(slot: EditorSlot) {
     const tab = slot.tab;
-    const diff = docs.diffs.get(tab.id);
-    if (diff) return <RevisionDiff docs={docs} diff={diff} tab={tab} fontSize={shell().store.state().settings.baseFontSize} />;
     const path = docs.path(tab);
     const context = { docs, shell: shell(), slot };
     switch (tab.editorId) {
@@ -106,8 +105,28 @@ export function nativeEditorRegistry(docs: Sessions, shell: () => ShellControlle
     }
   }
   function editor(slot: EditorSlot) {
-    try { return route(slot); }
-    catch (e) { console.error(String(e)); return <OcText testID="editor-error">{String(e)}</OcText>; }
+    const { tab } = slot;
+    const fontSize = () => shell().store.state().settings.baseFontSize;
+    const revision = docs.diffs.get(tab.id);
+    if (revision) return <RevisionDiff docs={docs} diff={revision} tab={tab} fontSize={fontSize()} />;
+    const content = () => {
+      try {
+        const doc = docs.get(tab);
+        const diff = doc.comparison();
+        if (!diff) return route(slot);
+        return <View style={{ flex: 1, minHeight: 0 }} testID="file-comparison">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <OcText mono testID="comparison-revision">{diff.beforeLabel}</OcText>
+            <OcText>{t('versionControl.diffViewer.diskVersion')}</OcText>
+            <OcButton testID="comparison-exit" icon="mdiArrowLeft" iconOnly variant="ghost"
+              accessibilityLabel={t('versionControl.diffViewer.exitComparison')}
+              onPress={() => void shell().run(() => doc.setComparison())} />
+          </View>
+          <RevisionDiff docs={docs} diff={diff} tab={tab} fontSize={fontSize()} />
+        </View>;
+      } catch (e) { console.error(String(e)); return <OcText testID="editor-error">{String(e)}</OcText>; }
+    };
+    return <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>{content()}</View>;
   }
   return {
     monaco: editor, 'card-designer': editor, 'ocstate-editor': editor, 'image-preview': editor, 'pdf-preview': editor,

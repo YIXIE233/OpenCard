@@ -96,7 +96,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         if (root()) void shell.run(tree.refresh);
         return saved;
       },
-      gitPanel: git.Panel, gitVisible: git.showing, gitStatus: git.gitStatus, branch: git.branch,
+      gitPanel: git.Panel, gitStatus: git.gitStatus, branch: git.branch,
       exportPage: exports.Page, hasActiveExportProfile: () => !!exports.selected(),
       needsGitInitialization: git.needsInitialization, importFiles: tree.importFiles,
       menus: () => ({ view: { items: resourceMenu(), select: key => void shell.openFile(key) } }),
@@ -120,7 +120,6 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       navigate(space) {
         if (space === 'collaboration') {
           if (!shell.sidebarVisible()) shell.command('sidebar');
-          git.showing.set(true);
         }
       },
     },
@@ -134,12 +133,12 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     async chooseFolder(directory) { return (await FileDialog.openFolder({ directory })) ?? undefined; },
     canOpenProject: path => ws.fileKind(path) === 'directory',
     async openProject(path) {
+      git.reset();
       await docs.clear(true);
       await ws.activateProject(path);
       root.set(normalize(path));
       exports.selected.set('');
-      git.showing.set(false);
-      git.refresh();
+      git.activate();
       const state = findProjectWorkspaceState(shell.store.state().projects.workspaces, path);
       tree.reset(state?.expandedDirectories ?? []);
       const config = join(path, '.opencard/project.json');
@@ -149,10 +148,10 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       return { path: root(), name };
     },
     async closeProject() {
+      git.reset();
       await docs.clear(true);
       ws.closeProject();
       root.set('');
-      git.showing.set(false);
       tree.reset([]);
     },
     recentSnapshot: path => recentSnapshot(ws, path),

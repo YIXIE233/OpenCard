@@ -71,8 +71,7 @@ export function GitHistory(props: { git: GitController }) {
   };
   const detail = (row: CommitSummary | null) => row ? <CommitDetail git={props.git} row={row} /> : null;
   return <View style={{ flex: 1, gap: 8 }}>
-    {props.git.historyPath() ? <OcButton label={props.git.historyPath() + '  ×'} onPress={() => props.git.history()} /> : null}
-    {!rows().length ? <OcText tone="muted">{t('versionControl.timelineNoCommits')}</OcText> : null}
+    {!rows().length ? <OcText tone="muted">{t('versionControl.versionGraphEmpty')}</OcText> : null}
     <Scroll style={{ flex: 1 }} onLayout={e => height.set(e.bounds.size.height)} onScroll={e => top.set(e.offset.y)}>
       <View style={{ height: pitch * rows().length }}>
         {visible().map(({ row, index }) => <View testID={'git-commit-' + row.commit.id} role="button" focusable
@@ -90,7 +89,7 @@ export function GitHistory(props: { git: GitController }) {
     </Scroll>
     {props.git.commits().length >= props.git.limit() && props.git.limit() < 1000 ? <OcButton size="sm"
       label={label('更早的提交', 'Older commits')}
-      onPress={() => props.git.history(props.git.historyPath(), props.git.limit() + 50)} /> : null}
+      onPress={() => props.git.history(props.git.limit() + 50)} /> : null}
     {detail(props.git.selected())}
   </View>;
 }

@@ -29,6 +29,14 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     const id = initial?.sessionId ?? '';
     const info = signal(initial);
     const version = signal(0);
+    // A comparison borrows this editor. Never serialize the lease or replace its draft.
+    const comparison = signal<GitDiffSession | undefined>(undefined);
+    function setComparison(next?: GitDiffSession) {
+      const previous = comparison();
+      if (previous === next) return;
+      comparison.set(next);
+      return previous?.close();
+    }
     const cursor = signal<{ line: number; column: number } | undefined>(undefined);
     const editable = ['monaco', 'project-config', 'font-registry', 'icon-registry', 'custom-block-registry', 'gitignore'];
     const iconFolder = tab.editorId === 'icon-registry' && ws.fileKind(absolute) === 'directory';
@@ -71,8 +79,10 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
     const status = (): SessionSummary => {
       const current = info();
-      return current ? { ...current, canUndo: !!current.undoLen, canRedo: !!current.redoLen } :
-        { rev: String(version()), dirty: draft() !== baseline(), canUndo: !!back.length, canRedo: !!forward.length, ...cursor() };
+      const editing = !comparison();
+      return current ? { ...current, canUndo: editing && !!current.undoLen, canRedo: editing && !!current.redoLen } :
+        { rev: String(version()), dirty: draft() !== baseline(), canUndo: editing && !!back.length,
+          canRedo: editing && !!forward.length, ...cursor() };
     };
     const set = (segments: string[], value: unknown) => {
       const current = info()!;
@@ -126,6 +136,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     // A tab outlives its mounted editor. View-only changes never touch the document or undo stack.
     const view: { image?: ImageViewState } = {};
     return { id, get absolute() { return absolute; }, info, refresh, status, field, set, text, update, cursor, command, view,
+      comparison, setComparison,
       detached: () => detachedCard(tab), bind: (saved: EditorTab) => { tab = saved; absolute = path(saved); refresh(); } };
   }
   function newDocument(title: string): EditorTab {
@@ -138,6 +149,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     const doc = get(tab);
     if (tab.id !== saved.id && active.has(saved.id)) throw new Error('Destination already open');
     ws.saveCardAs(doc.id, saved.path);
+    void doc.setComparison();
     active.delete(tab.id);
     active.set(saved.id, doc);
     doc.bind(saved);
@@ -175,6 +187,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     for (const [key, { saved, reopen }] of changes) {
       const doc = active.get(key);
       if (!doc) continue;
+      void doc.setComparison();
       active.delete(key);
       if (retired.has(doc.id)) continue;
       if (reopen) {
@@ -204,11 +217,13 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       active.delete(id);
       diffs.delete(id);
       if (doc?.id) ws.closeDocument(doc.id);
+      await doc?.comparison()?.close();
       if (diff) await diff.close();
     }
   }
   return {
     get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry,
+    owns: (id: string, doc: ReturnType<typeof create>) => active.get(id) === doc,
     clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
     session: (id: string) => active.get(id)?.status(),
     editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),

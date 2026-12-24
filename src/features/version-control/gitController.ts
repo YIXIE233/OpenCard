@@ -1,14 +1,12 @@
 import { computed, signal } from 'nsh';
 import type {
-  Branch, ChangedFile, CommitSummary, Conflict, GitCommand, GitIdentity, GitRequest, GitStatus,
+  Branch, ChangedFile, CommitSummary, GitCommand, GitIdentity, GitRequest, GitStatus,
   GitWorkbenchPorts, Remote, Stash, Tag,
 } from './gitPorts';
-import { changeTree, label } from './gitModel';
-import type { Change } from './gitModel';
+import { changeTree, checkedTree, label } from './gitModel';
 import { openLocalDiff, openRevisionDiff } from './revisionDiff';
 
 export type Panel = 'branches' | 'tags' | 'stashes' | 'remotes' | 'identity';
-export type GitView = 'changes' | 'history';
 
 export function createGitWorkbench(ports: GitWorkbenchPorts) {
   const busy = signal(false);
@@ -16,8 +14,12 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
   const notice = signal('');
   const status = signal<GitStatus | null>(null);
   const repository = () => status()?.repository;
-  const tree = computed(() => changeTree(status()?.entries ?? []));
-  const conflicts = signal<readonly Conflict[]>([]);
+  const tree = computed(() => changeTree(status()?.entries ?? [], ports.entryIcon));
+  const unchecked = signal(new Set<string>());
+  const collapsed = signal(new Set<string>());
+  const changes = computed(() => checkedTree(tree(), unchecked()));
+  const expanded = computed(() => tree().folders.filter(key => !collapsed().has(key)));
+  const checked = computed(() => tree().paths.filter(path => !unchecked().has(path)));
   const commits = signal<readonly CommitSummary[]>([]);
   const selected = signal<CommitSummary | null>(null);
   const branches = signal<readonly Branch[]>([]);
@@ -25,25 +27,23 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
   const stashes = signal<readonly Stash[]>([]);
   const remotes = signal<readonly Remote[]>([]);
   const identity = signal<GitIdentity>({ name: '', email: '' });
-  const view = signal<GitView>('changes');
   const panel = signal<Panel | null>(null);
-  const historyPath = signal('');
   const limit = signal(50);
   const message = signal('');
-  const amend = signal(false);
-  const blocked = () => !!repository()?.hasConflicts || tree().groups.conflicts.length > 0;
+  const description = signal('');
+  const blocked = () => !!repository()?.hasConflicts || !!status()?.entries.some(entry => entry.conflicted);
   const operation = () => repository()?.state.toLowerCase() ?? 'none';
   const rebasing = () => operation().startsWith('rebase');
   const canCommit = () => {
     if (busy() || !repository()?.initialized || blocked()) return false;
-    if (amend()) return !!repository()?.head && operation() === 'clean';
-    return !!message().trim() && (operation() === 'clean' ? tree().groups.staged.length > 0
+    return !!message().trim() && (operation() === 'clean' ? checked().length > 0
       : ['merge', 'cherrypick', 'revert'].includes(operation()));
   };
 
   let active = false;
   let pendingRefresh = false;
   let disposed = false;
+  let attached = false;
   async function run(work: () => Promise<void>) {
     if (active || disposed) return;
     active = true;
@@ -64,15 +64,11 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
     }
   }
 
-  async function readHistory(path: string, count: number) {
-    const rows = !repository()?.head ? [] : path
-      ? await ports.invoke('git_file_history', { path, limit: count })
-      : await ports.invoke('git_history', { limit: count });
-    historyPath.set(path);
+  async function readHistory(count: number) {
+    const rows = !repository()?.head ? [] : await ports.invoke('git_history', { limit: count });
     limit.set(count);
     commits.set(rows);
     selected.set(null);
-    view.set('history');
   }
   async function readPanel(next: Panel) {
     switch (next) {
@@ -90,20 +86,19 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
   }
   async function load() {
     const repo = await ports.invoke('git_inspect', undefined);
+    if (disposed) return;
     if (!repo.initialized) {
       status.set({ repository: repo, entries: [] });
-      view.set('changes');
       panel.set(null);
-      conflicts.set([]);
+      commits.set([]);
+      selected.set(null);
       return;
     }
     const current = await ports.invoke('git_status', undefined);
+    if (disposed) return;
     status.set(current);
-    if (current.repository.state !== 'clean' || !current.repository.head) amend.set(false);
-    const conflict = current.repository.hasConflicts || current.entries.some(entry => entry.conflicted);
-    if (conflict || current.repository.state !== 'clean') view.set('changes');
-    conflicts.set(conflict ? await ports.invoke('git_conflicts', undefined) : []);
-    await readHistory(historyPath(), limit());
+    if (!attached) return;
+    await readHistory(limit());
     const currentPanel = panel();
     if (currentPanel) await readPanel(currentPanel);
   }
@@ -111,10 +106,11 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
     if (active) { pendingRefresh = true; return; }
     return run(load);
   };
-  const start = () => {
-    const unsubscribe = ports.subscribe?.(refresh);
+  // A sidebar mount borrows the project's controller. Hiding it does not reset the checked paths.
+  const attach = () => {
+    attached = true;
     void refresh();
-    return () => { disposed = true; unsubscribe?.(); };
+    return () => { attached = false; ++activation; };
   };
   function mutate<K extends GitCommand>(command: K, request: GitRequest<K>, confirmSubject?: string) {
     return run(async () => {
@@ -124,18 +120,26 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
       await load();
     });
   }
-  const commit = () => {
-    if (!canCommit()) return;
-    const editing = amend();
+  const commit = async () => {
+    if (!canCommit()) return false;
     const draft = message();
-    return run(async () => {
-      if (editing && !await ports.confirm('git_amend', repository()?.head ?? 'HEAD')) return;
-      const result = await ports.invoke(editing ? 'git_amend' : 'git_commit', { message: draft.trim() });
+    const details = description().trim();
+    const paths = checked();
+    let committed = false;
+    await run(async () => {
+      // Normal checkpoints only touch the index here, never when checking a row.
+      if (operation() === 'clean') {
+        await ports.invoke('git_unstage_all', undefined);
+        await ports.invoke('git_stage', { paths });
+      }
+      const result = await ports.invoke('git_commit', { message: draft.trim() + (details ? '\n\n' + details : '') });
+      committed = true;
       if (message() === draft) message.set('');
-      amend.set(false);
+      description.set('');
       notice.set(result.shortId + '  ' + result.summary);
       await load();
     });
+    return committed;
   };
   const openPanel = (next: Panel) => run(async () => {
     await readPanel(next);
@@ -148,32 +152,65 @@ export function createGitWorkbench(ports: GitWorkbenchPorts) {
     identity.set(value);
     panel.set(null);
   });
-  const history = (path = '', count = 50) => run(() => readHistory(path, Math.min(1000, count)));
+  const history = (count: number) => run(() => readHistory(Math.min(1000, count)));
   const showCommit = (row: CommitSummary) => run(async () => {
     const detail = await ports.invoke('git_commit_summary', { revision: row.id });
-    let changedFiles = row.changedFiles;
-    // The host returns summaries without changedFiles for per-path history.
-    const path = historyPath();
-    if (path && !changedFiles.length) {
-      const from = detail.parentIds[0];
-      const files = from ? (await ports.invoke('git_diff', { from, to: 'commit', toCommit: row.id, path })).files : [];
-      const code = files[0]?.status;
-      changedFiles = [{ path, status: !from || code === 'added' ? 'added' : code === 'deleted' ? 'deleted' : 'modified' }];
-    }
-    selected.set({ ...detail, changedFiles });
+    selected.set({ ...detail, changedFiles: row.changedFiles });
   });
   const diff = (row: CommitSummary, file: ChangedFile) => run(() => openRevisionDiff(ports, row, file));
-  const openChange = (change: Change) => run(async () => {
-    if (change.group === 'conflicts') {
-      const match = conflicts().find(c => [c.ours.path, c.theirs.path, c.ancestor.path].includes(change.path));
-      ports.openConflict(change.path, match);
-    } else {
-      await openLocalDiff(ports, change.path, change.group === 'staged', repository()?.head ?? null);
+  const expand = (key: string, open: boolean) => {
+    const next = new Set(collapsed());
+    if (open) next.delete(key); else next.add(key);
+    collapsed.set(next);
+  };
+  const changeAction = (key: string, action: string) => {
+    const paths = tree().pathsUnder(key);
+    if (action === 'changes.select' || action === 'changes.deselect') {
+      const next = new Set(unchecked());
+      for (const path of paths) {
+        if (action === 'changes.select') next.delete(path); else next.add(path);
+      }
+      unchecked.set(next);
+    } else if (action === 'changes.discard') {
+      const tracked: string[] = [], added: string[] = [];
+      for (const path of paths) {
+        const entry = tree().leaves.get(path);
+        if (!entry || entry.conflicted) continue;
+        if (entry.indexNew || entry.worktreeNew) added.push(path.replace(/\/+$/, ''));
+        else tracked.push(path);
+      }
+      if (!tracked.length && !added.length) return;
+      return run(async () => {
+        if (!await ports.confirm('git_discard', paths.join('\n')) || disposed) return;
+        if (tracked.length) await ports.invoke('git_discard', { paths: tracked });
+        if (added.length) {
+          await ports.invoke('git_unstage', { paths: added });
+          for (const path of added) ports.trash(path);
+        }
+        await load();
+      });
     }
-  });
+  };
+  // A second click must be able to supersede a pending history read, even on the same file.
+  let activation = 0;
+  async function openChange(key: string) {
+    if (disposed) return;
+    if (tree().data.children.has(key)) return expand(key, collapsed().has(key));
+    const entry = tree().leaves.get(key);
+    if (!entry || key.endsWith('/') || entry.indexDeleted || entry.worktreeDeleted) return;
+    const token = ++activation;
+    const valid = () => !disposed && token === activation;
+    try {
+      await openLocalDiff(ports, key, valid);
+    } catch (cause) {
+      if (valid()) error.set(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
   return {
-    start, refresh, busy, error, notice, status, repository, tree, conflicts, commits, selected,
-    branches, tags, stashes, remotes, identity, view, panel, historyPath, limit, message, amend,
+    attach, refresh, dispose() { disposed = true; }, editIgnore: ports.editIgnore,
+    busy, error, notice, status, repository, commits, selected,
+    branches, tags, stashes, remotes, identity, panel, limit, message, description,
+    changes, checked, expanded, expand, changeAction,
     blocked, operation, rebasing, canCommit, mutate, commit, openPanel, saveIdentity, history, showCommit, diff, openChange,
   };
 }

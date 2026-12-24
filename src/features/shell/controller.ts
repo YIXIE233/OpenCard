@@ -251,7 +251,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
         const opened = changeTabs(state, { kind: 'open', tab, preview: temporary }, pane);
         return replace ? closePreview(opened, old) : opened;
       });
-      route.set('workbench');
+      // The collaboration sidebar shares this editor. Only an explicit file picker leaves it.
+      if (!path || route() !== 'collaboration') route.set('workbench');
     }, !!path);
   }
   const openFile = (path?: string) => requestFile(path, false);
@@ -303,7 +304,6 @@ export function createShellController(options: ShellControllerOptions = {}) {
         if (action === 'export' && !ports.exportPage) return ports.navigate?.('export');
         if (page === action) return;
         route.set(action);
-        if (action === 'collaboration' && ports.gitVisible?.()) return;
         return ports.navigate?.(action);
       case 'sidebar': {
         const next = !sidebarVisible();

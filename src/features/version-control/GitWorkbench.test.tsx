@@ -8,29 +8,53 @@ const row = (id: string, ...parentIds: string[]): CommitSummary => ({
   id, parentIds, shortId: id, changedFiles: [], summary: id, message: id, authorName: 'A', authorEmail: '', authoredAtSeconds: 0,
 });
 
-test('stage, unstage and commit use the index; a draft alone cannot submit', async () => {
+test('a single click opens a change; deleted paths, directory records and group toggles never open an editor', async () => {
+  const app = await start();
+  await app.press('Paths');
+  await app.waitFor('id:tree-row:.config/a.md');
+  await app.press('text:.config');
+  await app.waitUntil(() => !app.shows('id:tree-row:.config/a.md'));
+  await app.press('git-refresh');
+  for (const name of ['deleted.md', 'missing.md', 'new']) await app.press('text:' + name);
+  expect(app.shows('id:tree-row:.config/a.md')).toBe(false);
+  expect(app.texts('event').join('')).toBe('');
+  await app.press('text:cover.png');
+  await app.waitFor('text:open:cover.png');
+  expect(app.texts('writes').join('')).toBe('');
+});
+
+test('checking is independent of activation and only a confirmed checkpoint touches the index', async () => {
   const app = await start();
   await app.waitFor('git-checkpoint');
   expect(app.shows('git-message')).toBe(false);
+  await app.press('role:button[取消勾选]');
+  expect(app.enabled('git-checkpoint')).toBe(false);
+  await app.press('git-refresh');
+  await app.waitFor('role:button[勾选]');
+  expect(app.texts('event').join('')).toBe('');
+  expect(app.texts('writes').join('')).toBe('');
+  await app.press('role:button[勾选]');
   await app.press('git-checkpoint');
+  expect(app.enabled('git-commit')).toBe(false);
   await app.type('git-message', 'release');
-  expect(app.enabled('git-commit')).toBe(false);
-  await app.press('git-stage-all');
   expect(app.enabled('git-commit')).toBe(true);
-  await app.press('git-unstage-all');
-  expect(app.enabled('git-commit')).toBe(false);
-  await app.press('git-stage-all');
-  await app.press('git-commit');
+  expect(app.texts('writes').join('')).toBe('');
+  await app.press('text:提交');
   await app.waitFor('text:git_commit:release');
+  expect(app.texts('writes')).toEqual(['git_unstage_all|git_stage:cover.png|git_commit']);
   await app.waitUntil(() => !app.shows('git-message'));
 });
 
-test('amend can reuse the last message, with no staged changes', async () => {
+test('new paths start checked but a previously unchecked path stays out of the next commit', async () => {
   const app = await start();
+  await app.press('role:button[取消勾选]');
+  await app.press('Paths');
+  await app.waitFor('id:tree-row:.config/a.md');
   await app.press('git-checkpoint');
-  await app.press('git-amend');
+  await app.type('git-message', 'next');
   await app.press('git-commit');
-  await app.waitFor('text:git_amend:');
+  await app.waitFor('text:git_commit:next');
+  expect(app.texts('writes')).toEqual(['git_unstage_all|git_stage:.config/a.md,deleted.md,missing.md,new/|git_commit']);
 });
 
 test('history file opens image diff and the branch manager reads local branches', async () => {
@@ -50,9 +74,7 @@ test('rebase waits until conflicts are staged; abort clears the banner', async (
   await app.press('Conflict');
   await app.waitFor('git-operation');
   expect(app.enabled('git-continue')).toBe(false);
-  await app.press('git-checkpoint');
-  expect(app.enabled('git-stage-all')).toBe(false);
-  await app.keyboard.press('escape');
+  expect(app.enabled('git-checkpoint')).toBe(false);
   await app.press('git-abort');
   await app.waitFor('git_abort_operation');
   expect(app.shows('git-operation')).toBe(false);
@@ -110,20 +132,25 @@ test('a collapsed untracked directory stays one actionable leaf, with no blank c
     path: '.opencard/', indexModified: false, indexNew: false, indexDeleted: false,
     worktreeModified: false, worktreeDeleted: false, worktreeNew: true, ignored: false, conflicted: false,
   }]);
-  expect(tree.data.children.get('untracked')).toEqual(['untracked/.opencard']);
-  expect(tree.leaves.get('untracked/.opencard')?.path).toBe('.opencard/');
-  expect(tree.data.items.get('untracked/.opencard')?.badge?.text).toBe('U');
-  expect(tree.data.items.get('untracked/.opencard')?.label).toBe('.opencard/');
-  expect(tree.data.items.size).toBe(2);
+  expect(tree.data.rootKeys).toEqual(['.opencard/']);
+  expect(tree.leaves.get('.opencard/')?.path).toBe('.opencard/');
+  expect(tree.data.items.get('.opencard/')?.label).toBe('.opencard');
+  expect(tree.data.items.size).toBe(1);
 });
 
-test('partial staging is shown in two groups, and merge lanes rejoin at the common parent', () => {
-  const tree = changeTree([{
-    path: 'nested/a', indexModified: true, indexNew: false, indexDeleted: false,
+test('one row per path; only dot folders group, duplicate basenames get their shortest unique suffix', () => {
+  const paths = ['nested/a', '.gitignore', 'x/.assets/icons/1.svg', 'y/.assets/2.svg', 'x/sub/a', 'y/sub/a', 'other/deep/b'];
+  const tree = changeTree(paths.map(path => ({
+    path, indexModified: true, indexNew: false, indexDeleted: false,
     worktreeModified: true, worktreeDeleted: false, worktreeNew: false, ignored: false, conflicted: false,
-  }]);
-  expect(tree.data.rootKeys).toEqual(['staged', 'unstaged']);
-  expect(tree.data.children.get('unstaged/nested')).toEqual(['unstaged/nested/a']);
+  })));
+  expect(tree.data.rootKeys).toEqual(['nested/a', '.gitignore', 'folder:.assets', 'x/sub/a', 'y/sub/a', 'other/deep/b']);
+  expect(tree.pathsUnder('folder:.assets')).toEqual(['x/.assets/icons/1.svg', 'y/.assets/2.svg']);
+  expect(paths.map(path => tree.data.items.get(path)?.label))
+    .toEqual(['nested/a', '.gitignore', '1.svg', '2.svg', 'x/sub/a', 'y/sub/a', 'b']);
+});
+
+test('merge lanes rejoin at the common parent', () => {
   const graph = timeline([row('A', 'B', 'C'), row('B', 'D'), row('C', 'D'), row('D')]);
   expect(graph.map(item => item.lane)).toEqual([0, 0, 1, 0]);
   expect(graph[2]?.parents).toEqual([0]);

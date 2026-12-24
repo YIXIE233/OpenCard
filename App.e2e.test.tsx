@@ -34,7 +34,7 @@ async function tutorial(staticSample = false) {
   await press('welcome-new');
   await press('template:builtin:tutorial');
   await app.clear('id:new-project-name');
-  await app.paste('id:new-project-name', { text: 'Tutorial' });
+  await app.paste('id:new-project-name', { text: '新手教程' });
   await press('new-project-browse');
   await app.press('Game Icons');
   if (!staticSample) await capture('create');
@@ -261,7 +261,9 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await press('git-save-identity');
   await ready('git-changes');
   await ready('git-ignore');
-  labels('未跟踪', '.opencard/', 'U');
+  await ready('tree-row:.opencard/');
+  expect(app.count('id:tree-row:.opencard/')).toBe(1);
+  expect(app.count('role:button[取消勾选]')).toBeGreaterThan(0);
   await capture('08-code-minimap-git');
   expect(app.count('id:git-error')).toBe(0);
   await press('rail-settings');
@@ -306,7 +308,10 @@ test('Desktop: tutorial, editing, print export, settings and version control', a
   await app.keyboard.press('mod+s');
   await app.waitUntil(() => !app.count('id:dirty:0:四色数字牌.ocdocument'));
   await capture('11-grid-selected');
-  await app.waitUntil(() => !!app.count('id:idle-0-0-headless') || !!app.count('id:idle-0-0-backdrop-1-dxc-true'));
+  // The Windows development host can run without the release DXC sidecars.
+  // Still require a parked startup sample and the expected native backdrop.
+  await app.waitUntil(() => ['headless', 'backdrop-1-dxc-true', 'backdrop-1-dxc-false']
+    .some(mode => !!app.count('id:idle-0-0-' + mode)));
 }, 600000);
 
 test('Images: switching tabs restores the fitted transform without dirtying either file', async () => {

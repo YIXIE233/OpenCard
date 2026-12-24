@@ -1,5 +1,5 @@
-import { signal, View } from 'nsh';
-import { OcButton, OcCheckbox, OcFieldInput, OcText } from '../../components/base/index';
+import { View } from 'nsh';
+import { OcButton, OcFieldInput, OcText } from '../../components/base/index';
 import { OcTree } from '../../components/standard/OcTree';
 import { OcDialog } from '../../components/standard/OcDialog';
 import { t } from '../../foundation/i18n';
@@ -20,73 +20,48 @@ function OperationBanner(props: { git: GitController }) {
       <OcButton size="sm" label={label('清理状态', 'Clean up state')} disabled={props.git.busy() || props.git.blocked()}
         onPress={() => props.git.mutate('git_cleanup_state', undefined, props.git.operation())} />
     </View>
+    {props.git.status()?.entries.filter(entry => entry.conflicted).map(entry =>
+      <OcButton size="sm" testID="git-toggle-stage" disabled={props.git.busy()}
+        label={label('暂存', 'Stage') + ' ' + entry.path}
+        onPress={() => props.git.mutate('git_stage', { paths: [entry.path] })} />)}
   </View>;
 }
 
 export function GitChanges(props: { git: GitController }) {
-  const hidden = signal<string[]>([]);
-  const key = signal('');
-  const selected = () => props.git.tree().leaves.get(key());
-  const selectedFile = () => selected() && !selected()!.path.endsWith('/');
-  const paths = () => {
-    const change = selected();
-    if (change) return [change.path];
-    return [...props.git.tree().leaves].filter(([k]) => k.startsWith(key() + '/')).map(([, row]) => row.path);
-  };
-  const staged = () => key().split('/')[0] === 'staged';
-  const mode = () => staged() ? 'git_unstage' : 'git_stage';
-  const toggle = (folder: string, open: boolean) =>
-    hidden.set(open ? hidden().filter(item => item !== folder) : [...hidden(), folder]);
-  const open = (id: string) => {
-    const item = props.git.tree().leaves.get(id);
-    if (item && !item.path.endsWith('/')) void props.git.openChange(item);
-  };
-  const hasSelection = () => props.git.tree().data.items.has(key());
-  return <View style={{ flex: 1, gap: 8 }}>
-    {props.git.operation() !== 'clean' || props.git.blocked() ? <OperationBanner git={props.git} /> : null}
-    <View style={{ flex: 1, minHeight: 0 }}>
-      <OcTree data={props.git.tree().data} fill virtualized placeholder={t('versionControl.changesEmpty')}
-        expandedKeys={props.git.tree().folders.filter(folder => !hidden().includes(folder))}
-        selectedKeys={hasSelection() ? [key()] : []} onSelectionChange={event => key.set(event.triggerKey)}
-        onExpansionChange={event => toggle(event.key, event.expanded)} activationMode="double-click"
-        onNodeActivate={event => open(event.key)} />
-    </View>
-    {hasSelection() ? <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
-      <OcButton size="sm" testID="git-toggle-stage" label={staged() ? label('取消暂存', 'Unstage') : label('暂存', 'Stage')}
-        disabled={props.git.busy()} onPress={() => props.git.mutate(mode(), { paths: paths() })} />
-      <OcButton size="sm" label={t('versionControl.changesDiscard')} disabled={props.git.busy()}
-        onPress={() => props.git.mutate('git_discard', { paths: paths() }, paths().join('\n'))} />
-      {selectedFile() ? <OcButton size="sm" label={label('打开', 'Open')} onPress={() => open(key())} /> : null}
-      {selectedFile() ? <OcButton size="sm" label={t('versionControl.timeline')}
-        onPress={() => props.git.history(selected()!.path)} /> : null}
-    </View> : null}
+  const { git } = props;
+  return <View style={{ flex: 1, minHeight: 0 }}>
+    {git.operation() !== 'clean' || git.blocked() ? <OperationBanner git={git} /> : null}
+    <OcTree data={git.changes()} fill virtualized placeholder={t('versionControl.changesEmpty')}
+      expandedKeys={git.expanded()} onExpansionChange={event => git.expand(event.key, event.expanded)}
+      selectionMode="none" activationMode="single-click" actionVisibility="always"
+      onNodeActivate={event => void git.openChange(event.key)} onAction={event => git.changeAction(event.key, event.actionKey)} />
   </View>;
 }
 
 export function CommitDialog(props: { git: GitController; open: boolean; close(): void }) {
-  const submit = async () => {
-    await props.git.commit();
-    if (props.git.notice() && !props.git.error()) props.close();
+  const { git } = props;
+  const cancel = () => {
+    if (git.busy()) return;
+    git.message.set('');
+    git.description.set('');
+    props.close();
   };
-  return <OcDialog open={props.open} title={t('editorUi.checkpoint')} onRequestClose={props.close} dismissible={!props.git.busy()}>
-    {props.git.error() ? <OcText tone="danger">{props.git.error()}</OcText> : null}
-    <View style={{ flexDirection: 'row', gap: 4 }}>
-      <OcButton testID="git-stage-all" size="sm" label={label('全部暂存', 'Stage all')}
-        disabled={props.git.busy() || props.git.blocked() ||
-          !(props.git.tree().groups.unstaged.length + props.git.tree().groups.untracked.length)}
-        onPress={() => props.git.mutate('git_stage_all', undefined)} />
-      <OcButton testID="git-unstage-all" size="sm" label={label('全部取消暂存', 'Unstage all')}
-        disabled={props.git.busy() || !props.git.tree().groups.staged.length}
-        onPress={() => props.git.mutate('git_unstage_all', undefined)} />
-    </View>
-    <OcFieldInput as="textarea" testID="git-message" style={{ height: 72 }} value={props.git.message()}
-      disabled={props.git.busy() || props.git.rebasing()} onChange={props.git.message.set}
+  const submit = async () => {
+    if (await git.commit()) props.close();
+  };
+  return <OcDialog open={props.open} title={t('versionControl.commitDialog.title')} onRequestClose={cancel} dismissible={!git.busy()}
+    footer={<View style={{ flexDirection: 'row', gap: 8 }}>
+      <OcButton label={t('versionControl.commitDialog.cancel')} disabled={git.busy()} onPress={cancel} />
+      <OcButton testID="git-commit" variant="solid" disabled={!git.canCommit()} onPress={submit}
+        label={t(git.busy() ? 'versionControl.commitDialog.committing' : 'versionControl.commitDialog.commit')} />
+    </View>}>
+    <OcText>{t('versionControl.commitDialog.description')}</OcText>
+    <OcText>{t('versionControl.commitDialog.summaryLabel')}</OcText>
+    <OcFieldInput testID="git-message" value={git.message()} disabled={git.busy()} onChange={git.message.set}
       placeholder={t('versionControl.commitDialog.summaryPlaceholder')} />
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <OcCheckbox label={label('修订上次提交', 'Amend')} checked={props.git.amend()} testID="git-amend"
-        disabled={props.git.busy() || !props.git.repository()?.head || props.git.operation() !== 'clean'} onChange={props.git.amend.set} />
-      <OcButton testID="git-commit" variant="solid" disabled={!props.git.canCommit()} onPress={submit}
-        label={t('versionControl.commitDialog.commit') + '  ' + props.git.tree().groups.staged.length} />
-    </View>
+    <OcText>{t('versionControl.commitDialog.descriptionLabel')}</OcText>
+    <OcFieldInput as="textarea" testID="git-description" style={{ height: 72 }} value={git.description()}
+      disabled={git.busy()} onChange={git.description.set} placeholder={t('versionControl.commitDialog.descriptionPlaceholder')} />
+    {git.error() ? <OcText tone="danger">{git.error()}</OcText> : null}
   </OcDialog>;
 }

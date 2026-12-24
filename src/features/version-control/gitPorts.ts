@@ -1,3 +1,5 @@
+import type { IconTone } from '../../components/base/OcIcon';
+
 export interface RepositorySummary {
   initialized: boolean;
   projectRoot: string;
@@ -120,23 +122,28 @@ export type GitInvoke = <K extends GitCommand>(command: K, request: GitRequest<K
 
 export type DiffEditor = 'CardDiff' | 'FontDiffView' | 'ImageDiff' | 'OcDiffEditor';
 export type DiffSource =
-  | { kind: 'empty' | 'worktree' | 'index' }
+  | { kind: 'empty' | 'worktree' }
   | { kind: 'snapshot'; snapshot: Snapshot }
   | { kind: 'text'; revision: string; content: string };
 export interface GitDiffSession {
   editor: DiffEditor;
   path: string;
+  beforeLabel?: string;
   left: DiffSource;
   right: DiffSource;
-  changes?: Diff;
-  /** Ownership moves to the opened editor. Call once when the tab closes. */
+  /** Ownership moves to the editor until the comparison ends. */
   close(): Promise<void>;
+}
+export interface ChangeEditor {
+  isCurrent(): boolean;
+  compare(session: GitDiffSession): void;
 }
 export interface GitWorkbenchPorts {
   editIgnore?(): void;
+  entryIcon?(path: string, directory: boolean): { icon: string; tone?: IconTone };
+  trash(path: string): void;
   invoke: GitInvoke;
   openDiff(session: GitDiffSession): void | Promise<void>;
-  openConflict(path: string, conflict?: Conflict): void;
+  openEditor(path: string): Promise<ChangeEditor | undefined>;
   confirm(action: string, subject: string): Promise<boolean>;
-  subscribe?(refresh: () => void): () => void;
 }
