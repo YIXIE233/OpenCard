@@ -66,7 +66,7 @@ export function OcActionButton(props: OcActionButtonProps) {
     onFocusOut={scheduleClose}
     onKeyDown={e => { if (e.key === 'Escape' && menuOpen()) closeMenu(true); }}
     style={[{ position: 'relative', flexDirection: 'row' }, props.style]}>
-    <OcButton ref={r => { btnRef = r; props.buttonRef?.(r); }} focusable={props.buttonTabindex !== -1}
+    <OcButton testID={props.action.testID} ref={r => { btnRef = r; props.buttonRef?.(r); }} focusable={props.buttonTabindex !== -1}
       accessibilityState={{ expanded: kids() ? menuOpen() : undefined, hasPopup: kids() || undefined, pressed: props.ariaPressed }}
       variant={props.variant ?? 'ghost'} size={props.size ?? 'md'} iconSize={props.iconSize ?? 'action'}
       active={props.active} iconOnly={(props.appearance ?? 'icon') === 'icon'}

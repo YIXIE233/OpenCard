@@ -7,6 +7,8 @@ import type { CardFace, CellAddress, GridPorts } from './gridModel';
 export interface InstanceSummary {
   readonly id: string;
   readonly name: string;
+  readonly rawName?: string;
+  readonly missingName?: boolean;
   readonly amount: number;
   readonly excludeFromExport?: boolean;
   readonly extends?: readonly string[];
@@ -14,12 +16,15 @@ export interface InstanceSummary {
 
 export interface LayerSummary {
   readonly id: string;
+  readonly rawName?: string;
+  readonly missingName?: boolean;
   readonly parentId?: string;
   readonly label: string;
   readonly type: CardBlockType;
   readonly hidden?: boolean;
   readonly locked?: boolean;
   readonly packaged?: boolean;
+  readonly source?: string;
   readonly change?: 'added' | 'removed' | 'changed';
 }
 
@@ -47,6 +52,7 @@ export interface DesignerProjection {
   readonly heightMm: number;
   readonly face: CardFace;
   readonly cardId: string;
+  readonly selectedCardKeys?: readonly string[];
   readonly instances: readonly InstanceSummary[];
   readonly layers: readonly LayerSummary[];
   readonly selected: readonly string[];
@@ -60,11 +66,14 @@ export type LayerOperation = 'visibility' | 'lock' | 'package' | 'duplicate' | '
 
 export type DesignerIntent =
   | { type: 'flip'; face: CardFace; durationMs: number }
-  | { type: 'selectCard'; cardId: string }
-  | { type: 'addInstance' | 'export' }
-  | { type: 'instance'; id: string; action: 'duplicate' | 'delete' }
+  | { type: 'selectCard'; cardId: string; keys?: readonly string[] }
+  | { type: 'addInstance'; parents?: readonly string[] }
+  | { type: 'export' }
+  | { type: 'instance'; id: string; ids?: readonly string[]; action: 'duplicate' | 'delete' }
+  | { type: 'moveInstances'; ids: readonly string[]; before: string | null }
+  | { type: 'inherit'; changes: readonly { id: string; parents: readonly string[] }[] }
   | { type: 'amount'; id: string; amount: number }
-  | { type: 'excludeFromExport'; id: string; exclude: boolean }
+  | { type: 'excludeFromExport'; id: string; ids?: readonly string[]; exclude: boolean }
   | { type: 'extends'; id: string; parents: readonly string[] }
   | { type: 'rename'; target: 'instance' | 'block'; id: string; name: string }
   | { type: 'addBlock'; blockType: CardBlockType; parentId?: string }
@@ -124,6 +133,7 @@ export interface CardDesignEditorProps {
   dotGridSpacingMm?: 0 | 2.5 | 5 | 10;
   alignmentSnappingEnabledByDefault?: boolean;
   structureTreeScrollToSelection?: boolean;
+  structureTreeSelectionBehavior?: 'none' | 'expand' | 'expand-exclusive';
   showSelectionPositionOnMove?: boolean;
   showSelectionSizeOnResize?: boolean;
   interactiveViewport?: boolean;

@@ -3,6 +3,7 @@ import type { ViewProps } from 'nsh';
 export type ActionButtonSize = 'sm' | 'md' | 'lg';
 export type ActionButtonVariant = 'solid' | 'soft' | 'ghost' | 'outline';
 export interface OcActionDefinition {
+  testID?: string;
   type?: 'action'; key: string; icon?: string; iconTone?: IconTone;
   thumbnailStyle?: ViewProps['style']; thumbnailLabel?: string; title?: string;
   badge?: number; badgeLabel?: string; shortcut?: readonly string[];

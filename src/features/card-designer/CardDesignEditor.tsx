@@ -250,7 +250,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     { key: 'dimensions', title: t('cardDesigner.info.title'), disabled: frozen() },
     { key: 'combination', title: t('cardDesigner.combination.open'), disabled: frozen() },
   ];
-  return <View testID="card-design-editor" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-base') }}>
+  return <View testID="card-design-editor" style={{ flex: 1, minHeight: 0, backgroundColor: theme.color('bg-surface') }}>
     <CdeHeaderBar state={state()} frozen={frozen()} table={table()} issues={issues()}
       toggleTable={() => { gridApi?.finishEdit(); tableOpen.set(!table()); }}
       toggleIssues={() => issues.set(!issues())}
@@ -278,7 +278,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
             <CdeTablePreviewInfo cardName={tableTitle()} widthMm={state().widthMm} camera={camera()} />}
         </View>
       </> : <>
-        <View testID="cde-stage" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}
+        <View testID="cde-stage" focusable style={{ flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: theme.color('bg-raised') }}
           onKeyDown={treeShortcut('canvas')} onContextMenu={event => menu.trigger(event, canvasMenu, key => {
             if (key === 'fit') fit();
             if (key === 'flip') flip();
@@ -298,12 +298,13 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
           <OcContextMenu menu={menu} />
         </View>
         <OcDock {...left} extent={left.extent} stageWidth={left.stageWidth} topSize={left.topSize}
-          top={<CdeLeftLayersPanel state={state()} frozen={frozen()} send={send}
+          top={<CdeLeftLayersPanel state={state()} frozen={frozen()} send={send} open={open}
             registerTree={tree => { trees.instance = tree; }} shortcut={treeShortcut('instance-tree')} />}
           bottom={!state().comparison ? <CdePreview stage={Stage} viewport={viewport()} state={state()} insets={insets()}
             camera={camera()} size={viewportSize()} setCamera={cam => controls?.setCamera(cam)} /> : undefined} />
         <OcDock {...right} extent={right.extent} stageWidth={right.stageWidth} topSize={right.topSize}
           top={<CdeStructurePanel state={state()} frozen={frozen()}
+            selectionBehavior={props.structureTreeSelectionBehavior}
             scrollToSelection={props.structureTreeScrollToSelection ?? true} send={send} open={open}
             registerTree={tree => { trees.block = tree; }} shortcut={treeShortcut('structure-tree')} />}
           bottom={<CdeRightInspectorPanel inspector={props.ports.inspector()} comparison={state().comparison}

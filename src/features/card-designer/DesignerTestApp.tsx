@@ -40,7 +40,8 @@ function TestApp() {
     dispatch(intent) {
       last.set(intent.type);
       if (intent.type === 'flip') state.set({ ...state(), face: intent.face });
-      if (intent.type === 'selectCard') state.set({ ...state(), cardId: intent.cardId });
+      if (intent.type === 'selectCard') state.set({ ...state(), cardId: intent.cardId, selectedCardKeys: intent.keys });
+      if (intent.type === 'selectBlocks') state.set({ ...state(), selected: intent.ids });
     },
     inspector: () => ({ fields: [], onIntent() {} }),
     grid: {

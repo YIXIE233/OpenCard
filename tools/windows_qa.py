@@ -99,18 +99,24 @@ def explorer(folder, reference):
         x, y, w, h = rows[0][3:7]
         return tuple(round(edge * metadata["dpr"]) for edge in (x, y, x + w, y + h))
 
+    glass = "oc-card oc-card--variant-glass oc-card--fill"
+    padded = glass + " oc-card--padded"
     regions = {
         "frame": (0, 0, 2160, 1350),
         "rail": bounds("shell-space-rail"), "sidebar": bounds("shell-sidebar"),
         "management": bounds("shell-sidebar-list", "项目管理"), "files": bounds("shell-sidebar-list", "新手教程"),
         "cards": bounds("oc-dock oc-dock--left"), "structure": bounds("oc-dock oc-dock--right"),
+        "card-tree": bounds(padded, "卡牌树"), "preview": bounds(glass, "预览"),
+        "layer-tree": bounds(padded, "结构树"), "inspector": bounds(padded, "属性"),
     }
     for name, (x1, y1, x2, y2) in regions.items():
         require(0 <= x1 < x2 <= 2160 and 0 <= y1 < y2 <= 1350, f"Unexpected bounds: {name}")
         region = delta.crop((x1, y1, x2, y2))
         area = (x2 - x1) * (y2 - y1)
-        different = area - region.histogram()[0]
-        print(f"{name}: {different}/{area} RGB pixels differ; max channel delta={region.getextrema()[1]}")
+        histogram = region.histogram()
+        different = area - histogram[0]
+        print(f"{name}: {different}/{area} RGB pixels differ; max channel delta={region.getextrema()[1]}; "
+              f"of which delta=1: {histogram[1]}")
     return int(delta.getbbox() is not None)
 
 

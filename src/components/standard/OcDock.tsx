@@ -207,9 +207,7 @@ export function OcDock(props: OcDockProps) {
             height: hasBottom() ? resolvedTopSize() : undefined,
             flex: hasBottom() ? undefined : 1,
             minHeight: hasBottom() ? undefined : 0,
-            overflow: 'hidden', minWidth: 0,
-            backgroundColor: theme.color('bg-surface'),
-            borderRadius: theme.number('radius-surface'),
+            minWidth: 0,
           }}
         >
           {props.top}
@@ -217,8 +215,8 @@ export function OcDock(props: OcDockProps) {
         {hasBottom() ? (
           <>
             <View style={{
-              position: 'absolute', top: resolvedTopSize() - theme.number('space-sm') / 2,
-              left: 0, right: 0, height: theme.number('space-sm'),
+              position: 'absolute', top: resolvedTopSize(), zIndex: 2,
+              left: 0, right: 0, height: props.splitGap,
             }}>
               <OcResizeTrack
                 minimum={props.topMinHeight} maximum={splitMax()} value={splitHandleValue()}
@@ -229,9 +227,7 @@ export function OcDock(props: OcDockProps) {
               />
             </View>
             <View style={{
-              flex: 1, minHeight: 0, overflow: 'hidden', minWidth: 0,
-              backgroundColor: theme.color('bg-surface'),
-              borderRadius: theme.number('radius-surface'),
+              flex: 1, minHeight: 0, minWidth: 0,
             }}>
               {props.bottom}
             </View>

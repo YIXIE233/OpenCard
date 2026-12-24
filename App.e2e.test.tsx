@@ -190,11 +190,12 @@ test('Tree creation: localized blank cards persist without preview, then rename 
   expect(editors()).toEqual(opened);
 }, 120000);
 
-// Geometry only: the reference is artifacts/parity/win11/orig-designer.json, not a native pixel golden.
+// Geometry only: orig-initial.json precedes the layer selection in orig-designer.json.
 test('Explorer geometry: tutorial at 1440 x 900 with no attached packages', async () => {
   const { app, capture } = await tutorial(true, false);
   await app.waitFor('id:project-management-tree');
   await capture('explorer-tutorial-light');
+  expect(app.texts().join(' ').includes('is not initialized')).toBe(false);
   const bounds = (id: string) => {
     const { x, y, width, height } = app.layout(id)!;
     return [x, y, width, height];
@@ -207,6 +208,154 @@ test('Explorer geometry: tutorial at 1440 x 900 with no attached packages', asyn
   expect(boxes.slice(2).map(([x, y, w, h]) => [x, y, x + w, y + h].map(dip => Math.round(dip * 1.5)))).toEqual([
     [84, 123, 498, 521], [84, 527, 498, 925], [84, 931, 498, 1329],
   ]);
+}, 90000);
+
+test('Designer cards: tutorial master, raw rename, duplicate, delete, undo and create', async () => {
+  const { app, press, capture } = await tutorial(true, false);
+  const tree = 'id:cde-instances >> ';
+  const master = tree + 'id:tree-row:__blueprint__ >> ';
+  const count = () => app.count(tree + 'role:option');
+  expect(count()).toBe(9);
+  expect(app.accessibility(master + 'role:option')?.selected).toBe(true);
+  expect(app.enabled('id:cde-duplicate')).toBe(false);
+  await app.press(master + 'id:tree-icon');
+  expect(count()).toBe(1);
+  await app.press(master + 'id:tree-icon');
+  expect(count()).toBe(9);
+  await app.press(tree + '红色 3');
+  expect(app.enabled('id:cde-duplicate')).toBe(true);
+  await app.keyboard.press('F2');
+  await app.waitFor('id:tree-rename');
+  expect(app.value('id:tree-rename')).toBe('{{dictionary:color.red}} 3');
+  await app.keyboard.press('Escape');
+  await app.waitFor(tree + '红色 3');
+  await press('cde-duplicate');
+  await app.waitFor(tree + '红色 3 副本');
+  expect(count()).toBe(10);
+  await press('cde-delete');
+  expect(count()).toBe(9);
+  expect(app.count(tree + '红色 3 副本')).toBe(0);
+  expect(app.accessibility(tree + 'id:tree-row:red-7 >> role:option')?.selected).toBe(true);
+  await app.keyboard.press('mod+z');
+  await app.waitFor(tree + '红色 3 副本');
+  expect(count()).toBe(10);
+  await press('cde-add-card');
+  await app.waitFor(tree + '新卡牌 10');
+  expect(count()).toBe(11);
+  await capture('designer-card-create');
+}, 90000);
+
+test('Designer cards: drop into a card, visit its parent, undo inheritance, move to the start', async () => {
+  const { app, capture } = await tutorial(true, false);
+  const tree = 'id:cde-instances >> ';
+  const row = (id: string) => tree + 'id:tree-row:' + id + ' >> role:option';
+  const red = row('red-3'), seven = row('red-7');
+  const parent = row('red-7\u0000red-3');
+  await app.drag(red, seven);
+  await app.waitFor(parent);
+  expect(app.count(tree + '红色 3')).toBe(2);
+  await capture('designer-card-inherit');
+  await app.press(parent);
+  expect(app.accessibility(red)?.selected).toBe(true);
+  await app.keyboard.press('mod+z');
+  await app.waitUntil(() => app.count(parent) === 0);
+  expect(app.count(tree + '红色 3')).toBe(1);
+  await app.drag(seven, row('__blueprint__'));
+  await app.waitUntil(() => app.layout(seven)!.y < app.layout(red)!.y);
+  expect(app.accessibility(seven)?.selected).toBe(true);
+  await app.keyboard.press('mod+z');
+  await app.waitUntil(() => app.layout(seven)!.y > app.layout(red)!.y);
+}, 90000);
+
+test('Designer cards: keyboard range, inline export toggle, duplicate batch and single undo', async () => {
+  const { app, press, capture } = await tutorial(true, false);
+  const tree = 'id:cde-instances >> ';
+  const row = (id: string) => tree + 'id:tree-row:' + id + ' >> ';
+  const first = row('red-3'), second = row('red-7');
+  await app.press(first + 'role:option');
+  await app.keyboard.press('ArrowDown');
+  await app.keyboard.press('shift+enter');
+  const both = () => [first, second].map(r => app.accessibility(r + 'role:option')?.selected);
+  expect(both()).toEqual([true, true]);
+  expect(app.count(tree + '不参与导出')).toBe(2);
+  await app.press(second + '不参与导出');
+  await app.waitFor(second + '参与导出');
+  expect(both()).toEqual([true, true]);
+  expect(app.count(tree + '参与导出')).toBe(2);
+  await capture('designer-card-export');
+  await app.keyboard.press('mod+z');
+  await app.waitUntil(() => app.count(tree + '不参与导出') === 2);
+  await press('cde-duplicate');
+  await app.waitFor(tree + '红色 7 副本');
+  expect(app.count(tree + '红色 3 副本')).toBe(1);
+  expect(app.count(tree + 'role:option')).toBe(11);
+  await app.keyboard.press('mod+z');
+  await app.waitUntil(() => app.count(tree + 'role:option') === 9);
+  expect(app.count(tree + '红色 3 副本')).toBe(0);
+  expect(app.count(tree + '红色 7 副本')).toBe(0);
+  const master = row('__blueprint__') + 'role:option';
+  expect(app.accessibility(master)?.selected).toBe(true);
+  await app.keyboard.press('mod+shift+z');
+  await app.waitFor(tree + '红色 7 副本');
+  expect(app.accessibility(master)?.selected).toBe(true);
+  expect(app.enabled('id:cde-delete')).toBe(false);
+}, 90000);
+
+test('Designer cards: batch delete chooses the following card, undo restores both, export flags survive reopen', async () => {
+  const { app, press, ready } = await tutorial(true, false);
+  const tree = 'id:cde-instances >> ';
+  const row = (id: string) => tree + 'id:tree-row:' + id + ' >> ';
+  const selectReds = async () => {
+    await app.press(row('red-3') + 'role:option');
+    await app.keyboard.press('ArrowDown');
+    await app.keyboard.press('shift+enter');
+  };
+  await selectReds();
+  await press('cde-delete');
+  await app.waitUntil(() => app.count(tree + 'role:option') === 7);
+  expect(app.count(tree + '红色 3')).toBe(0);
+  expect(app.count(tree + '红色 7')).toBe(0);
+  expect(app.accessibility(row('yellow-1') + 'role:option')?.selected).toBe(true);
+  await app.keyboard.press('mod+z');
+  await app.waitFor(tree + '红色 7');
+  expect(app.count(tree + '红色 3')).toBe(1);
+  await selectReds();
+  expect(app.count(tree + '不参与导出')).toBe(2);
+  await app.press(row('red-7') + '不参与导出');
+  expect(app.count(tree + '参与导出')).toBe(2);
+  await ready('dirty:0:四色数字牌.ocdocument');
+  await app.keyboard.press('mod+s');
+  await app.waitUntil(() => !app.count('id:dirty:0:四色数字牌.ocdocument'));
+  await app.keyboard.press('mod+w');
+  await app.waitUntil(() => !app.count('id:card-design-editor'));
+  await app.press('四色数字牌.ocdocument');
+  await ready('stage-visible');
+  await selectReds();
+  expect(app.count(tree + '参与导出')).toBe(2);
+  expect(app.count('id:dirty:0:四色数字牌.ocdocument')).toBe(0);
+}, 90000);
+
+test('Designer cards: switching to the table keeps the raw rename token and batch selection', async () => {
+  const { app, press, ready } = await tutorial(true, false);
+  const tree = 'id:cde-instances >> ';
+  await app.press(tree + '红色 3');
+  await app.keyboard.press('ArrowDown');
+  await app.keyboard.press('shift+enter');
+  await press('cde-table');
+  await ready('grid-column:red-3');
+  const buttons = 'id:grid-actions:red-3 >> ';
+  await app.press(buttons + '重命名卡牌');
+  await ready('grid-rename');
+  expect(app.value('id:grid-rename')).toBe('{{dictionary:color.red}} 3');
+  await app.keyboard.press('Escape');
+  await app.waitUntil(() => app.count('id:grid-rename') === 0);
+  expect(app.count('id:dirty:0:四色数字牌.ocdocument')).toBe(0);
+  await app.press(buttons + '创建卡牌副本');
+  await ready('dirty:0:四色数字牌.ocdocument');
+  await press('cde-table');
+  await app.waitFor(tree + '红色 3 副本');
+  expect(app.count(tree + '红色 7 副本')).toBe(1);
+  expect(app.count(tree + 'role:option')).toBe(11);
 }, 90000);
 
 // Static diagnostic only. The separate live-motion test below remains mandatory.

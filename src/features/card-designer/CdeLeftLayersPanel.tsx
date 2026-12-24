@@ -8,9 +8,11 @@ import { OcSelect } from '../../components/standard/OcSelect';
 import { OcTree } from '../../components/standard/OcTree';
 import type { OcTreeApi } from '../../components/standard/OcTree';
 import { t } from '../../foundation/i18n';
-import { useOcTheme } from '../../theme/ThemeProvider';
+import { OcCard } from '../../components/standard/OcCard';
+import type { OcNodeActionEvent } from '../../components/standard/ocNode';
 import type { DesignerProjection, DesignerIntent, InstanceSummary, DialogOpener } from './designerPorts';
-import { availableParents, instanceTree } from './layerModel';
+import { availableParents } from './layerModel';
+import { inheritFromMenu, instanceDrop, instanceSelection, instanceTree } from './instanceTree';
 import { BLUEPRINT_CARD_ID } from './gridModel';
 
 interface LayersProps {
@@ -66,43 +68,75 @@ export function InstanceSettings(props: { active: InstanceSummary; state: Design
 }
 
 export function CdeLeftLayersPanel(props: LayersProps) {
-  const theme = useOcTheme();
   const filter = signal('');
-  const search = signal(false);
+  const expanded = signal<readonly string[]>([BLUEPRINT_CARD_ID]);
   const cards = computed(() => instanceTree(props.state.instances, props.frozen));
-  const active = computed(() => props.state.instances.find(item => item.id === props.state.cardId));
+  const selected = () => props.state.selectedCardKeys ?? [props.state.cardId || BLUEPRINT_CARD_ID];
+  const active = () => selected()[0];
   let instances: OcTreeApi | undefined;
+  let clearFilter: (() => void) | undefined;
+  const select = (keys: string[]) => props.send({ type: 'selectCard', cardId: keys[0] ?? BLUEPRINT_CARD_ID, keys });
+  const apply = (intent: DesignerIntent) => {
+    if (intent.type === 'inherit') expanded.set([...new Set([...expanded(), ...intent.changes.map(c => c.id)])]);
+    props.send(intent);
+  };
+  const action = ({ key, actionKey, source }: OcNodeActionEvent) => {
+    if (props.frozen) return;
+    const link = cards().links.get(key);
+    if (link) {
+      const parents = link.instance.extends?.filter(id => id !== link.parent.id) ?? [];
+      return props.send({ type: 'extends', id: link.instance.id, parents });
+    }
+    const targets = selected().includes(key) ? selected() : [key];
+    if (actionKey === 'toggle-export') {
+      const card = props.state.instances.find(c => c.id === key);
+      if (card) props.send({ type: 'excludeFromExport', id: key, ids: targets, exclude: !card.excludeFromExport });
+      return;
+    }
+    const ids = source === 'context' ? targets : [key];
+    if (source !== 'context' || !selected().includes(key)) select([key]);
+    if (actionKey === 'rename') return instances?.beginRename(key);
+    if (actionKey === 'duplicate' || actionKey === 'delete') return props.send({ type: 'instance', id: key, ids, action: actionKey });
+    if (actionKey === 'combine') return props.open?.('combination');
+    if (actionKey === 'create-inheriting') {
+      const parents = props.state.instances.filter(card => ids.includes(card.id)).map(card => card.id);
+      return props.send({ type: 'addInstance', parents });
+    }
+    const changes = inheritFromMenu(cards(), ids, actionKey);
+    if (changes.length) apply({ type: 'inherit', changes });
+  };
+  const actions = () => props.frozen ? [] : [
+    { key: 'add', icon: 'mdiPlus', title: t('cardDesigner.dataTable.addInstance'), testID: 'cde-add-card' },
+    { key: 'duplicate', icon: 'mdiNumeric2BoxMultipleOutline', title: t('cardDesigner.dataTable.duplicateInstance'),
+      testID: 'cde-duplicate', disabled: !active() || active() === BLUEPRINT_CARD_ID },
+    { key: 'delete', icon: 'mdiTrashCanOutline', title: t('cardDesigner.dataTable.deleteInstance'),
+      testID: 'cde-delete', disabled: !active() || active() === BLUEPRINT_CARD_ID },
+  ];
   return <View testID="cde-left" style={{ flex: 1, minHeight: 0 }}>
-    <View testID="cde-card-tree-panel" style={{ flex: 1, minHeight: 150, borderRadius: 10,
-      backgroundColor: theme.color('bg-surface'), boxShadow: theme.token('shadow-lg'), overflow: 'hidden' }}>
-      <View style={{ height: 29, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 2,
-        borderBottomWidth: 1, borderColor: theme.color('border-default') }}>
-        <OcText style={{ flex: 1 }}>{t('cardDesigner.panels.cardTree')}</OcText>
-        <OcButton size="sm" iconOnly icon="mdiMagnify" active={search()} accessibilityLabel={t('cardDesigner.combination.search')}
-          onPress={() => { search.set(!search()); filter.set(''); }} />
-        <OcButton size="sm" iconOnly icon="mdiPlus" testID="cde-add-card"
-          accessibilityLabel={t('cardDesigner.dataTable.addInstance')} disabled={props.frozen}
-          onPress={() => props.send({ type: 'addInstance' })} />
-        {!props.frozen && <OcButton size="sm" iconOnly icon="mdiContentCopy" testID="cde-duplicate"
-          accessibilityLabel={t('cardDesigner.dataTable.duplicateInstance')} disabled={!active()}
-          onPress={() => props.send({ type: 'instance', id: props.state.cardId, action: 'duplicate' })} />}
-        <OcButton size="sm" iconOnly icon="mdiDeleteOutline" testID="cde-delete"
-          accessibilityLabel={t('cardDesigner.dataTable.deleteInstance')}
-          disabled={props.frozen || !props.state.cardId || props.state.cardId === BLUEPRINT_CARD_ID}
-          onPress={() => props.send({ type: 'instance', id: props.state.cardId, action: 'delete' })} />
-      </View>
-      {search() && <OcFieldInput size="sm" fullWidth value={filter()} onChange={filter.set} />}
-      <View focusable style={{ flex: 1, minHeight: 0, padding: 8 }} onKeyDown={event => props.shortcut?.(event)}>
-        <OcTree testID="cde-instances" data={cards()} virtualized role="listbox" style={{ flex: 1 }}
-          selectedKeys={[props.state.cardId || BLUEPRINT_CARD_ID]} scrollToSelection filter={filter()}
-          onClearFilter={() => filter.set('')} registerApi={api => { instances = api; props.registerTree(api); }}
-          onSelectionChange={e => props.send({ type: 'selectCard', cardId: e.triggerKey })}
-          onRenameCommit={e => props.send({ type: 'rename', target: 'instance', id: e.key, name: e.name })}
-          onAction={({ key, actionKey }) => {
-            if (actionKey === 'rename') instances?.beginRename(key);
-            if (actionKey === 'duplicate' || actionKey === 'delete') props.send({ type: 'instance', id: key, action: actionKey });
+    <OcCard fill variant="glass" testID="cde-card-tree-panel" title={t('cardDesigner.panels.cardTree')}
+      actions={actions()} filterable onFilter={filter.set} registerClearFilter={clear => { clearFilter = clear; }}
+      onAction={({ key }) => {
+        if (key === 'add') props.send({ type: 'addInstance' });
+        else if (key === 'duplicate' || key === 'delete') props.send({ type: 'instance', id: active(), ids: selected(), action: key });
+      }}>
+      <View style={{ flex: 1, minHeight: 0 }} onKeyDown={event => props.shortcut?.(event)}>
+        <OcTree testID="cde-instances" data={cards()} virtualized fill role="listbox" tabNavigation="none"
+          selectedKeys={selected()} selectionMode="multiple" scrollToSelection filter={filter()}
+          expandedKeys={expanded()} onExpansionSync={event => expanded.set(event.expandedKeys)}
+          onExpansionChange={({ key, expanded: open }) => expanded.set(open ? [...expanded(), key] : expanded().filter(k => k !== key))}
+          onClearFilter={() => clearFilter?.()} registerApi={api => { instances = api; props.registerTree(api); }}
+          onSelectionChange={e => select(instanceSelection(cards(), e))} onAction={action}
+          onRenameCommit={({ key, name }) => {
+            if (name.trim() && name.trim() !== cards().items.get(key)?.renameValue) {
+              props.send({ type: 'rename', target: 'instance', id: key, name: name.trim() });
+            }
+          }}
+          dropRule={move => instanceDrop(cards(), move)}
+          onMove={move => {
+            const plan = instanceDrop(cards(), move);
+            if (plan && 'intent' in plan) apply(plan.intent);
           }} />
       </View>
-    </View>
+    </OcCard>
   </View>;
 }

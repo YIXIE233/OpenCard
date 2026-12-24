@@ -110,12 +110,20 @@ export function OcTree(props: OcTreeProps) {
   effect(() => {
     const mode = props.selectionExpansionMode ?? 'none';
     const sel = selectedKeys();
-    if (!sel.length || mode === 'none' || filteredView().active) return;
-    const next = resolveSelectionExpansion({
-      mode, selectedKeys: sel, expandedKeys: props.expandedKeys ?? [],
-      parents: structure().parentMap,
+    if (!sel.length || mode === 'none' || props.filter?.trim()) return;
+    // Watch the parent collection, not expandedKeys. A user may collapse a
+    // selected child's ancestor until the next selection or topology change.
+    void data();
+    let stale = false;
+    queueMicrotask(() => {
+      if (stale) return;
+      const next = resolveSelectionExpansion({
+        mode, selectedKeys: sel, expandedKeys: props.expandedKeys ?? [],
+        parents: structure().parentMap,
+      });
+      if (next) props.onExpansionSync?.({ expandedKeys: next });
     });
-    if (next) props.onExpansionSync?.({ expandedKeys: next });
+    return () => { stale = true; };
   });
   effect(() => {
     props.registerApi?.({ beginRename });
@@ -131,7 +139,11 @@ export function OcTree(props: OcTreeProps) {
     else if (vh > 0 && rowTop + pitch() > top + vh) y = rowTop + pitch() - vh;
     if (y !== top) { scrollTop.set(y); scrollRef?.scrollTo({ y, animated: false }); }
   };
+  // NSH focusable=false also disallows ref.focus(). With tabNavigation=none
+  // expose only the explicitly focused row, and remove the stop on blur.
+  const directFocus = signal<OcNodeKey | null>(null);
   const focusEntry = (key: OcNodeKey, input: 'pointer' | 'keyboard') => {
+    if (props.tabNavigation === 'none') directFocus.set(key);
     setActive(key);
     // OcTree.vue uses preventScroll for pointer focus. Selection reveal is a separate opt-in.
     if (input === 'keyboard') ensureVisible(key);
@@ -304,7 +316,7 @@ export function OcTree(props: OcTreeProps) {
     return <OcTreeRow entry={entry()} rowRole={rowRole()}
       selected={isSelected(key)} expandable={isExpandable(key)} expanded={isExpanded(key)}
       childCount={nodeChildCount(structure(), data(), key)} renaming={renamingKey() === key}
-      renameDraft={renameDraft()} tabbable={tabbable()} virtualized={props.virtualized}
+      renameDraft={renameDraft()} tabbable={tabbable() || directFocus() === key} virtualized={props.virtualized}
       ariaSelected={props.role !== 'menu' && (props.selectionMode ?? 'single') !== 'none' ? isSelected(key) : false}
       tailParts={tailParts()} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
       dragVisual={dragVisualFor(key)} onDragPress={e => drag.start(entry(), e)}
@@ -312,6 +324,7 @@ export function OcTree(props: OcTreeProps) {
       onRowPress={e => handleRowPress(e, key)} onRowAuxClick={e => handleRowAuxClick(e, key)}
       onRowKeyDown={e => handleRowKeyDown(e, key)} onRowContextMenu={e => handleRowContextMenu(e, key)}
       onRowFocus={() => setActive(key)} onIconPress={e => handleIconPress(e, key)}
+      onRowBlur={() => { if (directFocus() === key) directFocus.set(null); }}
       onAction={k => props.onAction?.({ key, actionKey: k, source: 'inline' })}
       onRenameChange={v => renameDraft.set(v)} onRenameKeyDown={e => handleRenameKeyDown(e, key)}
       onRenameBlur={() => commitRename(key)}

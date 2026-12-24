@@ -2,7 +2,23 @@ import { t } from '../../foundation/i18n';
 import type { OcNode, OcNodeAction, OcNodeCollection, OcNodeDropRule, OcNodeVisual } from '../../components/standard/ocNode';
 import { CARD_BLOCK_TYPES } from '../card-properties/types';
 import type { InstanceSummary, LayerSummary } from './designerPorts';
-import { BLUEPRINT_CARD_ID } from './gridModel';
+
+export function designerName(rawName: string, labels: Readonly<Record<string, string>>) {
+  const stack = new Set<string>();
+  let missingName = false;
+  const resolve = (raw: string): string => raw.replace(/(\\?)\{\{\s*dictionary\s*:\s*([^{}]+?)\s*\}\}/gi, (token, escape, key) => {
+    if (escape) return token.slice(1);
+    if (!Object.prototype.hasOwnProperty.call(labels, key) || stack.has(key)) {
+      missingName = true;
+      return key;
+    }
+    stack.add(key);
+    const value = resolve(labels[key]);
+    stack.delete(key);
+    return value;
+  });
+  return { rawName, name: resolve(rawName), missingName };
+}
 
 export const isContainer = (layer: LayerSummary) =>
   layer.type === 'simple-container-block' || layer.type === 'flow-container-block';
@@ -22,24 +38,7 @@ export function availableParents(instances: readonly InstanceSummary[], active: 
   return instances.filter(item => !denied.has(item.id)).map(item => ({ value: item.id, label: item.name }));
 }
 
-export function instanceTree(instances: readonly InstanceSummary[], frozen: boolean): OcNodeCollection {
-  const items = new Map<string, OcNode>();
-  items.set(BLUEPRINT_CARD_ID, { label: t('cardDesigner.dataTable.blueprint'), tone: 'accent',
-    visual: { type: 'icon', icon: 'mdiCardsOutline', iconTone: 'accent' } });
-  for (const item of instances) {
-    items.set(item.id, {
-      label: item.name || item.id, tone: item.excludeFromExport ? 'muted' : undefined,
-      visual: { type: 'icon', icon: 'mdiCardTextOutline', iconTone: item.excludeFromExport ? 'muted' : 'file-opencard' },
-      renamable: !frozen, searchText: item.name + ' ' + item.id, tail: '×' + item.amount,
-      contextActions: frozen ? [] : ['rename', 'duplicate', 'delete'].map(key => ({
-        key, title: t('cardDesigner.treeActions.' + key),
-      })),
-    });
-  }
-  return { rootKeys: [...items.keys()], items, children: new Map() };
-}
-
-const button = (key: string, title: string, icon: string): OcNodeAction => ({ key, title, icon, alwaysVisible: true });
+const button = (key: string, title: string, icon: string): OcNodeAction => ({ key, title, icon });
 const tree = (key: string) => t('cardDesigner.treeActions.' + key);
 export const layerVisuals: Record<LayerSummary['type'], Extract<OcNodeVisual, { type: 'icon' }>> = {
   'text-block': { type: 'icon', icon: 'mdiTextBoxOutline', iconTone: 'block-text' },
@@ -55,40 +54,54 @@ export function layerTree(layers: readonly LayerSummary[], frozen: boolean): OcN
   const rootKeys: string[] = [];
   const items = new Map<string, OcNode>();
   const children = new Map<string, string[]>();
+  const parents = new Map(layers.map(layer => [layer.id, layer]));
+  const copy = button('copy', tree('copyBlock'), 'mdiContentCopy');
+  const paste = button('paste', tree('pasteBlock'), 'mdiContentPaste');
+  const rename = button('rename', tree('rename'), 'mdiPencilOutline');
+  const duplicate = button('duplicate', tree('duplicate'), 'mdiNumeric2BoxMultipleOutline');
+  const remove = button('delete', tree('delete'), 'mdiTrashCanOutline');
+  const custom = button('customBlock', tree('exportCustomBlock'), 'mdiToyBrickOutline');
+  const add = { ...button('add', tree('addChild'), 'mdiPlus'),
+    children: CARD_BLOCK_TYPES.map(key => ({ key, title: t('cardDesigner.blockNames.' + key) })) };
   for (const layer of layers) {
+    // The native projection is pre-order. A packed container is one structure row.
+    const parent = layer.parentId ? parents.get(layer.parentId) : undefined;
+    if (parent && (parent.packaged || !items.has(parent.id))) continue;
     if (layer.parentId) {
       const group = children.get(layer.parentId) ?? [];
       group.push(layer.id);
       children.set(layer.parentId, group);
     } else rootKeys.push(layer.id);
-    const toggles: OcNodeAction[] = [];
-    const menu: OcNodeAction[] = [];
-    if (!frozen) {
-      if (!layer.locked) {
-        toggles.push(button('visibility', tree(layer.hidden ? 'show' : 'hide'), layer.hidden ? 'mdiEyeOffOutline' : 'mdiEyeOutline'));
-        if (isContainer(layer)) {
-          toggles.push(button('package', tree(layer.packaged ? 'unpackage' : 'package'), 'mdiPackageVariantClosed'));
-          if (!layer.packaged) menu.push({
-            key: 'add', title: tree('addChild'),
-            children: CARD_BLOCK_TYPES.map(type => ({ key: type, title: t('cardDesigner.blockNames.' + type) })),
-          });
-        }
-        for (const [key, name] of [
-          ['copy', 'copyBlock'], ['paste', 'pasteBlock'], ['rename', 'rename'], ['duplicate', 'duplicate'],
-          ['bring-forward', 'bringForward'], ['send-backward', 'sendBackward'], ['delete', 'delete'],
-        ]) menu.push({ key, title: tree(name) });
-      }
-      toggles.push(button('lock', t(layer.locked ? 'editorUi.unlock' : 'editorUi.lock'),
-        layer.locked ? 'mdiLockOutline' : 'mdiLockOpenOutline'));
-      menu.push({ key: 'customBlock', title: tree('exportCustomBlock') });
-    }
+    const visible = button('visibility', tree(layer.hidden ? 'show' : 'hide'), layer.hidden ? 'mdiEyeOffOutline' : 'mdiEyeOutline');
+    const pack = button('package', tree(layer.packaged ? 'unpackage' : 'package'), 'mdiPackageVariantClosed');
+    const structure = isContainer(layer) ? layer.packaged ? [pack] : [add, pack, custom] : [];
+    const commands = layer.packaged ? [rename, pack, duplicate, remove] : [copy, paste, rename, ...structure, duplicate, remove];
+    const toggles = layer.locked ? [button('lock', t('editorUi.unlock'), 'mdiLockOutline')] : [visible, ...commands];
+    const source = layer.type === 'custom-block' && layer.source ? [layer.source] : [];
+    const presentation = layerVisuals[layer.type];
+    const visual = presentation && { ...presentation, icon: layer.packaged ? 'mdiPackageVariantClosed' : presentation.icon,
+      iconTone: layer.hidden ? 'muted' as const : presentation.iconTone };
+    const ordering = () => {
+      if (parent?.type === 'flow-container-block') return [];
+      const siblings = layer.parentId ? children.get(layer.parentId)! : rootKeys;
+      return [
+        { type: 'divider' as const, key: 'block-layer-divider' },
+        { ...button('bring-forward', tree('bringForward'), 'mdiArrangeBringForward'), disabled: siblings.at(-1) === layer.id },
+        { ...button('send-backward', tree('sendBackward'), 'mdiArrangeSendBackward'), disabled: siblings[0] === layer.id },
+      ];
+    };
     items.set(layer.id, {
       label: layer.label || t('cardDesigner.blockNames.' + layer.type),
-      visual: layerVisuals[layer.type],
+      renameValue: layer.rawName,
+      visual,
       draggable: !frozen && !layer.locked, renamable: !frozen && !layer.locked,
       tone: layer.change === 'added' ? 'success' : layer.change === 'removed' ? 'danger'
-        : layer.change === 'changed' ? 'warning' : layer.hidden ? 'muted' : undefined,
-      tail: toggles, contextActions: [...toggles, ...menu],
+        : layer.change === 'changed' || layer.missingName ? 'warning' : undefined,
+      tail: frozen ? undefined : [...source, ...toggles],
+      contextActions: frozen ? [] : layer.locked ? toggles : () => [
+        visible, { type: 'divider', key: 'block-edit-divider' }, copy, paste, rename, duplicate, ...ordering(),
+        { type: 'divider', key: 'block-structure-divider' }, ...structure, { type: 'divider', key: 'block-delete-divider' }, remove,
+      ],
     });
   }
   return { rootKeys, items, children };

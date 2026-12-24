@@ -185,7 +185,7 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
     if (props.readonly || !props.ports.columnAction) return;
     finish();
     if (key === 'rename') {
-      renameDraft.set(column.label);
+      renameDraft.set(column.renameValue ?? column.label);
       rename.set(column);
     } else if (key === 'duplicate' || key === 'delete' || key === 'exclude') props.ports.columnAction(column, key);
   };
@@ -194,7 +194,7 @@ export function OcTransposedGrid(props: OcTransposedGridProps) {
     const name = value.trim();
     if (!column || !name) return;
     rename.set(null);
-    if (!props.readonly && name !== column.label) props.ports.columnAction?.(column, 'rename', name);
+    if (!props.readonly && name !== (column.renameValue ?? column.label)) props.ports.columnAction?.(column, 'rename', name);
   };
   const headerMenu = (column: GridColumn, anchor: Point) => {
     if (props.readonly || !props.ports.columnAction) return;

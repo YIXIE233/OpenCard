@@ -1,4 +1,4 @@
-import { cleanup, Clipboard, computed, signal, View } from 'nsh';
+import { cleanup, Clipboard, computed, effect, signal, View } from 'nsh';
 import { FileDialog } from 'nsh/desktop';
 import { OpenCardNative } from 'opencard-native';
 import type { OcTransposedGridHandle } from 'opencard-native';
@@ -7,6 +7,8 @@ import { t } from '../foundation/i18n';
 import { CardDesignEditor } from '../features/card-designer/CardDesignEditor';
 import type { CardDesignerPorts, DesignerProjection, DesignerIntent, LayerSummary } from '../features/card-designer/designerPorts';
 import { BLUEPRINT_CARD_ID as master } from '../features/card-designer/gridModel';
+import { afterDeletion } from '../features/card-designer/instanceTree';
+import { designerName } from '../features/card-designer/layerModel';
 import type { CardFace, CellAddress, GridColumn, GridRow, GridField } from '../features/card-designer/gridModel';
 import { OcCardStage } from '../features/card-rendering/OcCardStage';
 import { OcRichTextEditor } from '../features/card-rendering/OcRichTextEditor';
@@ -37,18 +39,37 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   const { ws } = docs;
   const doc = docs.get(slot.tab);
   const face = signal<CardFace>('front');
-  const card = signal(master);
+  const selection = signal<readonly string[]>([master]);
   const selected = signal<readonly string[]>([]);
   const editing = signal<CellAddress | null>(null);
   function projection(side: CardFace): Summary {
     doc.info();
     const view: Summary = JSON.parse(ws.designer(doc.id, side));
     const labels = JSON.parse(ws.dictionaryValues(shell.store.state().settings.language));
-    const label = (s: string) => s.replace(/\{\{dictionary:([^}]+)\}\}/g, (_, key) => labels[key] ?? key);
-    return { ...view, layers: view.layers.map(l => ({ ...l, label: label(l.label) })),
-      instances: view.instances.map(i => ({ ...i, name: label(i.name) })) };
+    return { ...view, layers: view.layers.map(l => {
+      const { name, rawName, missingName } = designerName(l.label.trim() || l.id, labels);
+      return { ...l, label: name, rawName, missingName };
+    }), instances: view.instances.map(i => ({ ...i, ...designerName(i.name.trim() || i.id, labels) })) };
   }
   const summary = computed(() => projection(face()));
+  const instanceIds = computed(() => summary().instances.map(i => i.id));
+  const selectedCards = computed(() => {
+    const requested = selection();
+    const ids = new Set(instanceIds());
+    const kept = requested.filter(id => id === master || ids.has(id));
+    if (kept.length === requested.length) return requested;
+    return kept.length ? kept : [master];
+  });
+  // A reload or Undo can remove the selected cards outside a tree command.
+  // Forget those keys so Redo cannot silently reselect a deleted batch.
+  effect(() => {
+    const kept = selectedCards();
+    if (kept === selection()) return;
+    let stale = false;
+    queueMicrotask(() => { if (!stale && kept === selectedCards()) selection.set(kept); });
+    return () => { stale = true; };
+  });
+  const card = () => selectedCards()[0] ?? master;
   const selectedLayer = () => summary().layers.find(l => selected().includes(l.id));
   const settings = () => shell.store.state().settings;
   const spacing = (): 0 | 2.5 | 5 | 10 => {
@@ -81,7 +102,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   async function dispatch(intent: DesignerIntent) {
     switch (intent.type) {
       case 'flip': face.set(intent.face); selected.set([]); return;
-      case 'selectCard': card.set(intent.cardId); return;
+      case 'selectCard': selection.set(intent.keys ?? [intent.cardId]); return;
       case 'selectBlocks': selected.set(intent.ids); return;
       case 'export': shell.command('export'); return;
       case 'layer': {
@@ -97,28 +118,37 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
         return;
       }
       case 'addInstance':
+      case 'instance': {
+        const old = instanceIds();
+        const keys = selectedCards();
+        edit(intent);
+        if (intent.type === 'instance' && intent.action === 'delete') {
+          selection.set(afterDeletion(old, keys, intent.ids ?? [intent.id]));
+        } else {
+          const existing = new Set(old);
+          selection.set(instanceIds().filter(id => !existing.has(id)));
+        }
+        return;
+      }
+      case 'moveInstances':
+        edit(intent);
+        selection.set(intent.ids);
+        return;
       case 'rename':
       case 'extends': {
         const h = grid();
         if (intent.type === 'extends') h.setCombination(intent.id, JSON.stringify(intent.parents));
-        else if (intent.type !== 'rename') {
-          h.addInstance(t('propertyEditor.sources.instance') + ' ' + (summary().instances.length + 1));
-          commit(h);
-          card.set(summary().instances.at(-1)?.id ?? master);
-          return;
-        }
         else if (intent.target === 'block') h.renameBlock(intent.id, intent.name);
         else h.renameInstance(intent.id, intent.name);
         return commit(h);
       }
       case 'navigateIssue': {
         const cell = summary().issues.find(i => i.id === intent.id)?.cell;
-        if (cell) { card.set(cell.cardId); selected.set([cell.blockId]); }
+        if (cell) { selection.set([cell.cardId]); selected.set([cell.blockId]); }
         return;
       }
       default:
         edit(intent);
-        if (intent.type === 'instance' && intent.action === 'delete' && intent.id === card()) card.set(master);
         return;
     }
   }
@@ -166,13 +196,15 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
         options: d?.options?.map(value => ({ value, label: d.optionLabels?.[value] ?? optionTitle(fieldKey, value) })) };
     });
   });
-  const instanceIds = () => summary().instances.map(i => i.id);
   const columns = computed(() => {
     const list: GridColumn[] = JSON.parse(grid().columns());
     const exported = new Set(workbookIds(table(), instanceIds()));
-    return list.map(c => ({ ...c, excludeFromExport: c.cardId !== master && !exported.has(c.cardId),
-      label: c.cardId === master ? t('cardDesigner.dataTable.blueprint')
-      : summary().instances.find(i => i.id === c.cardId)?.name ?? c.cardId }));
+    const cards = new Map(summary().instances.map(i => [i.id, i]));
+    return list.map(c => {
+      const instance = cards.get(c.cardId);
+      return { ...c, excludeFromExport: c.cardId !== master && !exported.has(c.cardId), renameValue: instance?.rawName,
+        label: c.cardId === master ? t('cardDesigner.dataTable.blueprint') : instance?.name ?? c.cardId };
+    });
   });
   function fieldDialog(id: string, include: boolean, key?: string): AdditionalFieldPort {
     const layer = allLayers().find(l => l.id === id);
@@ -191,7 +223,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
     };
   }
   const ports: CardDesignerPorts = {
-    read: () => ({ ...summary(), cardId: card(), selected: selected() }),
+    read: () => ({ ...summary(), cardId: card(), selectedCardKeys: selectedCards(), selected: selected() }),
     dispatch: intent => void shell.run(() => dispatch(intent)),
     viewport: view => <OcCardStage projectRoot={slot.project} workspace={ws} sessionId={doc.id}
       zoom={view.options.zoom} fitRequest={view.options.fitRequest} snapping={view.options.snapping} guides={view.options.guides}
@@ -210,7 +242,8 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
         if (id === master) return action === 'duplicate' ? dispatch({ type: 'addInstance' }) : undefined;
         if (action === 'exclude') return doc.set(['dataTable'], toggleWorkbookColumn(table(), instanceIds(), id));
         if (action === 'rename') return name ? dispatch({ type: 'rename', target: 'instance', id, name }) : undefined;
-        return dispatch({ type: 'instance', id, action });
+        const keys = selectedCards();
+        return dispatch({ type: 'instance', id, action, ids: keys.length > 1 ? keys : [id] });
       }),
       rowChoices(row) {
         const configured = selectedRows();
@@ -294,7 +327,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
             {...richLayout(target(p.fieldKey))} onSave={p.onSave} onCancel={p.onCancel} />
         </View>,
         onIntent: i => void shell.run(async () => {
-          if (i.type === 'jump-to-source') { card.set(i.readAt.readOrigin); return; }
+          if (i.type === 'jump-to-source') { selection.set([i.readAt.readOrigin]); return; }
           if (i.type === 'preview-value' || i.type === 'cancel-preview') return;
           const c = target('fieldKey' in i ? i.fieldKey : i.definition.key);
           if (i.type === 'set-value') update(c, i.value);
@@ -316,6 +349,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
       if (kind === 'dimensions') return { dimensions: { width: s.widthMm, height: s.heightMm,
         onApply({ width, height }) { doc.set(['width'], String(width)); doc.set(['height'], String(height)); } } };
       if (kind === 'combination') return { combination: { instances: s.instances,
+        initialCards: instanceIds().filter(id => selectedCards().includes(id)),
         onSubmit(req) { const h = grid(); h.createCombinations(JSON.stringify(req.columns), req.excludeFromExport); commit(h); } } };
       if (kind === 'workbook') {
         const path = await FileDialog.openFile({ title: 'Import Excel workbook' });
@@ -351,6 +385,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
     {additional() && <AdditionalFieldDialog port={additional()!} onClose={() => additional.set(null)} />}
     <CardDesignEditor ports={ports} editText={summary().layers.some(l => l.type === 'text-block') ? openText : undefined}
       dotGridSpacingMm={spacing()} alignmentSnappingEnabledByDefault={settings().alignmentSnappingEnabledByDefault}
+      structureTreeSelectionBehavior={settings().structureTreeSelectionBehavior}
       structureTreeScrollToSelection={settings().structureTreeScrollToSelection} dataTableFieldMenuMode={settings().dataTableFieldMenuMode}
       showSelectionPositionOnMove={settings().showSelectionPositionOnMove}
       showSelectionSizeOnResize={settings().showSelectionSizeOnResize} />

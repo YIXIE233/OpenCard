@@ -6,6 +6,7 @@ export type CardFace = 'front' | 'back';
 export interface GridColumn {
   readonly cardId: string;
   readonly label: string;
+  readonly renameValue?: string;
   readonly width?: number;
   readonly excludeFromExport?: boolean;
 }

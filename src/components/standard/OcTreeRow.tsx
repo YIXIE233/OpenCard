@@ -41,6 +41,7 @@ export interface OcTreeRowProps extends OcViewProps {
   onRowKeyDown?: (e: { key: string; modifiers: OcTreeKeyModifiers }) => void;
   onRowContextMenu?: ViewProps['onContextMenu'];
   onRowFocus?: () => void;
+  onRowBlur?: () => void;
   onIconPress?: (e: PressEvent) => void;
   onAction?: (actionKey: string) => void;
   onRenameChange?: (value: string) => void;
@@ -92,7 +93,9 @@ export function OcTreeRow(props: OcTreeRowProps) {
   const item = () => entry().item;
   const indent = () => entry().level * theme.number('indent-step');
   const pitch = () => theme.number('size-md') + theme.number('space-2xs');
-  const showActions = () => props.actionVisibility === 'always' || hovered() || focused() || props.selected;
+  // An already selected row must keep the same native buttons through
+  // pointer-enter and focus-out, including the interval between down and up.
+  const showActions = () => props.actionVisibility === 'always' || props.selected || hovered() || focused();
   const resolvedTail = (): readonly OcNodeTailPart[] => {
     const parts = props.tailParts ?? normalizeNodeTail(item().tail);
     if (showActions()) return parts;
@@ -188,7 +191,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
       onTouchStart={!props.renaming && item().draggable ? props.onDragPress : undefined}
       onPress={props.onRowPress} onKeyDown={props.renaming ? undefined : props.onRowKeyDown}
       captureKeys={props.renaming ? undefined : ['up', 'down', 'home', 'end', 'left', 'right', 'f2', 'shift+f10', 'enter', 'space']}
-      onFocus={focusRow} onBlur={blurRow}
+      onFocus={focusRow} onBlur={() => { blurRow(); props.onRowBlur?.(); }}
       style={[{ paddingLeft: theme.number('space-sm') + indent() },
         drag()?.inside ? { backgroundColor: theme.color('bg-accent-subtle') } : undefined]}
       leading={leading} title={title()}

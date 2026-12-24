@@ -37,9 +37,10 @@ export function shortcuts(ctx: ShortcutContext): DesignerApi['shortcut'] {
       } else if (state.comparison) continue;
       else if (id === 'view.toggle-snapping') ctx.snap();
       else if (state.readonly) continue;
-      else if (id.startsWith('instance.') && state.cardId !== BLUEPRINT_CARD_ID) {
+      else if (id.startsWith('instance.') && state.cardId !== BLUEPRINT_CARD_ID && state.selectedCardKeys?.length !== 0) {
         if (id === 'instance.rename') ctx.rename('instance', state.cardId);
-        else ctx.send({ type: 'instance', id: state.cardId, action: id === 'instance.duplicate' ? 'duplicate' : 'delete' });
+        else ctx.send({ type: 'instance', id: state.cardId, ids: state.selectedCardKeys,
+          action: id === 'instance.duplicate' ? 'duplicate' : 'delete' });
       } else if (id.startsWith('selection.') || id.startsWith('block.')) {
         const action = id.slice(id.indexOf('.') + 1);
         if (action !== 'paste' && (!selected || selected.locked)) continue;
