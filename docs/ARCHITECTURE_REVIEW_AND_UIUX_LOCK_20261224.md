@@ -273,3 +273,36 @@ Rust 五 crate DAG、无损 Source/Splice、Session/History、纯 Rust render、
 
 Cargo 加速/回收是基础设施优化，不改变产品架构。先保留主缓存和唯一可复现证据，只处理可重建产物：旧 worktree 的 `target`、`.targets/6a3` 等。任何 `cargo-sweep`/`sccache`/共享 target 方案必须先做小基准（冷编译时间、增量编译时间、峰值磁盘、并发冲突），再决定是否启用；没有基准不把“可能更快”写成结论。
 
+## 8. Welcome → 打开项目（当前行为契约）
+
+### 原版来源
+
+- `main/opencard-app/src/features/shell/composables/useApplicationActions.ts`：统一入口把 `adaptProjectBeforeOpen` 接入项目生命周期。
+- `main/opencard-app/src/features/shell/composables/useAppProjectLifecycle.ts`：先完成当前项目关闭/未保存确认，再准备目标项目，最后设置活动项目、记录最近项目并打开可选入口文件。
+- `main/opencard-app/src/features/shell/services/projectAdaptationFlow.ts` 与 `projectAdaptationFlow.spec.ts`：项目结构检查、用户确认、Git 回滚点、迁移、结果提示与失败恢复。
+- `main/opencard-app/src/features/workspace/services/projectAdaptationScripts.ts`：唯一拥有历史结构转换规则的脚本表；当前有 custom block collections 和 icon set folders 两步。
+
+### NSH 当前事实
+
+- `ext/opencard-native/src/workspace_bridge.rs::inspect_project_adaptation` 只读计算计划；该方法没有迁移副作用。
+- `src/features/shell/controller.ts::activate` 不调用适配检查或迁移；通过 dirty review 后直接关闭旧项目并调用 `bridge.openProject`。
+- `src/bridge/nativeAppBridge.ts` 没有提供 `settings.onAdaptProject`，所以版本控制设置页的适配动作不可用。
+- `oc-host::Git2Service` 已有仓库初始化、全量暂存、提交和 hard reset 能力；`oc-workspace` 是业务编排的合适既有层。适配规则不能下沉成 native bridge 的页面分支。
+
+### 必须保持的顺序与分支
+
+| 条件/输入 | 必须观察到的结果 |
+|---|---|
+| 普通目录、无旧项目结构、当前版本项目 | 不询问、不改文件，继续原项目打开顺序 |
+| 待迁移项目，用户拒绝 | 不写 Git、不执行脚本；继续打开项目 |
+| 待迁移项目，用户接受 | 先保存可恢复快照，再按版本顺序执行迁移，提交结果，之后才能激活项目 |
+| 缺版本或未知旧版本 | 使用原版 force-confirm 语义；只跑有定义且幂等的迁移脚本 |
+| 目标版本高于当前应用 | 不提供降级迁移入口 |
+| Git 快照/迁移失败 | 尽力恢复快照，报告错误，阻止本次项目激活；绝不打开半迁移项目 |
+| 切项目时 dirty review 取消 | 不检查/迁移目标、不关闭当前项目、不改变 owner |
+| 从设置页手动适配当前项目 | 强制询问，复用同一编排与恢复逻辑；完成后刷新项目视图 |
+
+### 实现边界与验收
+
+适配脚本及顺序归 `oc-workspace`；文件与 Git 原语由 `oc-host` 提供；native bridge 仅暴露 typed 调用并映射错误；TSX 只显示确认和反馈。先用原版 spec 中的拒绝、创建快照、迁移脚本选择、失败恢复用例锁住副作用序列，再接到 Welcome/recent/external-open 和设置页所有入口。验收分开记录逻辑测试、Windows native 真实旅程、原版成对视觉/动效检查；任何一层的通过都不能代替另外两层。
+
