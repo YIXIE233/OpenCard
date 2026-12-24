@@ -8,8 +8,8 @@ import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import {
-  getPathBasename, getPathDirectory, relativeWorkspacePath, resolveWorkspacePath, resolveEditorType,
-  isSameOrDescendantIdentity, WORKSPACE_ENTRY_CONFIRM_DELETE,
+  getPathBasename, getPathDirectory, isManagedWorkspacePath, isSameOrDescendantIdentity, pathIdentity,
+  relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
 
@@ -161,21 +161,34 @@ export function Explorer(props: FrameProps) {
     const entry = files().items.get(key);
     return entry?.expandable || entry?.childCount !== undefined || files().children.has(key);
   };
-  const projectDropRule: OcNodeDropRule = move => {
+  const projectMovePlan = (move: Parameters<OcNodeDropRule>[0]):
+    | { denied: string }
+    | { label: string; landing: { targetKey: string | null; position: 'inside' }; moves: string[] } => {
     const root = store.project();
     if (!root) return { denied: t('sidebar.dropDenied.managed') };
-    const target = move.targetKey ? resolveWorkspacePath(root, move.targetKey) : root;
-    const targetNode = files().items.get(target);
-    const destination = targetNode?.expandable && move.position === 'inside' ? target : getPathDirectory(target) || root;
-    const sources = [...new Set(move.keys)];
-    if (sources.some(key => files().items.get(key)?.renamable === false)) return { denied: t('sidebar.dropDenied.managed') };
+    const target = move.targetKey ? resolveWorkspacePath(root, move.targetKey) : '';
+    const destination = !target
+      ? (move.position === 'inside' ? root : '')
+      : target === root || !relativeWorkspacePath(root, target) || isManagedWorkspacePath(root, target)
+        ? ''
+        : move.position === 'inside' && directory(target) ? target : getPathDirectory(target) || root;
+    if (!destination) return { denied: t('sidebar.dropDenied.managed') };
+    const sources = [...new Set(move.keys)].filter(key => !isManagedWorkspacePath(root, key));
+    if (move.keys.length > 0 && sources.length === 0) return { denied: t('sidebar.dropDenied.managed') };
     if (sources.some(key => isSameOrDescendantIdentity(destination, key))) return { denied: t('sidebar.dropDenied.self') };
-    const moves = sources.filter(key => getPathDirectory(key) !== destination);
-    if (!moves.length) return { denied: t('sidebar.dropDenied.same') };
+    const moves = sources
+      .filter(key => !sources.some(other => other !== key && isSameOrDescendantIdentity(key, other)))
+      .filter(key => pathIdentity(getPathDirectory(key)) !== pathIdentity(destination));
+    if (move.keys.length > 0 && !moves.length) return { denied: t('sidebar.dropDenied.same') };
     return {
       label: t('sidebar.dropInto', { name: getPathBasename(destination) }),
       landing: { targetKey: destination === root ? null : destination, position: 'inside' },
+      moves,
     };
+  };
+  const projectDropRule: OcNodeDropRule = move => {
+    const plan = projectMovePlan(move);
+    return 'moves' in plan ? { label: plan.label, landing: plan.landing } : plan;
   };
   const creationFolder = () => {
     const entry = selected()[0];
@@ -285,13 +298,11 @@ export function Explorer(props: FrameProps) {
         }}
         onRenameCommit={({ key, name }) => void fileAction('rename', key, name)}
         onMove={event => {
-          const plan = projectDropRule(event);
-          if (!plan || !('landing' in plan) || !plan.landing || !ports.moveEntry) return;
-          const destination = plan.landing.targetKey ?? store.project();
-          const sources = [...new Set(event.keys)];
+          const plan = projectMovePlan(event);
+          if (!('moves' in plan) || !ports.moveEntry) return;
           void shell.run(async () => {
-            for (const source of sources) {
-              const target = resolveWorkspacePath(destination, getPathBasename(source));
+            for (const source of plan.moves) {
+              const target = resolveWorkspacePath(plan.landing.targetKey ?? store.project(), getPathBasename(source));
               await ports.moveEntry!(source, target);
             }
           });
