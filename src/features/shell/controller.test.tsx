@@ -226,6 +226,30 @@ test('failed save cancels project switch before discarding other editors', async
   shell.dispose();
 });
 
+test('project switch closes the approved old workspace before activating the destination', async () => {
+  const actions: string[] = [];
+  const shell = createShellController({ bridge: {
+    closeProject: () => { actions.push('close:' + shell.store.project()); },
+    openProject: path => {
+      actions.push('open:' + shell.store.project() + ':' + path);
+      throw new Error('activation failed');
+    },
+    workspace: {
+      session: () => ({ dirty: true, rev: '1' }),
+      editorCommand: action => { actions.push(action); return action === 'discard'; },
+    },
+  } });
+  shell.acceptProject({ path: 'D:/before' });
+  shell.store.tabs({ kind: 'open', tab: makeTab('dirty') });
+  const switching = shell.openProject('D:/after');
+  shell.review()?.decide(new Map([['dirty', 'discard']]));
+  await switching;
+  expect(actions).toEqual(['discard', 'close:D:/before', 'open::D:/after']);
+  expect(shell.store.project()).toBe('');
+  expect(shell.route()).toBe('workbench');
+  shell.dispose();
+});
+
 test('cancelled or rejected project selection never opens the dirty-session review', async () => {
   const shell = createShellController({ bridge: {
     chooseFolder: () => undefined,
