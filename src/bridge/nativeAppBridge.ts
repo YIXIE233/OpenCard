@@ -75,15 +75,11 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     persistence: storage.persistence, templates: catalog.host, tasks: exports.tasks,
     workspace: {
       files: tree.files, expand: tree.expand, fileAction: tree.fileAction,
-        moveEntry(from, to) {
-          const project = root();
-          const source = relativeWorkspacePath(project, resolveWorkspacePath(project, from));
-          const destination = relativeWorkspacePath(project, resolveWorkspacePath(project, to));
-          if (!source || !destination) throw new Error('Project entry is outside the active project');
-          const next = docs.moveEntry(shell.store.workspace(), source, destination);
-          shell.store.updateWorkspace(() => next);
-          tree.reset(next.expandedDirectories);
-        },
+      moveEntry(from, to) {
+        const next = docs.moveEntry(shell.store.workspace(), from, to);
+        shell.store.updateWorkspace(() => next);
+        tree.reset(next.expandedDirectories);
+      },
       session: docs.session, editorCommand: docs.editorCommand, release: docs.release,
       newDocument: docs.newDocument,
       async saveCardAs(tab, saveAs) {

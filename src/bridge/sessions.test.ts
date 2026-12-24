@@ -72,10 +72,25 @@ test('moveEntry retargets an open session without changing its draft owner', asy
     const tab = tabFor(root, 'cards/a.ocdocument');
     const doc = docs.get(tab);
     doc.set(['name'], 'draft');
-    const state = normalizeWorkspaceState({ panes: [{ tabs: [tab], active: tab.id }] });
-    const moved = docs.moveEntry(state, 'cards/a.ocdocument', 'archive/a.ocdocument');
-    expect(moved.panes[0]!.tabs[0]!.path).toBe('archive/a.ocdocument');
-    expect(docs.get(moved.panes[0]!.tabs[0]!).status().dirty).toBe(true);
+    const state = normalizeWorkspaceState({
+      expandedDirectories: ['cards', 'cards2'], previewId: tab.id,
+      panes: [{ tabs: [tab], active: tab.id }],
+    });
+    const original = ws.readFile(doc.absolute);
+    const directory = docs.moveEntry(state, join(root, 'cards'), join(root, 'archive/cards'));
+    expect(directory.expandedDirectories).toEqual(['archive/cards', 'cards2']);
+    expect(directory.previewId).toBe('archive/cards/a.ocdocument');
+    const moved = docs.moveEntry(directory, doc.absolute, join(root, 'a.ocdocument'));
+    const next = moved.panes[0]!.tabs[0]!;
+    expect(next.path).toBe('a.ocdocument');
+    expect(moved.panes[0]!.active).toBe(next.id);
+    expect(docs.get(next)).toBe(doc);
+    expect(doc.status().dirty).toBe(true);
+    expect(ws.readFile(join(root, next.path))).toBe(original);
+    expect(await doc.command('save')).toBe(true);
+    expect(JSON.parse(ws.readFile(join(root, next.path))).name).toBe('draft');
+    expect(ws.fileKind(join(root, 'archive/cards/a.ocdocument'))).toBe('');
+    expect(ws.fileKind(join(root, 'cards/a.ocdocument'))).toBe('');
     await docs.clear();
   } finally {
     stream.close();

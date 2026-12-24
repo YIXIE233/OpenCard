@@ -1,14 +1,15 @@
 import { computed, linkedSignal, signal, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
-import type { OcNode, OcNodeCollection, OcNodeDropRule } from '../../components';
+import type { OcNode, OcNodeCollection, OcNodeDropRule, OcNodeMoveEvent } from '../../components';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
 import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
+import { planProjectEntryDrop } from '../workspace/workspaceController';
 import {
-  getPathBasename, getPathDirectory, isManagedWorkspacePath, isSameOrDescendantIdentity, pathIdentity,
+  getPathBasename, getPathDirectory,
   relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
@@ -161,34 +162,15 @@ export function Explorer(props: FrameProps) {
     const entry = files().items.get(key);
     return entry?.expandable || entry?.childCount !== undefined || files().children.has(key);
   };
-  const projectMovePlan = (move: Parameters<OcNodeDropRule>[0]):
-    | { denied: string }
-    | { label: string; landing: { targetKey: string | null; position: 'inside' }; moves: string[] } => {
-    const root = store.project();
-    if (!root) return { denied: t('sidebar.dropDenied.managed') };
-    const target = move.targetKey ? resolveWorkspacePath(root, move.targetKey) : '';
-    const destination = !target
-      ? (move.position === 'inside' ? root : '')
-      : target === root || !relativeWorkspacePath(root, target) || isManagedWorkspacePath(root, target)
-        ? ''
-        : move.position === 'inside' && directory(target) ? target : getPathDirectory(target) || root;
-    if (!destination) return { denied: t('sidebar.dropDenied.managed') };
-    const sources = [...new Set(move.keys)].filter(key => !isManagedWorkspacePath(root, key));
-    if (move.keys.length > 0 && sources.length === 0) return { denied: t('sidebar.dropDenied.managed') };
-    if (sources.some(key => isSameOrDescendantIdentity(destination, key))) return { denied: t('sidebar.dropDenied.self') };
-    const moves = sources
-      .filter(key => !sources.some(other => other !== key && isSameOrDescendantIdentity(key, other)))
-      .filter(key => pathIdentity(getPathDirectory(key)) !== pathIdentity(destination));
-    if (move.keys.length > 0 && !moves.length) return { denied: t('sidebar.dropDenied.same') };
-    return {
-      label: t('sidebar.dropInto', { name: getPathBasename(destination) }),
-      landing: { targetKey: destination === root ? null : destination, position: 'inside' },
-      moves,
-    };
-  };
+  const projectMovePlan = (move: OcNodeMoveEvent) => planProjectEntryDrop(project(), directory, move);
   const projectDropRule: OcNodeDropRule = move => {
+    if (move.keys.length && !ports.moveEntry) return null;
     const plan = projectMovePlan(move);
-    return 'moves' in plan ? { label: plan.label, landing: plan.landing } : plan;
+    if (typeof plan === 'string') return { denied: t('sidebar.dropDenied.' + plan) };
+    return {
+      label: t('sidebar.dropInto', { name: getPathBasename(plan.directory) }),
+      landing: { targetKey: plan.directory === project() ? null : plan.directory, position: 'inside' },
+    };
   };
   const creationFolder = () => {
     const entry = selected()[0];
@@ -277,7 +259,11 @@ export function Explorer(props: FrameProps) {
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}
         dropRule={projectDropRule}
-        onExternalDrop={event => void shell.run(() => ports.importFiles?.(event.payload, event.targetKey))}
+        onExternalDrop={event => {
+          const plan = projectMovePlan({ ...event, keys: [] });
+          if (typeof plan === 'string') shell.notifications.notifyWarning(t('app.notifications.externalDropRejected'));
+          else void shell.importFiles(event.payload, plan.directory);
+        }}
         selectedKeys={selected()} expandedKeys={expanded()} selectionMode="multiple" activationMode="double-click"
         placeholder={t(filter()?.trim() ? 'app.menu.filterEmpty' : 'sidebar.emptyProject')} onClearFilter={() => filter.set(null)}
         registerApi={api => { beginRename = api.beginRename; }}
@@ -299,13 +285,7 @@ export function Explorer(props: FrameProps) {
         onRenameCommit={({ key, name }) => void fileAction('rename', key, name)}
         onMove={event => {
           const plan = projectMovePlan(event);
-          if (!('moves' in plan) || !ports.moveEntry) return;
-          void shell.run(async () => {
-            for (const source of plan.moves) {
-              const target = resolveWorkspacePath(plan.landing.targetKey ?? store.project(), getPathBasename(source));
-              await ports.moveEntry!(source, target);
-            }
-          });
+          if (typeof plan !== 'string') void shell.moveEntries(plan.moves);
         }} />)}
     </View>
   </View>;

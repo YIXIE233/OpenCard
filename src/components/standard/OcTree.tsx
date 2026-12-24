@@ -21,7 +21,7 @@ import type { OcTreeDragPreviewState } from './OcTreeDragPreview';
 import { normalizeNodeTail } from './actionTypes';
 import { createTreeKeyHandler, treeActionMenuItems } from './ocTreeKeys';
 import {
-  canDropForRule, dragKeysFor, dragValueFor as dragValueOf, landingFromDragEvent,
+  dragKeysFor, dragValueFor as dragValueOf, landingFromDragEvent,
   previewStateFor, resolveLandingFor,
 } from './ocTreeDrag';
 import type { ResolvedLanding } from './ocTreeDrag';
@@ -266,7 +266,9 @@ export function OcTree(props: OcTreeProps) {
   const dragKeysForDrop = (value: unknown) => dragKeysFor(data(), value);
   const resolveLanding = (keys: readonly OcNodeKey[], landing: OcNodeLanding) =>
     resolveLandingFor(props.dropRule, keys, landing);
-  const canDropFor = (targetKey: OcNodeKey | null) => canDropForRule(props.dropRule, data(), targetKey);
+  // NSH routes to the nearest accepting ancestor. A refused row must still own
+  // the gesture, or dropping on a sibling can accidentally move it to the root.
+  const acceptsTreeDrag = (value: unknown) => dragKeysForDrop(value) !== null;
   const clearDrag = () => { dragLanding.set(null); dragPreviewState.set(null); };
   const setDragPreview = (keys: readonly OcNodeKey[], resolved: ResolvedLanding, x: number, y: number) => {
     dragLanding.set({ keys, landing: resolved.landing, label: resolved.label, allowed: resolved.allowed });
@@ -278,36 +280,37 @@ export function OcTree(props: OcTreeProps) {
     lastDropAt = Date.now();
     props.onMove?.({ ...resolved.landing, keys });
   };
-  const handleDragOverRow = (targetKey: OcNodeKey) => (e: { value: unknown; x: number; y: number; height: number }) => {
+  const handleDragOver = (targetKey: OcNodeKey | null) => (e: { value: unknown; x: number; y: number; height: number }) => {
     const keys = dragKeysForDrop(e.value); if (!keys) return;
     setDragPreview(keys, resolveLanding(keys, landingFromDragEvent(targetKey, e)), e.x, e.y);
   };
-  const handleDropRow = (targetKey: OcNodeKey) => (e: { value: unknown; x: number; y: number; height: number }) => {
+  const handleDrop = (targetKey: OcNodeKey | null) => (e: { value: unknown; y: number; height: number }) => {
     const keys = dragKeysForDrop(e.value) ?? [];
     commitDrop(keys, resolveLanding(keys, landingFromDragEvent(targetKey, e)));
-  };
-  const handleDragLeaveRow = (targetKey: OcNodeKey) => () => {
-    if (dragLanding()?.landing.targetKey === targetKey) clearDrag();
-  };
-  const handleDragOverRoot = (e: { value: unknown; x: number; y: number }) => {
-    const keys = dragKeysForDrop(e.value); if (!keys) return;
-    setDragPreview(keys, resolveLanding(keys, { targetKey: null, position: 'inside' }), e.x, e.y);
-  };
-  const handleDropRoot = (e: { value: unknown }) => {
-    const keys = dragKeysForDrop(e.value) ?? [];
-    commitDrop(keys, resolveLanding(keys, { targetKey: null, position: 'inside' }));
   };
   const externalLanding = signal<OcNodeLanding | null>(null);
   const fileEvents = (targetKey: OcNodeKey | null) => !props.externalDrop ? {} : {
     onFileDragEnter() {
-      externalLanding.set({ targetKey, position: 'inside' });
+      const resolved = resolveLanding([], { targetKey, position: 'inside' });
+      externalLanding.set(resolved.allowed ? resolved.landing : null);
       props.onExternalDragState?.(true);
     },
     onFileDragLeave() { externalLanding.set(null); props.onExternalDragState?.(false); },
-    onFileDrop(e: { uris: string[] }) {
+    async onFileDrop(e: { uris: string[]; pagePosition?: { y: number } }) {
       externalLanding.set(null);
       props.onExternalDragState?.(false);
-      if (props.externalDrop) props.onExternalDrop?.({ targetKey, position: 'inside', payload: e.uris });
+      let raw: OcNodeLanding = { targetKey, position: 'inside' };
+      if (targetKey !== null && e.pagePosition) {
+        const owner = data();
+        const row = rowRefs.get(targetKey);
+        const box = await row?.measure().catch(() => null);
+        // A virtual row may be gone or reused for the same path in a reopened project.
+        if (!box || rowRefs.get(targetKey) !== row || data() !== owner) return;
+        raw = landingFromDragEvent(targetKey, { y: e.pagePosition.y - box.pagePosition.y, height: box.bounds.size.height });
+      }
+      if (!props.externalDrop || (targetKey !== null && !data().items.has(targetKey))) return;
+      // Report a refusal on the actual hovered row, never as a blank-area drop.
+      props.onExternalDrop?.({ ...resolveLanding([], raw).landing, payload: e.uris });
     },
   };
   const dragVisualFor = (key: OcNodeKey) => {
@@ -316,12 +319,12 @@ export function OcTree(props: OcTreeProps) {
     if (!drag) return null;
     return {
       source: drag.keys.includes(key),
-      before: drag.landing.targetKey === key && drag.landing.position === 'before',
-      inside: drag.landing.targetKey === key && drag.landing.position === 'inside',
-      after: drag.landing.targetKey === key && drag.landing.position === 'after',
+      before: drag.allowed && drag.landing.targetKey === key && drag.landing.position === 'before',
+      inside: drag.allowed && drag.landing.targetKey === key && drag.landing.position === 'inside',
+      after: drag.allowed && drag.landing.targetKey === key && drag.landing.position === 'after',
     };
   };
-  const isRootDrop = () => externalLanding()?.targetKey === null || dragLanding()?.landing.targetKey === null;
+  const isRootDrop = () => externalLanding()?.targetKey === null || (dragLanding()?.allowed && dragLanding()?.landing.targetKey === null);
   const setRowRef = (key: OcNodeKey) => (node: ViewRef | null) => {
     if (node) rowRefs.set(key, node); else rowRefs.delete(key);
     if (node && pendingFocus === key) { pendingFocus = null; node.focus(); }
@@ -342,14 +345,14 @@ export function OcTree(props: OcTreeProps) {
       tailParts={tailParts()} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
       dragVisual={dragVisualFor(key)} dragValue={dragValueOf(data(), selectedKeys(), entry())}
       preview={props.dragHints === false ? undefined : dragPreviewState} setRowRef={setRowRef(key)}
-      fileEvents={fileEvents(isExpandable(key) ? key : entry().parentKey)}
+      fileEvents={fileEvents(key)}
       onRowPress={e => handleRowPress(e, key)} onRowAuxClick={e => handleRowAuxClick(e, key)}
       onRowKeyDown={e => handleRowKeyDown(e, key)} onRowContextMenu={e => handleRowContextMenu(e, key)}
       onRowFocus={() => setActive(key)} onIconPress={e => handleIconPress(e, key)}
       onAction={k => props.onAction?.({ key, actionKey: k, source: 'inline' })}
       onRenameChange={v => renameDraft.set(v)} onRenameKeyDown={e => handleRenameKeyDown(e, key)}
-      onRenameBlur={() => commitRename(key)} canDropValue={canDropFor(key)}
-      onDragOverRow={handleDragOverRow(key)} onDropRow={handleDropRow(key)} onDragLeaveRow={handleDragLeaveRow(key)}
+      onRenameBlur={() => commitRename(key)} canDropValue={acceptsTreeDrag}
+      onDragOverRow={handleDragOver(key)} onDropRow={handleDrop(key)} onDragLeaveRow={clearDrag}
       style={props.virtualized ? { position: 'absolute', top: entry().index * pitch(), left: 0, right: 0 }
         : undefined} />;
   };
@@ -384,7 +387,7 @@ export function OcTree(props: OcTreeProps) {
     if (slots !== tailSlots()) tailSlots.set(slots);
   };
   const rootDropProps = () => ({
-    canDrop: canDropFor(null), onDragOver: handleDragOverRoot, onDrop: handleDropRoot,
+    canDrop: acceptsTreeDrag, onDragOver: handleDragOver(null), onDrop: handleDrop(null), onDragLeave: clearDrag,
     ...fileEvents(null),
   });
   if (props.fill || virtual) {

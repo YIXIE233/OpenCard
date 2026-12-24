@@ -8,6 +8,7 @@ import { t } from '../../foundation';
 import { changeTabs, closePreview, createAppStateStore, detachedCard, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
 import { pathIdentity, resolveWorkspacePath } from '../workspace/workspacePaths';
+import type { WorkspaceMoveEntry } from '../workspace/workspaceController';
 import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
 import type {
   EditorCommand, ProjectSummary, Result, ShellCommand, ShellControllerOptions, ShellDialog, WorkspaceFileAction,
@@ -59,6 +60,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
   };
   const dispose = () => {
     clearTimeout(collapseTimer);
+    ++projectEpoch;
     ++generation;
     ++selection;
     review()?.decide();
@@ -159,7 +161,9 @@ export function createShellController(options: ShellControllerOptions = {}) {
       store.tabs({ kind: others ? 'closeOthers' : 'close', id }, pane);
     });
   }
+  let projectEpoch = 0;
   function acceptProject(project: ProjectSummary) {
+    ++projectEpoch;
     const { path, ...details } = project;
     if (tutorials.session()?.tutorialId === 'workbench') tutorials.exit();
     store.openProject(path, details);
@@ -190,6 +194,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     return exclusive(async () => {
       if (!await approve(allTabs().filter(tab => !detachedCard(tab)))) return;
       await bridge.closeProject?.();
+      ++projectEpoch;
       store.closeProject();
       store.updateProjects({ lastProject: '' });
       if (destination === 'create-project') {
@@ -270,6 +275,42 @@ export function createShellController(options: ShellControllerOptions = {}) {
       path = await ports.fileAction?.(action, key, name);
     });
     return path;
+  }
+  // Serialize drops with project switches and close review. A queued drop must
+  // not run against a replacement workspace, even if it reopened the same path.
+  function moveEntries(moves: readonly WorkspaceMoveEntry[]) {
+    const move = ports.moveEntry;
+    const epoch = projectEpoch;
+    return exclusive(async () => {
+      if (!move) return;
+      let failed = 0;
+      for (const { from, to } of moves) {
+        if (epoch !== projectEpoch) return;
+        try { await move(from, to); }
+        catch (error) {
+          ++failed;
+          publishAppOutput({ severity: 'error', message: 'OC-E2008 ' + from + ': ' + String(error) });
+        }
+      }
+      if (failed && epoch === projectEpoch) notifications.notifyWarning(t('app.notifications.moveRejected', { count: failed }));
+    }, true);
+  }
+  function importFiles(uris: readonly string[], directory: string) {
+    const epoch = projectEpoch;
+    return exclusive(async () => {
+      if (!ports.importFiles || epoch !== projectEpoch) return;
+      const result = await ports.importFiles(uris, directory);
+      if (epoch !== projectEpoch) return;
+      if (!result) {
+        notifications.notifyWarning(t('app.notifications.externalDropRejected'));
+        return;
+      }
+      const { added, failed } = result;
+      for (const item of failed) publishAppOutput({ severity: 'error', message: 'OC-E2009 ' + item.path + ': ' + item.message });
+      if (added.length) notifications.notifySuccess(t('app.notifications.externalDropCopied', { count: added.length }));
+      if (failed.length) notifications.notifyWarning(t('app.notifications.externalDropFailed', { count: failed.length }));
+      if (!added.length && !failed.length) notifications.notifyWarning(t('app.notifications.externalDropSkipped'));
+    }, true);
   }
   function external(uris: readonly string[]) {
     return exclusive(async () => {
@@ -354,7 +395,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
     bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, sidebarFilters, dispose,
     allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, activateTab, keepPreview, openPreviewFile,
-    acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, external, command, requestClose,
+    acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, moveEntries, importFiles,
+    external, command, requestClose,
     fullscreenPending, returnRoute,
     closePage: () => {
       if (tutorials.session()?.tutorialId === 'welcome') tutorials.exit();

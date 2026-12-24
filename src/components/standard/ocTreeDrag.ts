@@ -45,20 +45,8 @@ export function resolveLandingFor(
   return { landing: plan.landing ?? landing, allowed: true, label: plan.label };
 }
 
-export function canDropForRule(
-  rule: OcNodeDropRule | undefined, data: OcNodeCollection, targetKey: OcNodeKey | null,
-): (value: unknown) => boolean {
-  return value => {
-    const keys = dragKeysFor(data, value);
-    if (!keys) return false;
-    if (!rule) return true;
-    return (['before', 'inside', 'after'] as const).some(position =>
-      resolveLandingFor(rule, keys, { targetKey, position }).allowed);
-  };
-}
-
 export function landingFromDragEvent(targetKey: OcNodeKey | null, e: DragOverLike): OcNodeLanding {
-  return { targetKey, position: landingFromRatio(e.height > 0 ? e.y / e.height : 0.5) };
+  return { targetKey, position: targetKey !== null && e.height > 0 ? landingFromRatio(e.y / e.height) : 'inside' };
 }
 
 export function previewStateFor(

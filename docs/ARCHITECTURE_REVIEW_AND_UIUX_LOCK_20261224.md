@@ -75,6 +75,14 @@
 - 2026-12-24 从 Welcome → 新建项目开始逐条补旅程证据。原版 `useApplicationActions.newProject` 与 lifecycle spec 明确要求：有项目时先走带 `create-project` 目的地的关闭协调器；NSH 原先直接切路由，绕过 dirty-session 询问。现已让命令复用既有关闭 owner，并验证取消保留项目、保存失败阻止关闭、确认后进入创建页、返回原页面及无项目直达；定向 UI/controller 测试 **14/14**、Windows native target UI 测试 **2/2**、`nsh check --offline`、`check-arch` **0 violations** 通过。另锁定了目录选择取消和路径预检失败不触发 dirty 询问。该证据没有比较原版成对截图、动画帧或打包应用，不能标记为整个 Welcome journey 完成。
 - 项目树生产路径复核发现：原版要求 `dropRule`、`onMove`、外部 drop 与打开会话路径 remap；已有 `WorkspaceExplorer` 虽然实现了这些，但并未被 `WorkbenchShell` 生产路径使用。现已在生产 `Explorer` 接回窄 typed `moveEntry` port、drop 拒绝规则和 session/path remap，并以 Rust `move_project_entry` 作为单一文件写入者；该变更已通过定向 session/native move 测试、`nsh check --offline` 和 `check-arch`，尚未做原版/NSH 成对 native 截图与动效关键帧。
 
+### 3.1 项目树拖放 → 编辑器（行为已实测，视觉待验）
+
+- 原版依据：`useTreeDrag.locate`、`projectEntryDrop.ts`、`useWorkbenchActions.handleProjectMove/handleProjectExternalDrop`、`projectStore.moveEntryTo`。悬停和执行必须指向同一目录；多选逐项处理，同名不覆盖，失败不能中断后续项。
+- 已复现并修正：多选首项冲突中断、外部文件落进空目录的父目录、同目录内拖向兄弟文件时被根节点接管。生产树的行接管手势，统一规划去向；拒绝时不高亮合法落点。测量后行或数据已替换则丢弃，切项目后不重放旧队列。
+- Windows development host（`hwnd:true`）：`nsh test --target windows --headless --offline src/bridge/explorerDrop.test.tsx` **4/4**。临时项目走真实 Shell 和文件系统，验证预览随移动更新、冲突后继续、拒绝不误移、空目录复制及混合批次生成 `incoming (2).txt`。这是宿主测试驱动输入，不等价于手工从系统文件管理器拖入。
+- NSH 定向 **65/65**（含上述四条的 headless 回放）；`nativeFiles.test.ts` 另从本地扩展读回源文件、已有同名文件和副本，核对特殊字符、换行、部分失败与受管目录拒绝。`sessions.test.ts` 核对 dirty 会话身份、相对路径、展开项及保存前后内容。Rust workspace **390/390**，`nsh check --offline` 与 `check-arch`（0 violations）通过。
+- 未验证：系统拖放过程中的边缘悬停（NSH enter 事件无坐标）、自动滚动和曲线预览关键帧；没有原版/NSH 同环境成对截图，不作视觉等价结论。
+
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
 每一项必须有四个字段：**起点、动作轨迹、可见/可操作结果、回归证据**。只做静态截图不算完成；只做 headless 不算视觉完成。

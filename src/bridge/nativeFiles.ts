@@ -6,7 +6,7 @@ import type { ProjectTemplate, ProjectTemplateHost } from '../features/project-t
 import { builtinTemplates, isProjectCoverPath, parseProjectTemplateManifest, TUTORIAL_TEMPLATE_KEY } from '../features/project-templates';
 import { resolveEditorType } from '../features/workspace/editorResolver';
 import { copyEntriesIntoDirectory } from '../features/workspace/workspaceController';
-import type { WorkspaceExplorerPorts } from '../features/workspace/workspaceController';
+import type { WorkspaceCopyResult, WorkspaceExplorerPorts } from '../features/workspace/workspaceController';
 import { buildWorkspaceTreeData } from '../features/workspace/workspaceTree';
 import type { WorkspaceDirectoryBatch, WorkspaceDirectoryEntry } from '../features/workspace/workspaceTree';
 import {
@@ -186,17 +186,20 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     async openPath(path) { ws.openPath(path); },
     async trashPath(path) { ws.trashPath(path); },
   };
-  async function importFiles(uris: readonly string[], key: string | null) {
+  async function importFiles(uris: readonly string[], dir: string) {
     const project = root();
-    if (!project) throw new Error('Select a project folder first');
-    const target = key ? resolveWorkspacePath(project, key) : project;
-    const dir = ws.fileKind(target) === 'file' ? dirname(target) : target;
-    if (relativeWorkspacePath(project, dir) === null || isManagedWorkspacePath(project, dir)
-      || ws.fileKind(dir) !== 'directory') throw new Error('Invalid drop destination');
-    const sources = uris.map(uri => localPath(ws, uri));
+    if (!project || resolveWorkspacePath(project, dir) !== dir || relativeWorkspacePath(project, dir) === null
+      || isManagedWorkspacePath(project, dir) || ws.fileKind(dir) !== 'directory') return;
+    const sources: string[] = [];
+    const invalid: WorkspaceCopyResult['failed'] = [];
+    for (const uri of uris) {
+      try { sources.push(localPath(ws, uri)); }
+      catch (error) { invalid.push({ path: uri, message: String(error) }); }
+    }
     const result = await copyEntriesIntoDirectory(copyPorts, sources, dir);
-    if (root() === project) refresh();
-    if (result.failed.length) throw new Error(result.failed.map(f => f.path + ': ' + f.message).join('\n'));
+    result.failed.push(...invalid);
+    if (root() === project && (result.added.length || result.failed.length)) refresh();
+    return result;
   }
   return { files: tree, refresh, expand, reset, fileAction, importFiles };
 }

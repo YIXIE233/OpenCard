@@ -4,7 +4,7 @@ import type { OcWorkspaceSession } from 'opencard-native';
 import type { EditorTab, WorkspaceState } from '../features/app-state';
 import { detachedCard } from '../features/app-state';
 import type { EditorCommand, SessionSummary } from '../features/shell/ports';
-import { relativeWorkspacePath, resolveWorkspacePath } from '../features/workspace/workspacePaths';
+import { isValidEntryName, relativeWorkspacePath, resolveWorkspacePath } from '../features/workspace/workspacePaths';
 import { dirname, join, tabFor } from './nativeFiles';
 import type { GitDiffSession } from '../features/version-control/gitPorts';
 import type { ImageViewState } from '../components/editors/ImageViewerModel';
@@ -155,15 +155,19 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     doc.bind(saved);
   }
   function renameEntry(state: WorkspaceState, from: string, name: string): WorkspaceState {
+    if (!isValidEntryName(name)) throw new Error('Invalid entry name');
     const target = join(dirname(from), name);
     return moveEntry(state, from, target);
   }
   function moveEntry(state: WorkspaceState, from: string, target: string): WorkspaceState {
     const source = resolveWorkspacePath(root(), from);
     const destination = resolveWorkspacePath(root(), target);
+    const fromRelative = relativeWorkspacePath(root(), source);
+    const toRelative = relativeWorkspacePath(root(), destination);
+    if (!fromRelative || !toRelative) throw new Error('Project entry is outside the active project');
     const moved = (value: string) => {
       const suffix = relativeWorkspacePath(source, resolveWorkspacePath(root(), value));
-      return suffix === null ? value : join(target, suffix);
+      return suffix === null ? value : join(toRelative, suffix);
     };
     const changes = new Map<string, { saved: EditorTab; reopen: boolean }>();
     const tabs = state.panes.flatMap(pane => pane.tabs);
@@ -186,9 +190,6 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       changes.set(tab.id, { saved, reopen });
     }
     // No save/reopen: a failed filesystem move leaves both maps, all panes and undo history untouched.
-    const fromRelative = relativeWorkspacePath(root(), source);
-    const toRelative = relativeWorkspacePath(root(), destination);
-    if (!fromRelative || !toRelative) throw new Error('Project entry is outside the active project');
     const retired = new Set<string>(JSON.parse(ws.moveProjectEntry(fromRelative, toRelative)));
     for (const [key, { saved, reopen }] of changes) {
       const doc = active.get(key);

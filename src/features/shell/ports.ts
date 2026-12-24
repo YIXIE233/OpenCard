@@ -5,6 +5,7 @@ import type { SettingsPorts, SettingsState } from '../settings';
 import type { ProjectTemplateHost } from '../project-templates';
 import type { FeedbackDialogProps } from '../feedback';
 import type { TutorialStore } from '../tutorials';
+import type { WorkspaceCopyResult } from '../workspace/workspaceController';
 
 export type Result<T> = T | Promise<T>;
 export type ProjectSummary = Pick<RecentProject, 'path'> & Partial<Pick<RecentProject, 'name' | 'cover'>>;
@@ -52,7 +53,8 @@ export interface WorkspacePorts {
   exportPage?(): JSX.Element;
   hasActiveExportProfile?(): boolean;
   needsGitInitialization?(): boolean;
-  importFiles?(uris: readonly string[], targetKey: string | null): Result<void>;
+  /** Copy into the resolved project directory. Undefined means that the destination was rejected. */
+  importFiles?(uris: readonly string[], directory: string): Result<WorkspaceCopyResult | undefined>;
   /** Move one project entry and retarget any open session it owns. */
   moveEntry?(from: string, to: string): Result<void>;
   openProfile?(): void;

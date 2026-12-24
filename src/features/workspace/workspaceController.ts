@@ -4,7 +4,7 @@
  * all host capability goes through WorkspaceExplorerPorts, all state lives
  * here, and buildTreeData() projects it into an OcNodeCollection.
  */
-import type { OcNodeLanding } from '../../components/standard/ocNode';
+import type { OcNodeLanding, OcNodeMoveEvent } from '../../components/standard/ocNode';
 import {
   getPathBasename, getPathDirectory, isManagedWorkspacePath, isSameOrDescendantIdentity,
   isValidEntryName, joinWorkspacePath, normalizeWorkspacePath, relativeWorkspacePath,
@@ -57,6 +57,35 @@ export interface WorkspaceInternalMovePlan {
 }
 export type WorkspaceInternalMoveResult = WorkspaceInternalMovePlan | 'managed' | 'self' | 'same';
 
+/** One destination for the hover hint, the move and an external copy (empty keys). */
+export function planProjectEntryDrop(
+  root: string, isDirectory: (key: string) => boolean, { keys, targetKey, position }: OcNodeMoveEvent,
+): WorkspaceInternalMoveResult {
+  if (!root || (targetKey === null && position !== 'inside')) return 'managed';
+  let directory = root;
+  if (targetKey !== null) {
+    const target = normalizeWorkspacePath(targetKey);
+    if (!relativeWorkspacePath(root, target) || resolveDotSegments(target) !== target || isManagedWorkspacePath(root, target)) {
+      return 'managed';
+    }
+    directory = position === 'inside' && isDirectory(target) ? target : getPathDirectory(target) || root;
+  }
+  const unique = new Map<string, string>();
+  for (const key of keys) {
+    const path = normalizeWorkspacePath(key);
+    if (!relativeWorkspacePath(root, path) || resolveDotSegments(path) !== path) return 'managed';
+    if (!isManagedWorkspacePath(root, path)) unique.set(pathIdentity(path), path);
+  }
+  const sources = [...unique.values()];
+  if (keys.length && !sources.length) return 'managed';
+  if (sources.some(path => isSameOrDescendantIdentity(directory, path))) return 'self';
+  const moves = sources
+    .filter(path => !sources.some(parent => parent !== path && isSameOrDescendantIdentity(path, parent)))
+    .filter(path => pathIdentity(getPathDirectory(path)) !== pathIdentity(directory))
+    .map(from => ({ from, to: joinWorkspacePath(directory, getPathBasename(from)) }));
+  return keys.length && !moves.length ? 'same' : { directory, moves };
+}
+
 export interface WorkspaceExplorerOptions {
   rootPath: string;
   hideDotFiles?: boolean;
@@ -101,17 +130,14 @@ export async function findAvailableEntryName(
 /**
  * Port of copyIntoDirectory.copyEntryIntoDirectory: validates the entry name,
  * refuses destinations inside the source, skips symlinks, recurses folders.
- * Returns the placed path, or null when the source was skipped (symlink).
+ * Invalid names, recursive destinations and symlinks are skips, not I/O failures.
  */
 export async function copyEntryIntoDirectory(
   ports: WorkspaceExplorerPorts, sourcePath: string, destinationDir: string,
 ): Promise<string | null> {
   const name = getPathBasename(sourcePath);
-  if (!isValidEntryName(name)) throw new Error('Invalid entry name: ' + name);
   const destDir = normalizeWorkspacePath(destinationDir);
-  if (isSameOrDescendantIdentity(destDir, sourcePath)) {
-    throw new Error('Destination is inside the source: ' + sourcePath);
-  }
+  if (!isValidEntryName(name) || isSameOrDescendantIdentity(destDir, sourcePath)) return null;
   const targetName = await findAvailableEntryName(ports, destDir, name);
   const target = joinWorkspacePath(destDir, targetName);
   const info = await ports.getEntryInfo(sourcePath);
@@ -407,29 +433,10 @@ export class WorkspaceExplorerController {
     return this.ports.openPath(normalizeWorkspacePath(path));
   }
 
-  /** Landing resolution shared by internal moves and external file imports. */
-  private targetDirectoryFor(landing?: OcNodeLanding | null): string {
-    if (!landing || !landing.targetKey) return this.rootPath;
-    const target = normalizeWorkspacePath(landing.targetKey);
-    const info = this.typeByPath.get(target);
-    if (info?.isDirectory && landing.position === 'inside') return target;
-    return getPathDirectory(target) || this.rootPath;
-  }
-
-  /** Port of projectEntryDrop.planProjectEntryDrop ('managed' | 'self' | 'same' refusals). */
   planInternalMove(keys: readonly string[], landing?: OcNodeLanding | null): WorkspaceInternalMoveResult {
-    const unique = [...new Map(keys.map(k => [pathIdentity(k), normalizeWorkspacePath(k)])).values()];
-    const sources = unique.filter(k => !unique.some(parent => parent !== k && isSameOrDescendantIdentity(k, parent)));
-    const directory = this.targetDirectoryFor(landing);
-    if (sources.some(s => isManagedWorkspacePath(this.rootPath, s))) return 'managed';
-    if (isManagedWorkspacePath(this.rootPath, directory)) return 'managed';
-    if (sources.some(s => isSameOrDescendantIdentity(directory, s))) return 'self';
-    if (sources.every(s => getPathDirectory(s) === directory)) return 'same';
-    return {
-      directory,
-      moves: sources.filter(from => getPathDirectory(from) !== directory)
-        .map(from => ({ from, to: joinWorkspacePath(directory, getPathBasename(from)) })),
-    };
+    return planProjectEntryDrop(this.rootPath, path => !!this.typeByPath.get(path)?.isDirectory, {
+      keys, targetKey: landing?.targetKey ?? null, position: landing?.position ?? 'inside',
+    });
   }
 
   async moveEntries(plan: WorkspaceInternalMovePlan): Promise<void> {
@@ -465,11 +472,9 @@ export class WorkspaceExplorerController {
     sourcePaths: readonly string[], landing?: OcNodeLanding | null,
     onError?: (path: string, message: string) => void,
   ): Promise<WorkspaceCopyResult> {
-    const directory = this.targetDirectoryFor(landing);
-    if (resolveDotSegments(directory) !== directory || relativeWorkspacePath(this.rootPath, directory) === null
-      || isManagedWorkspacePath(this.rootPath, directory)) {
-      throw new Error('Managed directory refuses imports: ' + directory);
-    }
+    const plan = this.planInternalMove([], landing);
+    if (typeof plan === 'string') throw new Error('Invalid drop destination');
+    const { directory } = plan;
     for (const source of sourcePaths) this.writableChild(directory, getPathBasename(source));
     const result = await copyEntriesIntoDirectory(this.ports, sourcePaths, directory, onError);
     const touched = new Set([directory, ...result.added.map(p => getPathDirectory(p))]);

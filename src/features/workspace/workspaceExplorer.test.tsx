@@ -8,7 +8,7 @@ import {
   sortWorkspaceDirectoryEntries,
 } from './workspaceTree';
 import type { WorkspaceDirectoryEntry } from './workspaceTree';
-import { WorkspaceExplorerController } from './workspaceController';
+import { planProjectEntryDrop, WorkspaceExplorerController } from './workspaceController';
 import type { WorkspaceEditorResolution } from './editorResolver';
 import type { ExternalOpenRoute } from './externalOpen';
 import { FAKE_WORKSPACE_ROOT, createFakeWorkspacePorts } from './workspaceTestHarness';
@@ -262,6 +262,26 @@ test('write intents reject root, cross-project and managed destinations before c
   let refused = false;
   try { await controller.importExternalFiles(['C:/other/.opencard']); } catch { refused = true; }
   expect(refused).toBe(true);
+});
+
+test('drop plans resolve row edges, blank space, managed paths and mixed directory selections', () => {
+  const folders = new Set(['/p/cards', '/p/cards/sets', '/p/images']);
+  const plan = (keys: string[], targetKey: string | null, position: 'inside' | 'before' | 'after' = 'inside') =>
+    planProjectEntryDrop('/p', path => folders.has(path), { keys, targetKey, position });
+  for (const position of ['inside', 'before', 'after'] as const) {
+    expect(plan(['/p/a.txt'], '/p/cards/fire.txt', position)).toEqual({
+      directory: '/p/cards', moves: [{ from: '/p/a.txt', to: '/p/cards/a.txt' }],
+    });
+  }
+  expect(plan([], '/p/cards/sets', 'after')).toEqual({ directory: '/p/cards', moves: [] });
+  expect(plan(['/p/cards/a.txt'], null)).toEqual({ directory: '/p', moves: [{ from: '/p/cards/a.txt', to: '/p/a.txt' }] });
+  expect(plan(['/p/cards', '/p/cards/sets', '/p/images/x.png', '/p/a.txt', '/p/.opencard'], '/p/images')).toEqual({
+    directory: '/p/images', moves: [{ from: '/p/cards', to: '/p/images/cards' }, { from: '/p/a.txt', to: '/p/images/a.txt' }],
+  });
+  expect(plan(['/p/cards'], '/p/cards/sets')).toBe('self');
+  expect(plan(['/p/a.txt'], '/p/b.txt')).toBe('same');
+  expect(plan(['/p/.opencard/project.json'], '/p/cards')).toBe('managed');
+  for (const target of ['/p/.opencard', '/p', '/p/../outside', '/p2']) expect(plan([], target)).toBe('managed');
 });
 
 test('controller imports external files, skips symlinks and plans internal moves', async () => {

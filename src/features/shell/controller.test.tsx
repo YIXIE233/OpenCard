@@ -264,6 +264,47 @@ test('failed save cancels new-project close and keeps the active project', async
   shell.dispose();
 });
 
+test('queued moves and late copy results do not follow a replacement project at the same path', async () => {
+  const moved: string[] = [];
+  let finish = () => {};
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const shell = createShellController({ bridge: { workspace: {
+    moveEntry(from) { moved.push(from); },
+    async importFiles() {
+      await gate;
+      return { added: ['D:/cards/a.txt'], failed: [], skipped: [] };
+    },
+  } } });
+  const project = { path: 'D:/cards' };
+  shell.acceptProject(project);
+  const pending = shell.importFiles(['D:/outside/a.txt'], project.path);
+  const queued = shell.moveEntries([{ from: 'D:/cards/b.txt', to: 'D:/cards/archive/b.txt' }]);
+  shell.acceptProject(project);
+  finish();
+  await Promise.all([pending, queued]);
+  expect(moved).toEqual([]);
+  expect(shell.notifications.notices()).toEqual([]);
+  shell.dispose();
+});
+
+test('external drops report copied and failed separately, all-skipped and invalid destination as warnings', async () => {
+  const shell = createShellController({ bridge: { workspace: {
+    importFiles(uris, directory) {
+      if (!directory) return;
+      if (!uris.length) return { added: [], failed: [], skipped: ['invalid'] };
+      return { added: ['a'], failed: [{ path: 'b', message: 'missing' }], skipped: ['c'] };
+    },
+  } } });
+  shell.acceptProject({ path: 'D:/cards' });
+  await shell.importFiles(['a', 'b', 'c'], 'D:/cards');
+  await shell.importFiles([], 'D:/cards');
+  await shell.importFiles(['a'], '');
+  expect(shell.notifications.notices().map(n => n.severity)).toEqual(['success', 'warning', 'warning', 'warning']);
+  expect(new Set(shell.notifications.notices().map(n => n.message)).size).toBe(4);
+  expect(shell.error()).toBe('');
+  shell.dispose();
+});
+
 test('file drop is queued during another host request and preserves standalone file tabs', async () => {
   const actions: string[] = [];
   let finish: () => void = () => {};
