@@ -28,8 +28,9 @@ test('Tree motion: capture the release and return of a denied multi-drag', async
   expect(app.texts('id:move-result')).toEqual(['none']);
 });
 
-async function tutorial(staticSample = false, attachIcons = true) {
+async function tutorial(staticSample = false, attachIcons = true, clock = false) {
   const app = await open('./App.tsx', { width: 1440, height: 900,
+    clock: clock ? {} : undefined,
     host: { params: { temporaryWorkspace: true, reduceMotion: staticSample } } });
   const press = (id: string) => app.press('id:' + id);
   const ready = async (id: string, timeout = 10000) => {
@@ -208,6 +209,78 @@ test('Explorer geometry: tutorial at 1440 x 900 with no attached packages', asyn
   expect(boxes.slice(2).map(([x, y, w, h]) => [x, y, x + w, y + h].map(dip => Math.round(dip * 1.5)))).toEqual([
     [84, 123, 498, 521], [84, 527, 498, 925], [84, 931, 498, 1329],
   ]);
+}, 90000);
+
+test('Designer preview: cycle backgrounds, return from the table and navigate the main viewport', async () => {
+  const { app, press, ready, capture } = await tutorial(true, false, true);
+  const preview = 'id:cde-miniature', frame = 'id:cde-preview-viewport';
+  const next = () => app.accessibility('id:cde-background')?.label;
+  const clean = () => expect(app.count('id:dirty:0:四色数字牌.ocdocument')).toBe(0);
+  const opacity = () => app.viewStyle(frame)?.opacity;
+  const box = () => app.layout(frame)!;
+  const zoom = () => app.value('id:cde-zoom');
+  // The two nodes share the same dock transform. Compare all four physical
+  // edges relative to the panel, not rounded widths or untransformed page x.
+  const edges = () => {
+    const panel = app.layout('id:cde-preview-panel')!;
+    const { x, y, width, height } = box();
+    const l = x - panel.x, t = y - panel.y;
+    return [l, t, l + width, t + height].map(v => Math.round(v * 1.5));
+  };
+  await ready('cde-background');
+  expect(next()).toBe('切换到纯白背景');
+  expect(opacity()).toBe(0);
+  await press('cde-background');
+  expect(next()).toBe('切换到纯黑背景');
+  await press('cde-background');
+  expect(next()).toBe('切换到棋盘格背景');
+  await press('cde-table');
+  await ready('grid-column:red-3');
+  await press('cde-table');
+  await ready('cde-background');
+  expect(next()).toBe('切换到棋盘格背景');
+  await capture('designer-preview-black');
+  await press('cde-background');
+  expect(next()).toBe('切换到纯白背景');
+  clean();
+  const initial = zoom();
+  const fitEdges = [-251, -23, 671, 672];
+  expect(edges()).toEqual(fitEdges);
+  expect(initial).toBe('194%');
+  expect(app.count('id:cde-info')).toBe(1);
+  app.clock!.pause();
+  // Original Vue in Edge, recorded by tools/preview_reference.mjs. Advance
+  // exactly one pending rAF each time, independent of the clock's frame phase.
+  const motion = async (percent: number[], showOn: number) => {
+    await app.wheel(preview, { y: -240 });
+    for (let i = 0; i < percent.length; i++) {
+      await app.clock!.fastForward(17);
+      expect(zoom()).toBe(percent[i] + '%');
+      expect(opacity()).toBe(i + 1 >= showOn ? 1 : 0);
+    }
+    clean();
+  };
+  await motion([216, 231, 243, 252, 259, 264, 267, 270, 272, 274, 275, 276, 277, 277, 278,
+    278, 278, 278, 278, 278, 279, 279, 279, 279, 279, 279, 279, 279, 279, 279], Infinity);
+  expect(edges()).toEqual([-112, 82, 532, 567]);
+  expect(app.count('id:cde-info')).toBe(0);
+  await motion([309, 332, 349, 361, 371, 378, 383, 387, 390, 393, 394, 396, 397, 397, 398,
+    398, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399, 399], 4);
+  expect(edges()).toEqual([-15, 155, 434, 493]);
+  app.clock!.resume();
+  await capture('designer-preview-zoom');
+  await app.drag(frame, { x: 12, y: -16 });
+  expect(edges()).toEqual([3, 131, 452, 469]);
+  await app.keyboard.press('ArrowRight');
+  expect(edges()).toEqual([65, 131, 514, 469]);
+  await app.keyboard.press('shift+down');
+  expect(edges()).toEqual([65, 378, 514, 716]);
+  await press('cde-fit');
+  await app.waitUntil(() => zoom() === initial);
+  expect(opacity()).toBe(0);
+  expect(edges()).toEqual(fitEdges);
+  expect(app.count('id:cde-info')).toBe(1);
+  clean();
 }, 90000);
 
 test('Designer cards: tutorial master, raw rename, duplicate, delete, undo and create', async () => {

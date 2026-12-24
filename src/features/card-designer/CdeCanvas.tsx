@@ -1,12 +1,13 @@
-import { Canvas, computed, createAnimatedValue, effect, Easing, PanResponder, signal, View } from 'nsh';
+import { Canvas, cleanup, computed, createAnimatedValue, effect, Easing, linkedSignal, PanResponder, signal, View } from 'nsh';
 import type { ViewRef } from 'nsh';
 import { OcCard } from '../../components/standard/OcCard';
 import { OcText } from '../../components/base/OcText';
 import { OcResizeHandle } from '../../components/standard/OcResizeHandle';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
-import { fitCamera, previewFrame, pxPerMm, TABLE_INFO_GAP, TABLE_INFO_WIDTH, wheelPixels } from '../card-rendering/cameraMath';
-import type { Camera } from '../card-rendering/cameraMath';
+import {
+  previewCamera, previewFrame, pxPerMm, TABLE_INFO_GAP, TABLE_INFO_WIDTH, wheelPixels, wheelPoint, type Camera,
+} from '../card-rendering/cameraMath';
 import { useStageHost } from '../card-rendering/stageHost';
 import type { DesignerProjection, ViewportOptions, ViewportSlot, ViewportSlotProps } from './designerPorts';
 
@@ -34,14 +35,27 @@ export function CdePreview(props: Frame & {
   const Stage = props.stage;
   const mode = () => backgrounds[props.background];
   const size = signal({ w: 280, h: 374 });
-  const mini = computed(() => fitCamera(props.state.widthMm, props.state.heightMm, size().w, size().h, theme.number('space-xs')));
+  const mini = computed(() => previewCamera(props.state.widthMm, props.state.heightMm, size().w, size().h, theme.number('space-xs')));
   const frame = computed(() => previewFrame(props.camera, mini(), props.size, props.state.widthMm, props.state.heightMm));
-  const dragging = signal(false), hovered = signal(false), focused = signal(false);
+  const dragging = signal(false);
   const visible = () => dragging() || frame().visible;
-  const hot = () => hovered() || focused();
+  const highlight = (hot: boolean) => ({
+    backgroundColor: theme.color('bg-accent', dragging() ? 0.24 : hot ? 0.18 : 0.1),
+    boxShadow: '0 0 0 1px ' + theme.staticColor('bg-base', hot ? 1 : 0.72)
+      + ', inset 0 0 0 1px ' + theme.staticColor('fg-accent', hot ? 0.42 : 0.22),
+  });
   let handle: ViewRef | null = null;
-  let start: Camera, x = 0, y = 0;
-  const finish = () => dragging.set(false);
+  let start: Camera, x = 0, y = 0, dx = 0, dy = 0, raf = 0;
+  const applyMove = () => {
+    raf = 0;
+    const factor = start.zoom / mini().zoom;
+    props.setCamera({ ...start, panX: start.panX - dx * factor, panY: start.panY - dy * factor });
+  };
+  const finish = () => {
+    if (raf) { cancelAnimationFrame(raf); applyMove(); }
+    dragging.set(false);
+  };
+  cleanup(() => { if (raf) cancelAnimationFrame(raf); });
   const pan = PanResponder.create({
     onStartShouldSetPanResponder: () => visible(),
     onPanResponderGrant(e) {
@@ -50,8 +64,8 @@ export function CdePreview(props: Frame & {
       handle?.focus();
     },
     onPanResponderMove(e) {
-      const factor = start.zoom / mini().zoom;
-      props.setCamera({ ...start, panX: start.panX - (e.pageX - x) * factor, panY: start.panY - (e.pageY - y) * factor });
+      dx = e.pageX - x; dy = e.pageY - y;
+      if (!raf) raf = requestAnimationFrame(applyMove);
     },
     onPanResponderRelease: finish, onPanResponderTerminate: finish,
   });
@@ -63,8 +77,8 @@ export function CdePreview(props: Frame & {
       backgroundColor: props.background === 'checker' ? theme.color('bg-surface') : props.background === 'black' ? '#000' : '#fff' }}
       onLayout={e => size.set({ w: e.bounds.size.width, h: e.bounds.size.height })}
       onWheel={e => {
-        const anchor = frame().anchor(e.position);
-        props.zoomByWheelAt(anchor.x, anchor.y, wheelPixels(e.delta.y, e.deltaMode, props.size.height));
+        const anchor = frame().anchor(wheelPoint(e));
+        props.zoomByWheelAt(anchor.x, anchor.y, wheelPixels(e.delta.y, e.deltaMode, Math.round(props.size.height)));
       }}>
       {props.background === 'checker' && <Canvas style={{ position: 'absolute', width: '100%', height: '100%', pointerEvents: 'none' }}
         draw={ctx => {
@@ -80,8 +94,7 @@ export function CdePreview(props: Frame & {
       </useStageHost.Provider>
       <View testID="cde-preview-viewport" ref={node => { handle = node; }} {...pan.panHandlers}
         role="button" accessibilityLabel={t('cardDesigner.canvas.moveViewport')} accessibilityElementsHidden={!visible()}
-        hitSlop={5} focusable={visible()} onFocus={() => focused.set(true)} onBlur={() => focused.set(false)}
-        onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
+        hitSlop={5} focusable={visible()} hoverStyle={highlight(true)} focusVisibleStyle={highlight(true)}
         captureKeys={['up', 'down', 'left', 'right', 'shift+up', 'shift+down', 'shift+left', 'shift+right']}
         onKeyDown={e => {
           if (!visible() || e.isComposing || !e.key.startsWith('Arrow')) return;
@@ -92,9 +105,7 @@ export function CdePreview(props: Frame & {
         }}
         style={{ position: 'absolute', ...frame().rect, opacity: visible() ? 1 : 0, pointerEvents: visible() ? 'auto' : 'none',
           borderWidth: 1, borderRadius: 2, borderColor: theme.color('border-accent'), cursor: dragging() ? 'grabbing' : 'grab',
-          backgroundColor: theme.color('bg-accent', dragging() ? 0.24 : hot() ? 0.18 : 0.1),
-          boxShadow: '0 0 0 1px ' + theme.staticColor('bg-base', hot() ? 1 : 0.72)
-            + ', inset 0 0 0 1px ' + theme.staticColor('fg-accent', hot() ? 0.42 : 0.22),
+          ...highlight(false),
           transitionDuration: theme.duration(theme.number('duration-quick')), transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
           transitionProperty: 'opacity, background-color, box-shadow' }} />
     </View>
@@ -122,11 +133,23 @@ function InfoLine(props: { text: string }) {
 }
 
 export function CardInfo(props: {
-  camera: Camera; state: DesignerProjection; frozen: boolean;
+  camera: Camera; state: DesignerProjection; frozen: boolean; visible: boolean;
   resize(width: number, height: number): void;
 }) {
   const theme = useOcTheme();
   const draft = signal<{ width: number; height: number } | null>(null);
+  const visible = computed(() => props.visible || !!draft());
+  const leaving = linkedSignal(() => !visible() && theme.duration(100) > 0);
+  const opacity = createAnimatedValue(visible() ? 1 : 0);
+  effect(() => {
+    const show = visible(), duration = theme.duration(show ? 140 : 100);
+    if (!duration) { opacity.set(show ? 1 : 0); return; }
+    const easing = show ? Easing.bezier(0, 0, 0.58, 1) : Easing.bezier(0.42, 0, 1, 1);
+    void opacity.timing(show ? 1 : 0, { duration, easing });
+    if (show) return;
+    const timer = setTimeout(() => leaving.set(false), duration);
+    return () => clearTimeout(timer);
+  });
   const ppm = () => pxPerMm(props.camera.zoom);
   const width = () => draft()?.width ?? props.state.widthMm;
   const height = () => draft()?.height ?? props.state.heightMm;
@@ -136,7 +159,7 @@ export function CardInfo(props: {
     const label = () => t('cardDesigner.info.' + axis + 'Value', { value: value() });
     return <OcResizeHandle testID={'cde-ruler-' + axis} orientation={horizontal ? 'vertical' : 'horizontal'}
       appearance="invisible" value={value()} unitsPerPixel={1 / ppm()} step={0.1} minimum={10} maximum={10000}
-      label={label()} disabled={props.frozen}
+      label={label()} disabled={props.frozen || !visible()}
       onResize={e => {
         const factor = (e.gesture ?? e.keyEvent)?.modifiers.shift ? 1 : 10;
         draft.set({ width: width(), height: height(), [axis]: Math.round(e.value * factor) / factor });
@@ -155,8 +178,9 @@ export function CardInfo(props: {
         transform: horizontal ? undefined : [{ rotate: '-90deg' }] }}>{label()}</OcText>
     </OcResizeHandle>;
   };
-  return <View testID="cde-info" style={{ position: 'absolute', left: props.camera.panX, top: props.camera.panY,
-    width: width() * ppm(), height: height() * ppm(), pointerEvents: 'box-none', borderWidth: draft() ? 1 : 0,
+  return <>{(visible() || leaving()) && <View testID="cde-info" style={{ position: 'absolute',
+    left: props.camera.panX, top: props.camera.panY,
+    width: width() * ppm(), height: height() * ppm(), opacity, pointerEvents: visible() ? 'box-none' : 'none', borderWidth: draft() ? 1 : 0,
     borderColor: theme.color('fg-accent') }}>
     {ruler('width')}{ruler('height')}
     <View style={{ position: 'absolute', left: width() * ppm() + TABLE_INFO_GAP, top: 0,
@@ -168,7 +192,7 @@ export function CardInfo(props: {
       <InfoLine text={t('cardDesigner.info.' + props.state.face)} />
       <InfoLine text={t('cardDesigner.info.blockTotal', { count: props.state.layers.length })} />
     </View>
-  </View>;
+  </View>}</>;
 }
 
 export function CdeTablePreviewInfo(props: { cardName: string; widthMm: number; camera: Camera }) {

@@ -1,5 +1,6 @@
 import type { GestureResponderEvent, MouseEvent } from 'nsh';
 import type { Camera, WorldPoint } from './cameraMath';
+import { screenToWorld } from './cameraMath';
 import { anchorInWorld, cornersFromGeometry, guideToOverlay } from './stageGeometry';
 import type { CornerTuple, NodeGeometry } from './stageGeometry';
 import { resizeGeometry } from './resizeGeometry';
@@ -17,6 +18,15 @@ export interface DragState {
   kind: DragKind; handle: string; startX: number; startY: number; camStart: Camera;
   nodeId: string; geom: NodeGeometry | null; startWorld: WorldPoint; startAngleDeg: number;
   rotateTotalDeg: number; snapDxMm: number; snapDyMm: number; locks: SnapLocks;
+}
+
+export function makeDrag(kind: DragKind, p: WorldPoint, cam: Camera, extra?: Partial<DragState>): DragState {
+  return {
+    kind, handle: extra?.handle ?? '', startX: p.x, startY: p.y, camStart: cam, nodeId: extra?.nodeId ?? '',
+    geom: extra?.geom ?? null, startWorld: extra?.startWorld ?? screenToWorld(cam, p.x, p.y),
+    startAngleDeg: extra?.startAngleDeg ?? 0, rotateTotalDeg: extra?.rotateTotalDeg ?? 0,
+    snapDxMm: 0, snapDyMm: 0, locks: { x: false, y: false },
+  };
 }
 
 export function readGeometry(id: string, handle: { nodeGeometry(id: string): string }) {

@@ -40,7 +40,7 @@ export function tablePreviewInsets(width: number, height: number, page: { x: num
 
 // CardViewport stores pan relative to the centre of the integer client rect.
 // The native camera stores the absolute card origin. Resizing is not another fit.
-export function resizeTableCamera(cam: Camera, from: { w: number; h: number }, to: { w: number; h: number }): Camera {
+export function resizeCamera(cam: Camera, from: { w: number; h: number }, to: { w: number; h: number }): Camera {
   return {
     zoom: cam.zoom,
     panX: cam.panX + (Math.round(to.w) - Math.round(from.w)) / 2,
@@ -56,6 +56,15 @@ export function wheelPixels(delta: number, mode: string, height: number): number
 export interface WorldPoint {
   x: number;
   y: number;
+}
+
+// Edge WheelEvent.clientX/Y use integer page coordinates. The host's origin
+// can still be fractional; rounding the local point would move the anchor.
+export function wheelPoint({ position, pagePosition }: { position: WorldPoint; pagePosition: WorldPoint }) {
+  return {
+    x: position.x + Math.floor(pagePosition.x) - pagePosition.x,
+    y: position.y + Math.floor(pagePosition.y) - pagePosition.y,
+  };
 }
 
 /** Physical-pixel tile rectangle in card space (matches the Rust TileRect). */
@@ -104,20 +113,30 @@ export function wheelZoomAt(cam: Camera, sx: number, sy: number, deltaY: number)
 
 /**
  * One smoothing frame: current += (target - current) * 0.25 per field.
- * When every residual drops below SNAP_EPSILON the camera snaps exactly to
- * the target and reports `settled`.
+ * CardViewport tests the residuals BEFORE stepping, in DIP/mm and centre-relative DIP.
+ * Absolute card origins also interpolate linearly, but have different residuals.
  */
-export function stepCamera(cur: Camera, target: Camera): { camera: Camera; settled: boolean } {
+export function stepCamera(cur: Camera, target: Camera, card: { width: number; height: number }): { camera: Camera; settled: boolean } {
+  const scale = (target.zoom - cur.zoom) * DIP_PER_MM;
+  const dx = target.panX - cur.panX, dy = target.panY - cur.panY;
+  if (Math.abs(scale) < SNAP_EPSILON && Math.abs(dx + scale * card.width / 2) < SNAP_EPSILON &&
+      Math.abs(dy + scale * card.height / 2) < SNAP_EPSILON) return { camera: target, settled: true };
   const next: Camera = {
     zoom: cur.zoom + (target.zoom - cur.zoom) * SMOOTHING_FACTOR,
-    panX: cur.panX + (target.panX - cur.panX) * SMOOTHING_FACTOR,
-    panY: cur.panY + (target.panY - cur.panY) * SMOOTHING_FACTOR,
+    panX: cur.panX + dx * SMOOTHING_FACTOR,
+    panY: cur.panY + dy * SMOOTHING_FACTOR,
   };
-  const settled =
-    Math.abs(target.zoom - next.zoom) < SNAP_EPSILON &&
-    Math.abs(target.panX - next.panX) < SNAP_EPSILON &&
-    Math.abs(target.panY - next.panY) < SNAP_EPSILON;
-  return settled ? { camera: { ...target, zoom: clampZoom(target.zoom) }, settled } : { camera: next, settled };
+  return { camera: next, settled: false };
+}
+
+// Only the main viewport uses clientWidth/clientHeight. A table target lives in
+// page space and can deliberately start outside the viewport.
+export function viewportRegion(w: number, h: number, insets: ViewportInsets) {
+  const width = Math.round(w), height = Math.round(h);
+  const clamp = (v: number | undefined, limit: number) => v && Number.isFinite(v) ? Math.max(0, Math.min(limit, v)) : 0;
+  const left = clamp(insets.left, width), top = clamp(insets.top, height);
+  const right = clamp(insets.right, width - left), bottom = clamp(insets.bottom, height - top);
+  return { left, top, width: Math.max(1, width - left - right), height: Math.max(1, height - top - bottom) };
 }
 
 /** Fit a card (mm) into a view (DIP), centred, with padding on every side. */
@@ -128,26 +147,44 @@ export function fitCamera(
   viewH: number,
   padding = 16,
   insets: ViewportInsets = {},
+  space: 'client' | 'target' = 'client',
 ): Camera {
   const { left = 0, right = 0, top = 0, bottom = 0 } = insets;
-  viewW -= left + right;
-  viewH -= top + bottom;
-  const availW = Math.max(1, viewW - padding * 2);
-  const availH = Math.max(1, viewH - padding * 2);
+  const region = space === 'client' ? viewportRegion(viewW, viewH, insets)
+    : { left, top, width: viewW - left - right, height: viewH - top - bottom };
+  const availW = Math.max(1, region.width - padding * 2);
+  const availH = Math.max(1, region.height - padding * 2);
   const zoom = clampZoom(Math.min(availW / (cardWmm * DIP_PER_MM), availH / (cardHmm * DIP_PER_MM)));
   const ppm = pxPerMm(zoom);
   return {
     zoom,
-    panX: left + (viewW - cardWmm * ppm) / 2,
-    panY: top + (viewH - cardHmm * ppm) / 2,
+    panX: region.left + (region.width - cardWmm * ppm) / 2,
+    panY: region.top + (region.height - cardHmm * ppm) / 2,
   };
+}
+
+// ResizeObserver supplies the miniature's unpadded content box. The face is
+// centred in the actual host; its scale, unlike interactive zoom, is unbounded.
+export function previewCamera(cardW: number, cardH: number, w: number, h: number, padding: number): Camera {
+  const content = (side: number) => Math.max(1, Math.round(side - 2 * padding));
+  const scale = Math.min(content(w) / cardW, content(h) / cardH);
+  return { zoom: scale / DIP_PER_MM, panX: (w - cardW * scale) / 2, panY: (h - cardH * scale) / 2 };
+}
+
+// Only the raster request is constrained by the bridge. StageLayers draws the
+// resulting tiles at the true miniature zoom, including large and tiny faces.
+export function previewRaster(cam: Camera, card: { width: number; height: number }, dpr: number) {
+  const zoom = clampZoom(cam.zoom);
+  const scale = pxPerMm(zoom);
+  return { zoom, w: card.width * scale, h: card.height * scale, panX: 0, panY: 0,
+    dpr: Math.max(0.25, Math.min(8, dpr * cam.zoom / zoom)) };
 }
 
 // The floating docks only affect fit. The navigator shows the entire
 // CardViewport client rect, including the area behind the docks.
 export function previewFrame(cam: Camera, mini: Camera, size: { width: number; height: number }, widthMm: number, heightMm: number) {
   const ratio = mini.zoom / cam.zoom;
-  const scale = pxPerMm(mini.zoom);
+  const scale = mini.zoom * DIP_PER_MM;
   const w = widthMm * scale, h = heightMm * scale;
   const x = -cam.panX * ratio, y = -cam.panY * ratio;
   const width = Math.round(size.width) * ratio, height = Math.round(size.height) * ratio;

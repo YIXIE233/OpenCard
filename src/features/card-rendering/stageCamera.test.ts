@@ -1,9 +1,11 @@
 import { expect, test } from 'nsh/test';
 import {
-  clampZoom, fitCamera, previewFrame, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, tablePreviewInsets, tileGrid,
-  tileScreenRect, wheelZoomAt,
+  clampZoom, fitCamera, previewCamera, previewFrame, previewRaster, pxPerMm, resizeCamera, screenToWorld, stepCamera,
+  tablePreviewInsets, tileGrid, tileScreenRect, viewportRegion, wheelPoint, wheelZoomAt,
 } from './cameraMath';
 import type { Camera } from './cameraMath';
+
+const card = { width: 63, height: 88 };
 
 function near(actual: number, expected: number): void {
   expect(Math.abs(actual - expected) < 1e-9).toBe(true);
@@ -32,7 +34,7 @@ test('wheel zoom anchors the world point under the mouse and clamps delta', () =
 test('stepCamera moves 25 percent per frame and snaps exactly when settled', () => {
   const cur: Camera = { zoom: 1, panX: 0, panY: 0 };
   const target: Camera = { zoom: 2, panX: 100, panY: -50 };
-  const first = stepCamera(cur, target);
+  const first = stepCamera(cur, target, card);
   expect(first.settled).toBe(false);
   near(first.camera.zoom, 1.25);
   near(first.camera.panX, 25);
@@ -40,13 +42,55 @@ test('stepCamera moves 25 percent per frame and snaps exactly when settled', () 
   let cam = first.camera;
   let settled = false;
   for (let i = 0; i < 200 && !settled; i += 1) {
-    const step = stepCamera(cam, target);
+    const step = stepCamera(cam, target, card);
     cam = step.camera;
     settled = step.settled;
   }
   expect(settled).toBe(true);
   expect(cam).toEqual(target);
-  expect(stepCamera(target, target).settled).toBe(true);
+  expect(stepCamera(target, target, card).settled).toBe(true);
+  expect(stepCamera(cur, { ...cur, panX: 0.0011 }, card).settled).toBe(false);
+  expect(stepCamera(cur, { zoom: 1 + 0.0009 / pxPerMm(1), panX: -31.5 * 0.0009, panY: -44 * 0.0009 }, card).settled).toBe(true);
+});
+
+test('tutorial at 150%: integer viewport, rounded preview content and original wheel frames', () => {
+  const size = { width: 1099 + 1 / 3, height: 828 };
+  let cam = fitCamera(63, 88, size.width, size.height, 32, { left: 286, right: 286 });
+  const mini = previewCamera(63, 88, 278 + 2 / 3, 374, 6);
+  near(pxPerMm(cam.zoom) * 63, 463);
+  near(cam.panX, 318);
+  near(pxPerMm(mini.zoom) * 88, 362);
+  near(mini.panY, 6);
+  expect(Math.round(cam.zoom * 100)).toBe(194);
+  // Edge WheelEvent clientX/Y = 486,706; subtract the padded host's page origin.
+  const point = wheelPoint({ position: { x: 139 + 1 / 3, y: 187 }, pagePosition: { x: 486 + 2 / 3, y: 706 + 1 / 3 } });
+  near(point.x, 486 - (347 + 1 / 3));
+  near(point.y, 706 - (519 + 1 / 3));
+  for (const [percent, frames] of [[279, 30], [399, 31]]) {
+    const anchor = previewFrame(cam, mini, size, 63, 88).anchor(point);
+    const target = wheelZoomAt(cam, anchor.x, anchor.y, -240);
+    for (let i = 1; i <= frames; i++) {
+      const next = stepCamera(cam, target, card);
+      expect(next.settled).toBe(i === frames);
+      cam = next.camera;
+    }
+    expect(Math.round(cam.zoom * 100)).toBe(percent);
+    expect(previewFrame(cam, mini, size, 63, 88).visible).toBe(percent === 399);
+  }
+  expect(viewportRegion(500, 40, { left: 286, right: 286, top: -8, bottom: Infinity }))
+    .toEqual({ left: 286, top: 0, width: 1, height: 40 });
+});
+
+test('a miniature is not subject to the main camera zoom limits; tile requests remain bounded', () => {
+  for (const side of [1, 2000]) {
+    const mini = previewCamera(side, side, 174.2, 162.4, 6);
+    const sample = previewRaster(mini, { width: side, height: side }, 1.5);
+    near(sample.w * mini.zoom / sample.zoom, 150);
+    near(mini.panY, 6.2);
+    expect(sample.zoom).toBe(side === 1 ? 20 : 0.1);
+    const view = previewFrame({ zoom: 1, panX: 0, panY: 0 }, mini, { width: 99, height: 99 }, side, side);
+    near(view.anchor({ x: 300, y: 0 }).x, side * pxPerMm(1));
+  }
 });
 
 test('fitCamera centres the card and clamps zoom on huge views', () => {
@@ -62,14 +106,14 @@ test('fitCamera centres the card and clamps zoom on huge views', () => {
 test('table preview uses the editor client rect in page space and reserves the right-hand card name', () => {
   const width = 1099 + 1 / 3, height = 828;
   const origin = { x: 340 + 2 / 3, y: 72 };
-  const cam = fitCamera(63, 88, width, height, 32, tablePreviewInsets(width, height, origin));
+  const cam = fitCamera(63, 88, width, height, 32, tablePreviewInsets(width, height, origin), 'target');
   const ppm = pxPerMm(cam.zoom);
   near(ppm * 63, 1099 / 2 - 228 - 16 - 64);
   near(origin.x + cam.panX, 1099 / 2 + 32);
   near(origin.y + cam.panY + 44 * ppm, 3 * height / 4);
   const narrow = tablePreviewInsets(480, 800, { x: 30, y: 80 });
   expect(narrow).toEqual({ left: 210, top: 320, right: 210, bottom: 80 });
-  const tall = fitCamera(40, 120, 1600, 700, 32, tablePreviewInsets(1600, 700, { x: 80, y: 50 }));
+  const tall = fitCamera(40, 120, 1600, 700, 32, tablePreviewInsets(1600, 700, { x: 80, y: 50 }), 'target');
   near(tall.panY + 50, 350 + 32);
   near(tall.panX + 80 + 20 * pxPerMm(tall.zoom), 800 + (800 - 244) / 2);
 });
@@ -92,10 +136,10 @@ test('navigator matches the original 400 x 200 world frame and clamps the wheel 
 test('resizing a table preview preserves its zoom and the world point at the client centre', () => {
   const initial = { w: 1070.33, h: 733.67 }, resized = { w: 855.67, h: 801.33 };
   const cam = { zoom: 2.25, panX: -81.75, panY: 195 };
-  const changed = resizeTableCamera(cam, initial, resized);
+  const changed = resizeCamera(cam, initial, resized);
   expect(changed.zoom).toBe(cam.zoom);
   expect(screenToWorld(changed, 428, 400.5)).toEqual(screenToWorld(cam, 535, 367));
-  expect(resizeTableCamera(changed, resized, initial)).toEqual(cam);
+  expect(resizeCamera(changed, resized, initial)).toEqual(cam);
 });
 
 test('tileGrid mirrors the Rust 512px grid incl. halo clipping and off-card pan', () => {

@@ -4,24 +4,21 @@ import { OpenCardNative } from 'opencard-native';
 import { OcText } from '../../components/base/OcText';
 import { useOcTheme } from '../../theme/ThemeProvider';
 import { OcScaleBar } from './OcScaleBar';
-import { SelectionOverlay } from './selectionOverlay';
-import type { OverlayGuide, OverlayPoint } from './selectionOverlay';
-import { fitCamera, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, wheelPixels, wheelZoomAt, zoomAtPoint } from './cameraMath';
+import { SelectionOverlay, type OverlayGuide, type OverlayPoint } from './selectionOverlay';
+import {
+  fitCamera, previewCamera, previewRaster, pxPerMm, resizeCamera, screenToWorld, stepCamera, viewportRegion,
+  wheelPixels, wheelPoint, wheelZoomAt, zoomAtPoint, DIP_PER_MM, type Camera,
+} from './cameraMath';
 import { readValue, useStageHost, type OcCardStageProps } from './stageHost';
 import { viewportLifetime } from './viewportLifetime';
-import type { Camera } from './cameraMath';
-import { snapMove } from './snapGuides';
-import type { SnapGuide, SnapRect } from './snapGuides';
+import { snapMove, type SnapGuide, type SnapRect } from './snapGuides';
 import { resolveFlipDuration } from './faceFlip';
-import { stageLayers } from './stageLayers';
-import type { RasterBatch } from './stageLayers';
+import { stageLayers, type RasterBatch } from './stageLayers';
 import {
   anchorOnScreen, cornersFromGeometry, guideToOverlay, handleScreenPositions, normalize180,
-  pointerAngleDeg, previewCorners,
+  pointerAngleDeg, previewCorners, type NodeGeometry,
 } from './stageGeometry';
-import type { NodeGeometry } from './stageGeometry';
-import type { DragKind, DragState, Preview } from './stageGestures';
-import { middlePan, readGeometry, resizeDrag } from './stageGestures';
+import { makeDrag, middlePan, readGeometry, resizeDrag, type DragState, type Preview } from './stageGestures';
 
 // Native card stage: precise camera + 0.25 smoothing + 80ms debounce HD re-raster, 512px physical tiles,
 // Under/Active/Over split drag, handles + rotate arm/dial + snap guides, scale bar, 3D flip. Pixels stay in Rust.
@@ -66,14 +63,16 @@ export function OcCardStage(props: OcCardStageProps) {
   });
   async function fetchTiles(mode: 'split' | 'composite' | 'flip', duration = 0, cam = camCur()) {
     if (!ready || disposed || (entry && !laidOut) || (flipping() && mode !== 'flip')) return;
-    const current = ++seq, size = viewSize(), dpr = pixelRatio() || 1;
-    const args = [size.w, size.h, dpr, cam.zoom, cam.panX, cam.panY, generation] as const;
+    const current = ++seq, ratio = pixelRatio() || 1;
+    const { w, h, dpr, zoom, panX, panY } = host?.role === 'preview'
+      ? previewRaster(cam, cardMm(), ratio) : { ...viewSize(), ...cam, dpr: ratio };
+    const args = [w, h, dpr, zoom, panX, panY, generation] as const;
     try {
       const raw = await lifetime.render(() => mode === 'split' ? handle.splitTiles(...args) : handle.tiles(...args));
       if (disposed || current !== seq || raw === undefined) return;
       const result = pj(raw) as RasterBatch;
       if (result.generation !== generation) return;
-      const batch = { ...result, zoom: cam.zoom, dpr, split: mode === 'split', face: isBoardMode() ? 'board' : shownFace };
+      const batch = { ...result, zoom, dpr, split: mode === 'split', face: isBoardMode() ? 'board' : shownFace };
       failed.set('');
       if (mode === 'flip') await layers.flip(batch, duration);
       else layers.show(batch);
@@ -90,7 +89,7 @@ export function OcCardStage(props: OcCardStageProps) {
   function tick() {
     rafId = 0;
     if (disposed) return;
-    const next = stepCamera(camCur(), camTarget());
+    const next = stepCamera(camCur(), camTarget(), cardMm());
     camCur.set(next.camera);
     if (next.settled) {
       props.onCameraChange?.(next.camera);
@@ -99,8 +98,10 @@ export function OcCardStage(props: OcCardStageProps) {
   function fitToView() {
     if (entry && !laidOut) return;
     const size = viewSize(), card = cardMm();
-    const padding = exporting ? 0 : miniature ? theme.number('space-xs') : host ? 32 : 16;
-    const cam = fitCamera(card.width, card.height, size.w, size.h, padding, insets());
+    const padding = exporting ? 0 : host ? 32 : 16;
+    const cam = host?.role === 'preview'
+      ? previewCamera(card.width, card.height, size.w, size.h, theme.number('space-xs'))
+      : fitCamera(card.width, card.height, size.w, size.h, padding, insets(), host?.role === 'designer' ? 'client' : 'target');
     camTarget.set(cam);
     if (entry) {
       entry = null;
@@ -111,8 +112,7 @@ export function OcCardStage(props: OcCardStageProps) {
   }
   const resetView = () => { stopSmoothing(); fitToView(); void fetchTiles('composite', 0, camTarget()); };
   host?.register?.({
-    resetView,
-    zoomByWheelAt,
+    resetView, zoomBy, zoomByWheelAt,
     setCamera(cam) {
       if (!ready || disposed || flipping()) return;
       stopSmoothing(); camCur.set(cam); camTarget.set(cam);
@@ -200,23 +200,13 @@ export function OcCardStage(props: OcCardStageProps) {
       if (!ready || !laidOut || disposed || miniature || table) return;
       if (requested !== lastFit) {
         lastFit = requested;
-        fitToView();
-        void fetchTiles('composite');
+        resetView();
       } else if (zoom && !rafId && Math.abs(zoom - camCur().zoom) > 0.001) {
-        const { left = 0, right = 0, top = 0, bottom = 0 } = insets();
-        camTarget.set(zoomAtPoint(camCur(), (viewSize().w + left - right) / 2, (viewSize().h + top - bottom) / 2, zoom));
-        scheduleDebouncedTiles();
-        rafId = requestAnimationFrame(tick);
+        zoomBy(zoom / camTarget().zoom);
       }
     });
   });
   let snapTargets: SnapRect[] = [];
-  const makeDrag = (kind: DragKind, p: OverlayPoint, extra?: Partial<DragState>): DragState => ({
-    kind, handle: extra?.handle ?? '', startX: p.x, startY: p.y, camStart: camCur(), nodeId: extra?.nodeId ?? '',
-    geom: extra?.geom ?? null, startWorld: extra?.startWorld ?? screenToWorld(camCur(), p.x, p.y),
-    startAngleDeg: extra?.startAngleDeg ?? 0, rotateTotalDeg: extra?.rotateTotalDeg ?? 0,
-    snapDxMm: 0, snapDyMm: 0, locks: { x: false, y: false },
-  });
   const endDragCleanup = (): void => {
     drag = null; seq++; preview.set(null); };
   const baseCorners = (): [OverlayPoint, OverlayPoint, OverlayPoint, OverlayPoint] | null => {
@@ -279,12 +269,12 @@ export function OcCardStage(props: OcCardStageProps) {
       stopSmoothing(); camTarget.set(camCur());
       const p = screenPt(e), geom = geometry(), corners = geom ? baseCorners() : null;
       if (isBoardMode() || readonly() || readValue(props.panTool, false)) {
-        drag = makeDrag('pan', p); return;
+        drag = makeDrag('pan', p, camCur()); return;
       }
       const positions = corners && geom ? handleScreenPositions(corners, anchorOnScreen(geom, camCur())) : null;
       if (geom && positions && selectedLocal()[0] === geom.id) {
         if (Math.hypot(p.x - positions.knob.x, p.y - positions.knob.y) < 16) {
-          drag = makeDrag('rotate', p, { nodeId: geom.id, geom,
+          drag = makeDrag('rotate', p, camCur(), { nodeId: geom.id, geom,
             startAngleDeg: pointerAngleDeg(positions.center, p), rotateTotalDeg: geom.rotationDeg });
           void fetchTiles('split'); return;
         }
@@ -292,12 +282,12 @@ export function OcCardStage(props: OcCardStageProps) {
           const hp = positions[name];
           if (hp && Math.abs(p.x - hp.x) <= 7 && Math.abs(p.y - hp.y) <= 7) {
             snapTargets = props.snapping === false ? [] : pj(handle.snapTargets()) as SnapRect[];
-            drag = makeDrag('resize', p, { handle: name, nodeId: geom.id, geom });
+            drag = makeDrag('resize', p, camCur(), { handle: name, nodeId: geom.id, geom });
             void fetchTiles('split'); return;
           }
         }
       }
-      if (e.modifiers.alt) { drag = makeDrag('pan', p); return; }
+      if (e.modifiers.alt) { drag = makeDrag('pan', p, camCur()); return; }
       const world = screenToWorld(camCur(), p.x, p.y);
       let hitId = '';
       if (!isBoardMode()) {
@@ -306,10 +296,10 @@ export function OcCardStage(props: OcCardStageProps) {
       if (hitId) {
         applySelection([hitId], true); props.onBlockClick?.(hitId);
         snapTargets = pj(handle.snapTargets()) as SnapRect[];
-        drag = makeDrag('move', p, { nodeId: hitId, geom: geometry(), startWorld: world });
+        drag = makeDrag('move', p, camCur(), { nodeId: hitId, geom: geometry(), startWorld: world });
         void fetchTiles('split'); return;
       }
-      drag = makeDrag('box', p, { startWorld: world });
+      drag = makeDrag('box', p, camCur(), { startWorld: world });
     },
     onPanResponderMove: (e: GestureResponderEvent) => {
       if (!drag || flipping()) return;
@@ -363,15 +353,24 @@ export function OcCardStage(props: OcCardStageProps) {
     const cam = { ...camCur(), panX: camCur().panX + dx, panY: camCur().panY + dy };
     camCur.set(cam); camTarget.set(cam); props.onCameraChange?.(cam); scheduleDebouncedTiles();
   });
-  function zoomByWheelAt(x: number, y: number, delta: number) {
-    if (!ready || !interactive() || flipping() || drag || Math.abs(delta) < 0.01) return;
-    camTarget.set(wheelZoomAt(camTarget(), x, y, delta));
+  function animateZoom(target: Camera) {
+    if (Math.abs(target.zoom - camTarget().zoom) * DIP_PER_MM < 0.0001) return;
+    camTarget.set(target);
     scheduleDebouncedTiles();
     if (!rafId) rafId = requestAnimationFrame(tick);
   }
+  function zoomBy(factor: number) {
+    if (!ready || !laidOut || disposed || flipping() || drag || miniature || table) return;
+    const r = viewportRegion(viewSize().w, viewSize().h, insets());
+    animateZoom(zoomAtPoint(camTarget(), r.left + r.width / 2, r.top + r.height / 2, camTarget().zoom * factor));
+  }
+  function zoomByWheelAt(x: number, y: number, delta: number) {
+    if (!ready || !interactive() || flipping() || drag || Math.abs(delta) < 0.01) return;
+    animateZoom(wheelZoomAt(camTarget(), x, y, delta));
+  }
   const onWheel = (e: WheelEvent) => {
-    const x = e.position.x + (table ? camCur().panX : 0), y = e.position.y + (table ? camCur().panY : 0);
-    zoomByWheelAt(x, y, wheelPixels(e.delta.y, e.deltaMode, viewSize().h));
+    const p = wheelPoint(e), delta = wheelPixels(e.delta.y, e.deltaMode, Math.round(viewSize().h));
+    zoomByWheelAt(p.x + (table ? camCur().panX : 0), p.y + (table ? camCur().panY : 0), delta);
   };
   return (
     <View testID={props.testID ?? 'oc-card-stage'} {...(table ? {} : { ...pan.panHandlers, ...mouse, onWheel })}
@@ -382,9 +381,9 @@ export function OcCardStage(props: OcCardStageProps) {
         viewSize.set({ w, h });
         if (!ready) { laidOut = true; return; }
         if (!laidOut || miniature || comparison) { laidOut = true; return resetView(); }
-        if (table) {
-          camCur.set(resizeTableCamera(camCur(), previous, viewSize()));
-          camTarget.set(resizeTableCamera(camTarget(), previous, viewSize()));
+        if (table || host?.role === 'designer') {
+          camCur.set(resizeCamera(camCur(), previous, viewSize()));
+          camTarget.set(resizeCamera(camTarget(), previous, viewSize()));
         }
         scheduleDebouncedTiles();
       }}

@@ -8,6 +8,7 @@ import type { NodeGeometry } from './stageGeometry';
 export interface StageControls {
   resetView(): void;
   setCamera(camera: Camera): void;
+  zoomBy(factor: number): void;
   zoomByWheelAt(x: number, y: number, delta: number): void;
   nudge(dx: number, dy: number): void;
 }

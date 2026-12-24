@@ -15,17 +15,18 @@ export interface ToolbarProps {
   change(update: Partial<ViewportOptions>): void;
   fit(): void;
   flip(): void;
-  zoom(value: number): void;
+  scale: number;
+  zoomBy(factor: number): void;
 }
 
 export function CdeToolbar(props: ToolbarProps) {
   const theme = useOcTheme();
   const flash = useOcEntryMotion('card-viewport-status-flash', () => props.statusSeq);
-  const percent = () => Math.round(props.options.zoom * 100) + '%';
+  const percent = () => Math.round(props.scale * 100) + '%';
   const zoomDraft = linkedSignal(percent);
   const commitZoom = (raw: string) => {
-    const next = Number(raw.trim().replace(/%$/, ''));
-    if (Number.isFinite(next) && next > 0) props.zoom(next / 100);
+    const next = Number.parseFloat(raw);
+    if (Number.isFinite(next) && next > 0 && props.scale) props.zoomBy(next / 100 / props.scale);
     else zoomDraft.set(percent());
   };
   return <View style={{ pointerEvents: 'box-none', position: 'absolute', left: props.insets?.left, right: props.insets?.right, bottom: 6,
@@ -36,13 +37,13 @@ export function CdeToolbar(props: ToolbarProps) {
       backgroundColor: theme.color('bg-surface'), borderRadius: theme.number('radius-control'),
     }}>
       <OcButton size="sm" iconOnly icon="mdiMagnifyMinusOutline" accessibilityLabel={t('cardDesigner.shortcuts.zoomOut')}
-        onPress={() => props.zoom(props.options.zoom / 1.25)} />
+        onPress={() => props.zoomBy(1 / 1.25)} />
       <OcFieldInput size="sm" testID="cde-zoom" value={zoomDraft()} style={{ width: 49, textAlign: 'center', paddingHorizontal: 2 }}
         onChange={zoomDraft.set} onSubmit={event => commitZoom(event.text)} onBlur={() => commitZoom(zoomDraft())} />
       <OcButton size="sm" iconOnly icon="mdiFitToScreenOutline" testID="cde-fit"
         accessibilityLabel={t('cardDesigner.shortcuts.fitViewport')} onPress={props.fit} />
       <OcButton size="sm" iconOnly icon="mdiMagnifyPlusOutline" testID="cde-zoom-in"
-        accessibilityLabel={t('cardDesigner.shortcuts.zoomIn')} onPress={() => props.zoom(props.options.zoom * 1.25)} />
+        accessibilityLabel={t('cardDesigner.shortcuts.zoomIn')} onPress={() => props.zoomBy(1.25)} />
       <OcButton size="sm" iconOnly icon="mdiMagnet" testID="cde-snap"
         accessibilityLabel={t('editorUi.snap')} active={props.options.snapping}
         onPress={() => props.change({ snapping: !props.options.snapping })} />

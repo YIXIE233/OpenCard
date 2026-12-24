@@ -91,6 +91,8 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const zoom = (value: number) => {
     if (Number.isFinite(value)) change({ zoom: Math.min(20, Math.max(0.1, value)) });
   };
+  let controls: StageControls | null = null;
+  const zoomBy = (factor: number) => controls ? controls.zoomBy(factor) : zoom(options().zoom * factor);
   const fit = () => change({ fitRequest: options().fitRequest + 1 });
   const flip = (face: CardFace = state().face === 'front' ? 'back' : 'front') => {
     if (state().face === face) return;
@@ -158,7 +160,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     },
     shortcut: shortcuts({
       read: state, table, blocked: () => !!dialog(), send, fit, flip, toggleDiff, divider: setDivider,
-      zoomBy: factor => zoom(options().zoom * factor), snap: () => change({ snapping: !options().snapping }),
+      zoomBy, snap: () => change({ snapping: !options().snapping }),
       rename: (kind, id) => trees[kind]?.beginRename(id),
     }),
   };
@@ -207,7 +209,6 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     left: resolveDockGeometry('left', left.extent, dockConfig).viewportInset,
     right: resolveDockGeometry('right', right.extent, dockConfig).viewportInset,
   }));
-  let controls: StageControls | null = null;
   const current = signal<Camera | null>(null);
   const tableInsets = computed(() => tablePreviewInsets(viewportSize().width, viewportSize().height, origin() ?? { x: 0, y: 0 }));
   const tableTitle = computed(() => table()
@@ -216,7 +217,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const maxInfoZoom = computed(() => fitCamera(state().widthMm, state().heightMm,
     viewportSize().width, viewportSize().height, 32, insets()).zoom * 1.25);
   const camera = () => current() ?? fitCamera(state().widthMm, state().heightMm,
-    viewportSize().width, viewportSize().height, 32, table() ? tableInsets() : insets());
+    viewportSize().width, viewportSize().height, 32, table() ? tableInsets() : insets(), table() ? 'target' : 'client');
   const resize = async (width: number, height: number) => {
     if (frozen()) return;
     const rev = state().rev;
@@ -292,9 +293,10 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
                   divider={divider()} setDivider={setDivider} toggle={toggleDiff} />
               </View>
             : <useStageHost.Provider value={host}><Stage {...viewport()} revision={state().rev} side="current" /></useStageHost.Provider>}
-          {!state().comparison && !state().selected.length &&
-            <CardInfo state={state()} camera={camera()} frozen={frozen()} resize={resize} />}
-          <CdeToolbar options={options()} change={change} zoom={zoom} fit={fit} flip={() => flip()}
+          {!state().comparison && <CardInfo state={state()} camera={camera()} frozen={frozen()} resize={resize}
+            visible={!state().selected.length && camera().zoom <= maxInfoZoom()} />}
+          <CdeToolbar options={options()} change={change} scale={current()?.zoom ?? options().zoom}
+            zoomBy={zoomBy} fit={fit} flip={() => flip()}
             insets={insets()} status={status()} statusSeq={statusSeq()} />
           <OcContextMenu menu={menu} />
         </View>

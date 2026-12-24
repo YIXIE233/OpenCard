@@ -85,6 +85,49 @@ def tree_drag(folder):
     return int(mismatch)
 
 
+def report_delta(delta, regions):
+    for name, (x1, y1, x2, y2) in regions.items():
+        require(0 <= x1 < x2 <= delta.width and 0 <= y1 < y2 <= delta.height, f"Unexpected bounds: {name}")
+        region = delta.crop((x1, y1, x2, y2))
+        area = (x2 - x1) * (y2 - y1)
+        histogram = region.histogram()
+        different = area - histogram[0]
+        print(f"{name}: {different}/{area} RGB pixels differ; max channel delta={region.getextrema()[1]}; "
+              f"of which delta=1: {histogram[1]}")
+    return int(delta.getbbox() is not None)
+
+
+def designer_preview(folder):
+    """Compare like-for-like states after a table round trip and two preview wheels."""
+    trace = json.loads((folder / "original-designer-preview.json").read_text(encoding="utf-8"))
+    require(trace["commit"] == "f5b7b65fd3e76040e5a2c6621ae9fd2442dda6b2", "Original designer revision mismatch")
+    require(trace["viewport"] == {"width": 1440, "height": 900} and trace["dpr"] == 1.5, "Unexpected designer grid")
+    names = ["fit", "white", "black", "wheel", "zoom", "drag", "right", "down", "reset"]
+    require([f["name"] for f in trace["frames"]] == names, "Incomplete preview journey")
+    frames = dict(zip(names, trace["frames"]))
+    for name, count in (("wheel", 30), ("zoom", 31)):
+        frame = frames[name]
+        require(frame["wheel"] == [486, 706, -240, 0] and len(frame["motion"]) == count, "Different wheel sequence")
+    require(frames["fit"]["stage"] == frames["black"]["stage"] == frames["reset"]["stage"], "Fit mismatch")
+    require(all(frames[name]["focused"] for name in ("drag", "right", "down")), "Lost navigation focus")
+    mismatch = 0
+    samples = set()
+    for name, zoom, opacity, label in (("black", "194%", "0", "切换到棋盘格背景"), ("zoom", "399%", "1", "切换到纯白背景")):
+        frame = frames[name]
+        require((frame["zoom"], frame["opacity"], frame["next"]) == (zoom, opacity, label), "Unexpected preview state")
+        require(frame["client"] == [1099, 828] and bool(frame["info"]) == (name == "black"), "Unexpected viewport or HUD")
+        original = folder / f"original-designer-preview-{name}.png"
+        require(digest(original.read_bytes()) == frame["sha256"], f"Stale original frame: {original}")
+        sample = folder / f"designer-preview-{name}.png"
+        samples.add(digest(sample.read_bytes()))
+        delta = frame_delta(original, sample, (2160, 1350))
+        x, y, w, h = frame["panel"]
+        panel = tuple(round(edge * trace["dpr"]) for edge in (x, y, x + w, y + h))
+        mismatch |= report_delta(delta, {name: (0, 0, 2160, 1350), name + "-preview": panel})
+    require(len(samples) == 2, "Duplicate native preview frames")
+    return mismatch
+
+
 def explorer(folder, reference):
     """Compare the initial tutorial and its subregions. Never scale, shift or mask pixels."""
     sample = folder / "explorer-tutorial-light.png"
@@ -109,15 +152,7 @@ def explorer(folder, reference):
         "card-tree": bounds(padded, "卡牌树"), "preview": bounds(glass, "预览"),
         "layer-tree": bounds(padded, "结构树"), "inspector": bounds(padded, "属性"),
     }
-    for name, (x1, y1, x2, y2) in regions.items():
-        require(0 <= x1 < x2 <= 2160 and 0 <= y1 < y2 <= 1350, f"Unexpected bounds: {name}")
-        region = delta.crop((x1, y1, x2, y2))
-        area = (x2 - x1) * (y2 - y1)
-        histogram = region.histogram()
-        different = area - histogram[0]
-        print(f"{name}: {different}/{area} RGB pixels differ; max channel delta={region.getextrema()[1]}; "
-              f"of which delta=1: {histogram[1]}")
-    return int(delta.getbbox() is not None)
+    return report_delta(delta, regions)
 
 
 def release(folder, sdk):
@@ -160,6 +195,7 @@ if __name__ == "__main__":
     mode.add_argument("--sdk", type=Path, help="x64 Windows SDK directory used by stage-dxc")
     mode.add_argument("--explorer-reference", type=Path, help="Tutorial orig-initial.png with sibling DOM JSON; exit 1 on any drift")
     mode.add_argument("--tree-drag", action="store_true", help="Compare native and original denied drop at release and +110ms")
+    mode.add_argument("--designer-preview", action="store_true", help="Compare black background and zoomed designer previews")
     args = parser.parse_args()
     if args.sdk:
         release(args.folder, args.sdk)
@@ -167,5 +203,7 @@ if __name__ == "__main__":
         raise SystemExit(explorer(args.folder, args.explorer_reference))
     elif args.tree_drag:
         raise SystemExit(tree_drag(args.folder))
+    elif args.designer_preview:
+        raise SystemExit(designer_preview(args.folder))
     else:
         images(args.folder)
