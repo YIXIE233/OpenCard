@@ -37,7 +37,7 @@
 
 ## 2. 原作者的设计 DNA 是架构约束
 
-原版 `AGENTS.md`、`docs/架构地图.md`、`docs/UI_RULES.md` 和实现代码共同表明，作者在意的不只是截图：
+原版 `AGENTS.md`、`docs/架构地图.md`、`docs/UI_RULES.md` 和实现代码共同表明，作者在意的不只是截图。以下只把仓库中可见、可复核的规则继承过来；不把“作者如果改用 Rust/NSH 会怎么写”当证据：
 
 1. **最小、可读、边界锋利。** 小型解析器/几何函数带明确兜底，反对为一次调用造通用框架。
 2. **单向依赖和单一所有者。** shell 组合，workspace 持有生命周期，纯核心不反向找 UI；渲染结果只产出一次，多处只读消费。
@@ -48,12 +48,28 @@
 
 因此，“MIT 公理设计/下三角矩阵”与“按原版品味”不是二选一：下三角矩阵负责**谁能依赖谁**，原版品味负责**每层应该承载什么语义以及何时不能抽象**。违反任一条都不准入主线。
 
+### 2.1 把原作者的代码洁癖转成可检查规则
+
+| 原仓可见规则 | 原仓证据 | NSH 侧对应约束 | 退回条件 |
+|---|---|---|---|
+| API 自解释而不是靠口头约定 | `docs/UI_RULES.md` §API：props 命名、封闭枚举、默认值与 JSDoc | TSX props 继续表达 OpenCard 语义；不把 JSON 字符串、技术实现名或隐式祖先状态当接口 | 调用方必须猜 prop、状态或返回值的含义 |
+| 小组件、薄组合、明确共享边界 | `docs/UI_RULES.md` §组合/文件与命名：区域层数、base/standard/features、无 barrel | TSX 只组合可见结构与局部焦点/selection；抽象必须有两处真实复用或清晰的状态所有权理由 | 为一次调用造框架、泛型配置系统，或把多个页面塞进一个条件分支 |
+| 纯核心只做纯事，依赖只向下 | `docs/架构地图.md` §依赖方向/纯层/谁持有 | 保留五 crate DAG；算法、文件 I/O、UI 生命周期分别归 domain/render-host/workspace/shell；只通过窄 typed ports 跨层 | domain 反向找 UI、render 与 host 互相依赖，或 native bridge 判业务 |
+| 单一所有权与原始数据保真 | `docs/架构地图.md` §谁持有；原版存储/历史实现 | Rust session/workspace 持久内容与历史；TSX 只留交互瞬态；未改文件不重序列化，unknown field、键序和尾换行保留 | 第二份可写文档 store、预览状态落盘、同一资源多处独立计算 |
+| 统一 token 与一致的控件语义 | `docs/UI_RULES.md` §Token/行为/实现约束 | theme token 是视觉真相；同 props 不因祖先上下文变脸；disabled、focus、Escape 与 tooltip 必须有定义 | 裸颜色/时长散落、同控件到处覆盖样式，或只在某页面有特殊行为 |
+| 先小而可靠的解析/几何函数，坏输入可诊断 | `docs/架构地图.md` §标杆文件/反面清单 | 继续纯函数与结构化诊断；异常/未知输入走显式 fallback；不用 `eval` 或 `as unknown as` 掩盖类型问题 | 输入错误被吞掉、边界靠调用方重复兜底、抽象把实现藏起来 |
+| 测试不能篡改产品契约 | `AGENTS.md` §验证；`docs/UI_RULES.md` §实现约束 | headless 验状态，真实 native 验宿主交互；测试 fixture 只提供数据/端口，不能加产品没有的按钮或改流程来“让测试过” | 测试绿但操作动线已偏离原版，或把未实机验证写成完成 |
+
+**重要边界：**以上是迁移原仓已经明写的习惯，不是要求 NSH 重造 Vue/CSS 的每一条实现细节。要复刻的是清晰 API、单向所有权、语义 token、最小边界和证据诚实；技术载体则坚持已批准的 Rust + NSH。
+
 ## 3. 当前状态的事实基线
 
-- 本轮更新后 `opencard-nsh` 为 `main`，HEAD `d6dbf9d`，相对 `origin/main` ahead 86；工作树干净（测试日志在被忽略的 `artifacts/qa/` 下）。
-- 本轮 Shell 回归：`nsh check --offline`、`check-arch` 0 violations、`git diff --check` 通过；headless 与 Windows development host 各 **22/22**。这一批验证了侧栏收起时保留筛选、跨 Welcome/Workbench 保留筛选及项目入口可用性；没有新截图对拍，因此不据此声称视觉或中间帧动效已达零 diff。
+- 本轮复核起点为 `main` HEAD `802231a`，相对 `origin/main` ahead 87；本轮改动共 7 个文件（2 份审查文档、4 个 PDF 源/测试文件和新拆出的 `PdfPreviewToolbar.tsx`）。此前的 headless/Windows host Shell **22/22** 与下条 **346/346** 是较早基线，不代表本轮 PDF 改动。
+- 本轮 PDF 全文件定向集合现为 **7/7**；其中首次适宽、跨行拖选/复制、连续页滚动、搜索跳转、高亮、旋转、打印与另存回调均通过。Windows Desktop E2E `App.e2e.test.tsx` 以 `--target windows --headless --offline --filter "Desktop:"` 复跑 **1/1**（5m51s）通过。`nsh check --offline`、`check-arch`（0 violations）和 `git diff --check` 也通过。E2E 同时记录到 NSH `warn_text_outside_text` 与一个 `mstmc.ttf` 系统字体 malformed warning；前者未定位到具体产品组件，后者不能据日志归因到应用字体。
+- NSH `warn_text_outside_text` 出现在 Grid 截图之后：来源代码搜索未能锁到当前产品源组件，不能归因给网格或富文本。原版 gate4 旧日志在隔离 App 启动时也出现同类文案；本轮不猜测修改，后续用带组件上下文/逐段启动的隔离回归定位。
+- 本轮 PDF 修改：把初次 zoom 写入从响应式 effect 移到 layout/document-ready 事件；以 `bedRef.measure().pagePosition` 将 page 坐标转换为 PDF bed 坐标，修复嵌套 page 手势的拖选偏移；将工具栏拆出以维持单组件 400 行预算。修改通过 headless/native host E2E，但**尚未做原版与 NSH 成对像素对拍**，不得据测试通过声称视觉零 diff。
 - 此前正确排除平台专属 E2E 后，NSH headless 集合为 **346/346**（`artifacts/qa/nsh-headless-20261224.log`）。该基线早于本轮新增的 Shell 用例；把 `App.e2e.test.tsx` 直接混入 headless 会产生“需要真实平台绘制”的环境失败，不能作为产品失败或通过依据。
-- Windows development host 的树创建/重命名场景已复测 **1/1** 通过；完整 E2E 仍须以 `--target windows --headless` 单独签收。
+- Windows development host 的树创建/重命名场景已有 **1/1** 通过；本轮完整 Desktop E2E 也已单独以 `--target windows --headless` 签收 **1/1**。这只验证该测试覆盖的旅程，不代表所有 UI/UX journey 已闭合。
 - 协作页已闭合的关键行为：单击普通变更先打开原编辑器再查历史；有历史才进入同一编辑器对比；删除项/目录不打开；勾选不立即写 index；提交时才执行 unstage/stage/commit；活动项目或编辑器改变后丢弃迟到结果。
 - 已有真实 Windows 截图：`artifacts/qa/collaboration-path-vs-disk.png`。Linux 证据明确列出仍未闭合的窗口尺寸/CSD、设置 envelope、URI decode、welcome 视觉、clipboard、package 清洗等缺口。
 
@@ -77,10 +93,13 @@
 ### 4.1 统一验收门槛
 
 - **行为门**：同一输入序列产生同一状态转移和副作用；不是“最后画面一样”。
-- **视觉门**：相同窗口尺寸/DPI/主题/数据，关键帧和稳态像素 diff 达到项目阈值；允许性能差异，不允许颜色、几何、层级和动效时序差异。
+- **视觉门**：同一 OS、窗口尺寸、DPI、主题、字体与 fixture 下成对捕获原版和 NSH 的稳态及动效关键帧；像素 diff/半透明叠图用于找问题，不把跨栅格器的全图 `0` 作为脱离肉眼与几何证据的唯一判据。确定性几何、颜色、层级和图标应追求 `0 diff`；任何可见偏差都不通过。仅对不可避免且经复核不可感知的抗锯齿/系统材质采样差异登记例外，不能拿例外豁免布局、语义或动效时序。
+- **动效门**：相同输入触发相同状态顺序、方向、缓动、时长和中断/反向规则；按动画 elapsed time 对齐关键帧。允许宿主帧率与计算速度不同，不允许把状态机或动线改成“结果差不多”。
 - **文件门**：源文件未修改时字节级不变；修改时只改预期区间；未知字段/尾换行/索引副作用保留。
 - **生命周期门**：切页、切项目、关闭、取消、重开后，迟到异步结果不能写入新 owner；每个 lease 只释放一次。
 - **证据门**：每个结论标注 `observed`、`inferred` 或 `unverified`；未在真实应用看到的内容不得写“完成”。
+
+**每个旅程的最小对照记录：**原版源码入口/测试、初态、输入序列（含焦点/鼠标/键盘/等待）、逐步状态与副作用、关键帧时间点、成对截图/录屏、结果与未闭合点。源码确定设计意图；原版运行轨迹确认实际行为；截图只证明视觉状态，不替代行为证据。
 
 ## 5. 抛弃与保留的沉没成本清单
 
@@ -98,15 +117,14 @@ Rust 五 crate DAG、无损 Source/Splice、Session/History、纯 Rust render、
 
 ## 6. 继续顺序（Go/No-Go）
 
-1. **审查收口（当前）**：保留本文件；给每个现有 feature 标注 owner、状态机、真实证据和缺口。没有 owner/证据的项不得继续扩写。
-2. **协作页收口**：完成当前工作树的类型/API残余检查，补 workbench 切换、提交后消失、新文件无历史三个 native 场景；只提交可验证的小批次。
-3. **Shell/Welcome**：先锁窗口/CSD、菜单、树、焦点、拖放、Escape 和欢迎过渡；这是所有后续页面共享的动线基座。
-4. **Settings**：按原版分组和行契约逐项重放，先行为后像素；不新增设置语义。
-5. **Designer/Grid**：先 interaction state machine，再接已有 Rust render/grid；不先做视觉微调。
-6. **Editor/Export/PDF/Git**：逐旅程接通保存、关闭、另存、打印、导出冻结和外部 fallback。
-7. **三端终验**：Windows native 先闭合，再 Linux X11/Wayland，最后 macOS；逐端记录已验证和未验证，不以某一端替代另外两端。
+1. **收口资产与契约（当前）**：保留现有 Rust/NSH 底座、原版只读、基准截图/日志与已通过测试；建立按 journey 的原版源码/测试 → 轨迹 → NSH 当前实现/证据映射。冻结未有映射的新功能和视觉“顺手优化”。
+2. **Shell/Welcome → 项目生命周期**：从启动、欢迎页、新建/打开/失败回退、项目树、编辑器开关/恢复开始。它是所有后续页面的共享入口；先让原版与 NSH 对同一输入序列给出同一转移和副作用，再核关键帧。
+3. **全局交互底座 → Settings**：窗口/CSD、菜单、焦点、快捷键/IME、tooltip、Escape、拖放与关闭层级；随后按原版设置分组与行契约重放，不新增设置语义。
+4. **Designer → Grid/Registry**：以状态机和输入回放为先，再连接已有 Rust render/grid；先修手势、焦点、滚动、提交和 Undo/Redo，不先做孤立像素微调。
+5. **编辑器 / Export / Collaboration**：按旅程接通保存、关闭、另存、打印、导出冻结、外部 fallback、Git 历史和提交生命周期。已有协作实现按原版轨迹审查，不因“最近做过”自动优先，也不整块重写。
+6. **全量核销与三端终验**：逐条核销原版行为清册；Windows native 先闭合，再 Linux X11/Wayland，最后 macOS。跨平台差异单独记账，不能用某一端的通过替代另外两端。
 
-每一步的 No-Go 条件：出现第二份真相、行为轨迹与原版不一致、真实窗口未验证却声称完成、或测试为了适配实现而改写契约。
+每一步的 No-Go 条件：缺少原版来源或 owner、行为轨迹与原版不一致、真实窗口未验证却声称完成、测试为适配实现而改写契约、或架构依赖方向被破坏。**提速手段是复用证据/测试 fixture、缩小每次改动和验证范围、一次只闭合一条旅程；不是减少比较、测试或平台覆盖。**
 
 ## 7. Cargo 磁盘回收的护栏
 

@@ -12,7 +12,7 @@
 
 原版 OpenCard 在浏览器宿主里被迫将同一份作品拆成了五套互相追赶的解释器：DOM/CSS 画壳、Canvas 2D 画卡面、TipTap/HTML `-webkit-text-stroke` 画富文本框、`<iframe>` 借浏览器看 PDF、WebGL1 跑三个孤立着色器。
 
-如果原作者（Yigu Wang / Mihua）精通 Rust 与 NSH，他绝不会把 165 个 `.vue` 机械翻译成 165 个重组件，也绝不会再拼一套“Skia + PDFium + WebView 替身”的五头怪。他会沿着自己在 [架构地图.md](file:///D:/opencard/main/docs/架构地图.md#L18-L35) 里写下却尚未在 TS 中彻底完成的理想，将整个软件收敛为 **四个不可混淆的一等概念**：
+本方案依据原仓 [架构地图.md](file:///D:/opencard/main/docs/架构地图.md#L18-L35)、`UI_RULES.md` 与实现中可复核的所有权/行为契约，收敛为 **四个不可混淆的一等概念**。这是本项目对 Rust + NSH 的设计选择，不推断原作者在另一套技术栈下会采用何种实现：
 
 1. **原稿（`Source`）—— 唯一的持久真相**：
    内存持有文件的原始 UTF-8 字节与 CST 语法区间索引（`SpanIndex`）。读取是按继承链与作用域求值的只读投影，顺手留下**读票（`ReadTicket`）**与**三地址溯源签（`ReadAt { read, write, scope }`）**；修改只对目标字节区间做可逆外科切片（`Splice`），未知字段、原始键序、转义与文件尾换行（`.ocdocument` 无尾 LF、`.ocstate`/`.ocblock` 有尾 LF）天然零漂移。

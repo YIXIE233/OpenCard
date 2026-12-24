@@ -36,7 +36,7 @@ export function PdfPreviewTestApp() {
     <ThemeProvider>
       <View style={{ flex: 1 }}>
         <View style={{ flex: 1 }}>
-          <PdfPreviewEditor source="fake://doc.pdf" fileName="doc.pdf" ports={ports} initialZoom={100} />
+          <PdfPreviewEditor source="fake://doc.pdf" fileName="doc.pdf" ports={ports} />
         </View>
         <OcText testID="pdf-system-opened">{opened() ? 'opened' : ''}</OcText>
       </View>

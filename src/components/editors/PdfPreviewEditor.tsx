@@ -8,24 +8,24 @@ import { PdfErrorStrip } from './PdfErrorStrip';
  * Zoom range 25..400 percent; the native document search spans every page.
  */
 import { cleanup, Clipboard, computed, effect, keymap, linkedSignal, PanResponder, Scroll, signal, untracked, View } from 'nsh';
-import type { GestureResponderEvent, KeyEvent } from 'nsh';
-import { hairline, useOcTheme } from '../../theme/ThemeProvider';
+import type { GestureResponderEvent, KeyEvent, ViewRef } from 'nsh';
+import { useOcTheme } from '../../theme/ThemeProvider';
 import { t } from '../../foundation/i18n';
 import { OcButton } from '../base/OcButton';
-import { OcIcon } from '../base/OcIcon';
-import type { IconToken } from '../base/OcIcon';
 import type { OcViewProps } from '../base/control';
 import { OcFieldInput } from '../base/OcFieldInput';
 import { OcPanel } from '../base/OcPanel';
 import { OcText } from '../base/OcText';
 import {
-  clampPdfPage, clampPdfPan, clampPdfZoom, classifyPdfError, fitPdfZoom, formatPdfZoom, parsePdfPageInput,
+  clampPdfPage, clampPdfPan, clampPdfZoom, classifyPdfError, fitPdfZoom, parsePdfPageInput,
   pdfGlyphAt, pdfSelection, searchPdfPage, zoomPdfByStep,
   PDF_DEFAULT_PAGE_HEIGHT_PT, PDF_DEFAULT_PAGE_WIDTH_PT,
 } from './PdfViewerModel';
 import type {
   PdfDocumentSearchHit, PdfPageTextRun, PdfViewerErrorKind, PdfViewerPorts,
 } from './PdfViewerModel';
+import { PdfPreviewToolbar } from './PdfPreviewToolbar';
+import type { PdfPreviewToolbarAction } from './PdfPreviewToolbar';
 
 export interface PdfPreviewEditorProps extends OcViewProps {
   source: string;
@@ -69,6 +69,8 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
   const documentReady = signal(!props.ports.loadDocument);
   let initialFitDone = props.initialZoom != null;
   let lastPos: { x: number; y: number } | null = null;
+  let bedRef: ViewRef | null = null;
+  let bedOrigin = { x: 0, y: 0 };
   let loadGeneration = 0;
   let previousSource = props.source;
 
@@ -116,10 +118,15 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     page.set(next);
     pan.set({ x, y: (next - 1) * stride() - y });
   };
-  const fitZoom = (mode: 'width' | 'page') => setZoomPct(fitPdfZoom({
-    mode, viewportWidth: box().width, viewportHeight: box().height,
+  const fitZoom = (mode: 'width' | 'page', viewportWidth = box().width) => setZoomPct(fitPdfZoom({
+    mode, viewportWidth, viewportHeight: box().height,
     pageWidthPt: swapped() ? pageH() : pageW(), pageHeightPt: swapped() ? pageW() : pageH(),
   }));
+  const fitInitialZoom = (viewportWidth: number) => {
+    if (!documentReady() || initialFitDone || viewportWidth <= 0) return;
+    initialFitDone = true;
+    fitZoom('width', viewportWidth);
+  };
   const searchStatus = () => {
     const result = found();
     if (!query().trim()) return t(!props.ports.searchDocument && !result.hasText ? 'editorUi.pdf.noText' : 'editorUi.pdf.prompt');
@@ -159,7 +166,12 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     }
     if (!source) return;
     const load = props.ports.loadDocument;
-    if (!load) return;
+    if (!load) {
+      queueMicrotask(() => {
+        if (generation === loadGeneration) fitInitialZoom(box().width);
+      });
+      return;
+    }
     load(source).then((info) => {
       if (generation !== loadGeneration) return;
       total.set(Math.max(1, Math.floor(info.pageCount)));
@@ -167,19 +179,13 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
       if (info.pageHeightPt > 0) pageH.set(info.pageHeightPt);
       page.set(clampPdfPage(props.initialPage ?? untracked(page), info.pageCount));
       documentReady.set(true);
+      fitInitialZoom(box().width);
     }).catch((cause: unknown) => {
       if (generation !== loadGeneration) return;
       const message = cause instanceof Error ? cause.message : String(cause);
       error.set({ kind: classifyPdfError(message), message });
     });
     return () => { loadGeneration++; };
-  });
-  effect(() => {
-    const width = box().width;
-    if (documentReady() && !initialFitDone && width > 0) {
-      initialFitDone = true;
-      fitZoom('width');
-    }
   });
   effect(() => {
     const search = props.ports.searchDocument;
@@ -218,15 +224,20 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     else if (e.key === 'ArrowDown') applyPan(0, 40);
     else if (e.key === 'Escape') searchOpen.set(false);
   };
-  const action = (testID: string, icon: IconToken, label: string, onPress: () => void, disabled = false) => (
-    <OcButton testID={testID} accessibilityLabel={label} variant="ghost" size="sm"
-      disabled={disabled} style={{ width: 30, height: 30, paddingHorizontal: 0 }} onPress={onPress}>
-      <OcIcon name={icon} color="#f4f4f5" size={18} />
-    </OcButton>
-  );
-  const divider = () => (
-    <View style={{ width: hairline(), height: 20, backgroundColor: theme.color('border-default') }} />
-  );
+  const toolbarAction = (key: PdfPreviewToolbarAction) => {
+    if (key === 'drawer') drawer.set(!drawer());
+    else if (key === 'zoom-out') setZoomPct(zoomPdfByStep(zoom(), -1));
+    else if (key === 'zoom-toggle') setZoomPct(zoom() === 200 ? 100 : 200);
+    else if (key === 'zoom-in') setZoomPct(zoomPdfByStep(zoom(), 1));
+    else if (key === 'fit-width') fitZoom('width');
+    else if (key === 'fit-page') fitZoom('page');
+    else if (key === 'previous') goPage(page() - 1);
+    else if (key === 'next') goPage(page() + 1);
+    else if (key === 'rotate') { rotation.set((rotation() + 90) % 360); goPage(page()); }
+    else if (key === 'find') searchOpen.set(!searchOpen());
+    else if (key === 'print') void props.ports.print?.(props.source);
+    else if (key === 'save-as') void props.ports.saveAs?.(props.source);
+  };
   const scaleK = () => zoom() / 100;
   const seek = (delta: number) => {
     if (!hits().length) return;
@@ -245,15 +256,15 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
     return pdfGlyphAt(runs(), u, v, tolerance);
   };
   const drag = PanResponder.create({
-    onStartShouldSetPanResponder: (e: GestureResponderEvent) => e.locationY >= 40,
+    onStartShouldSetPanResponder: (e: GestureResponderEvent) => e.pageY - bedOrigin.y >= 40,
     onPanResponderGrant: (e: GestureResponderEvent) => {
-      lastPos = { x: e.locationX, y: e.locationY };
+      lastPos = { x: e.pageX - bedOrigin.x, y: e.pageY - bedOrigin.y };
       const start = glyph(lastPos);
       selection.set({ start, end: start });
     },
     onPanResponderMove: (e: GestureResponderEvent) => {
       if (!lastPos) return;
-      const pos = { x: e.locationX, y: e.locationY };
+      const pos = { x: e.pageX - bedOrigin.x, y: e.pageY - bedOrigin.y };
       if (selection().start >= 0) selection.set({ ...selection(), end: glyph(pos, Infinity) });
       else applyPan(pos.x - lastPos.x, pos.y - lastPos.y);
       lastPos = pos;
@@ -297,6 +308,7 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
       style={[{ flex: 1, overflow: 'hidden' }, props.style]}>
       <View
         testID="pdf-bed"
+        ref={node => { bedRef = node; }}
         {...drag.panHandlers}
         focusable
         captureKeys={['pagedown', 'pageup', 'left', 'right', 'up', 'down', 'escape']}
@@ -305,7 +317,14 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
           flex: 1, overflow: 'hidden', position: 'relative',
           backgroundColor: '#323232',
         }}
-        onLayout={(e) => box.set(e.bounds.size)}
+        onLayout={(e) => {
+          box.set(e.bounds.size);
+          const node = bedRef;
+          if (node) void node.measure().then(measured => {
+            if (node === bedRef && measured) bedOrigin = measured.pagePosition;
+          });
+          fitInitialZoom(e.bounds.size.width);
+        }}
         onKeyDown={handleBedKey}
         onWheel={(e) => {
           const unit = e.deltaMode === 'lines' ? 16 : 1;
@@ -364,51 +383,9 @@ export function PdfPreviewEditor(props: PdfPreviewEditorProps) {
             />
           </OcPanel>
         ) : null}
-        <View
-          testID="pdf-toolbar"
-          style={{
-            position: 'absolute', top: 0, left: 0, right: 0, height: 40,
-            flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'),
-            paddingHorizontal: theme.number('space-xs'), paddingVertical: theme.number('space-2xs'),
-            backgroundColor: '#3b3b3b',
-            boxShadow: theme.token('shadow-lg'),
-          }}
-        >
-          {action('pdf-drawer', 'mdiFormatListBulleted', t('editorUi.pdf.thumbnails'), () => drawer.set(!drawer()))}
-          <View style={{ flex: 1 }} />
-          {action('pdf-zoom-out', 'mdiMinus', t('editorUi.pdf.zoomOut'), () => setZoomPct(zoomPdfByStep(zoom(), -1)))}
-          <OcButton testID="pdf-zoom-200" variant="ghost" size="sm" onPress={() => setZoomPct(zoom() === 200 ? 100 : 200)}>
-            <OcText testID="pdf-zoom-label" size="sm" numeric color="#f4f4f5">{formatPdfZoom(zoom())}</OcText>
-          </OcButton>
-          {action('pdf-zoom-in', 'mdiPlus', t('editorUi.pdf.zoomIn'), () => setZoomPct(zoomPdfByStep(zoom(), 1)))}
-          {divider()}
-          {action('pdf-fit-width', 'mdiArrowExpandHorizontal', t('editorUi.pdf.width'), () => fitZoom('width'))}
-          {action('pdf-fit-page', 'mdiFitToPageOutline', t('editorUi.pdf.fit'), () => fitZoom('page'))}
-          {divider()}
-          {action('pdf-prev', 'mdiChevronUp', t('editorUi.pdf.previous'), () => goPage(page() - 1), page() <= 1)}
-          <OcFieldInput
-            testID="pdf-page-input"
-            accessibilityLabel={t('editorUi.pdf.page')}
-            placeholder={String(page())}
-            value={draft()}
-            size="sm"
-            onChange={(value) => draft.set(value)}
-            onSubmit={(e) => jumpFromDraft(e.text)}
-            style={{ width: 42, textAlign: 'center', backgroundColor: '#292929', color: '#ffffff' }}
-          />
-          <OcText testID="pdf-page-label" size="sm" numeric color="#f4f4f5">
-            {String(page()) + ' / ' + String(total())}
-          </OcText>
-          {action('pdf-next', 'mdiChevronDown', t('editorUi.pdf.next'), () => goPage(page() + 1), page() >= total())}
-          {divider()}
-          {action('pdf-rotate', 'mdiRedoVariant', t('editorUi.pdf.rotate'),
-            () => { rotation.set((rotation() + 90) % 360); goPage(page()); })}
-          <View style={{ flex: 1 }} />
-          {action('pdf-find', 'mdiMagnify', t('editorUi.pdf.search'), () => searchOpen.set(!searchOpen()))}
-          {action('pdf-print', 'mdiPrinter', t('editorUi.pdf.print'), () => void props.ports.print?.(props.source), !props.ports.print)}
-          {action('pdf-save-as', 'mdiContentSaveOutline', t('editorUi.pdf.saveAs'),
-            () => void props.ports.saveAs?.(props.source), !props.ports.saveAs)}
-        </View>
+        <PdfPreviewToolbar page={page()} total={total()} zoom={zoom()} draft={draft()}
+          canPrint={!!props.ports.print} canSaveAs={!!props.ports.saveAs} onAction={toolbarAction}
+          onDraft={value => draft.set(value)} onSubmitPage={jumpFromDraft} />
       </View>
     </View>
   );

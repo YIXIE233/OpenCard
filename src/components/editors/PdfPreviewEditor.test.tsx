@@ -55,6 +55,11 @@ test('pdf editor paginates, jumps, zooms, fits and searches current page', async
   const app = await open('./PdfPreviewTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
   await waitText(app, 'pdf-page-label', '1 / 3');
   await app.waitFor('pdf-fake-page');
+  const initialBedW = app.layout('pdf-bed')!.width;
+  const initialFit = formatPdfZoom(fitPdfZoom({
+    mode: 'width', viewportWidth: initialBedW, viewportHeight: 0, pageWidthPt: 600, pageHeightPt: 800,
+  }));
+  await waitText(app, 'pdf-zoom-label', initialFit);
   await app.press('pdf-next');
   await waitText(app, 'pdf-page-label', '2 / 3');
   await app.press('pdf-find');
@@ -133,7 +138,7 @@ test('drag-copy crosses lines; wheel exposes consecutive PDF pages simultaneousl
   const app = await open('./PdfDocumentTestApp.tsx', { platform: 'windows', width: 900, height: 700 });
   await waitText(app, 'pdf-page-label', '1 / 5');
   await app.waitFor('sheet-1');
-  await app.drag('pdf-bed', { x: 0, y: 66 });
+  await app.drag('sheet-1', { x: 0, y: 60 });
   await app.waitFor('pdf-selected-2');
   await app.keyboard.press('ctrl+c');
   await waitText(app, 'copied', '甲/乙');

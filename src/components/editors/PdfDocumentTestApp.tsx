@@ -8,9 +8,9 @@ function Sheet(props: PdfNativePageProps) {
   effect(() => {
     const page = props.page;
     const runs = [
-      { text: '甲', x: 270, y: 260, width: 80, height: 54 },
+      { text: '甲', x: 270, y: 380, width: 80, height: 54 },
       { text: '\n', x: 0, y: 0, width: 0, height: 0 },
-      { text: '乙', x: 270, y: 330, width: 80, height: 26 },
+      { text: '乙', x: 270, y: 450, width: 80, height: 26 },
     ];
     queueMicrotask(() => props.onReady?.({ page, text: '甲\n乙', runs }));
   });
