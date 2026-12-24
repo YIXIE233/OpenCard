@@ -384,6 +384,7 @@ export function NativeDesigner(props: { slot: EditorSlot; docs: Sessions; shell:
   return <View style={{ flex: 1, minHeight: 0 }}>
     {additional() && <AdditionalFieldDialog port={additional()!} onClose={() => additional.set(null)} />}
     <CardDesignEditor ports={ports} editText={summary().layers.some(l => l.type === 'text-block') ? openText : undefined}
+      initialPreviewBackground={doc.view.previewBackground} onPreviewBackgroundChange={value => { doc.view.previewBackground = value; }}
       dotGridSpacingMm={spacing()} alignmentSnappingEnabledByDefault={settings().alignmentSnappingEnabledByDefault}
       structureTreeSelectionBehavior={settings().structureTreeSelectionBehavior}
       structureTreeScrollToSelection={settings().structureTreeScrollToSelection} dataTableFieldMenuMode={settings().dataTableFieldMenuMode}

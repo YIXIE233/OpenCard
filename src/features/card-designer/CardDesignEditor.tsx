@@ -36,6 +36,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   const state = computed(() => props.ports.read());
   const frozen = () => !!state().comparison || !!state().readonly || !!props.readOnlyDocument;
   const tableOpen = signal(false);
+  const previewBackground = signal<ViewportOptions['background']>(props.initialPreviewBackground ?? 'checker');
   // Selecting another face/card changes the projection, not the mounted grid or its edit session.
   const table = computed(() => tableOpen() && !state().comparison);
   const issues = signal(false);
@@ -300,7 +301,12 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
         <OcDock {...left} extent={left.extent} stageWidth={left.stageWidth} topSize={left.topSize}
           top={<CdeLeftLayersPanel state={state()} frozen={frozen()} send={send} open={open}
             registerTree={tree => { trees.instance = tree; }} shortcut={treeShortcut('instance-tree')} />}
-          bottom={!state().comparison ? <CdePreview stage={Stage} viewport={viewport()} state={state()} insets={insets()}
+          bottom={!state().comparison ? <CdePreview stage={Stage} viewport={viewport()} state={state()}
+            background={previewBackground()} onBackground={value => {
+              previewBackground.set(value);
+              props.onPreviewBackgroundChange?.(value);
+            }}
+            zoomByWheelAt={(x, y, delta) => controls?.zoomByWheelAt(x, y, delta)}
             camera={camera()} size={viewportSize()} setCamera={cam => controls?.setCamera(cam)} /> : undefined} />
         <OcDock {...right} extent={right.extent} stageWidth={right.stageWidth} topSize={right.topSize}
           top={<CdeStructurePanel state={state()} frozen={frozen()}

@@ -8,6 +8,7 @@ import { isValidEntryName, relativeWorkspacePath, resolveWorkspacePath } from '.
 import { dirname, join, tabFor } from './nativeFiles';
 import type { GitDiffSession } from '../features/version-control/gitPorts';
 import type { ImageViewState } from '../components/editors/ImageViewerModel';
+import type { ViewportOptions } from '../features/card-designer/designerPorts';
 
 interface Info extends SessionSummary {
   sessionId: string;
@@ -143,7 +144,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       catch (error) { if (!optional) throw error; }
     }
     // A tab outlives its mounted editor. View-only changes never touch the document or undo stack.
-    const view: { image?: ImageViewState } = {};
+    const view: { image?: ImageViewState; previewBackground?: ViewportOptions['background'] } = {};
     return { id, get absolute() { return absolute; }, info, refresh, status, field, set, text, update, cursor, command, view,
       comparison, setComparison,
       detached: () => detachedCard(tab), bind: (saved: EditorTab) => { tab = saved; absolute = path(saved); refresh(); } };

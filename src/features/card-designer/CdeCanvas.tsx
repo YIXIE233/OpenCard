@@ -1,18 +1,27 @@
-import { Canvas, createAnimatedValue, effect, Easing, PanResponder, signal, View } from 'nsh';
-import { OcButton } from '../../components/base/OcButton';
+import { Canvas, computed, createAnimatedValue, effect, Easing, PanResponder, signal, View } from 'nsh';
+import type { ViewRef } from 'nsh';
+import { OcCard } from '../../components/standard/OcCard';
 import { OcText } from '../../components/base/OcText';
 import { OcResizeHandle } from '../../components/standard/OcResizeHandle';
 import { t } from '../../foundation/i18n';
 import { useOcTheme } from '../../theme/ThemeProvider';
-import { fitCamera, pxPerMm, TABLE_INFO_GAP, TABLE_INFO_WIDTH, wheelPixels, wheelZoomAt } from '../card-rendering/cameraMath';
-import type { Camera, ViewportInsets } from '../card-rendering/cameraMath';
+import { fitCamera, previewFrame, pxPerMm, TABLE_INFO_GAP, TABLE_INFO_WIDTH, wheelPixels } from '../card-rendering/cameraMath';
+import type { Camera } from '../card-rendering/cameraMath';
 import { useStageHost } from '../card-rendering/stageHost';
-import type { DesignerProjection, ViewportSlot, ViewportSlotProps } from './designerPorts';
+import type { DesignerProjection, ViewportOptions, ViewportSlot, ViewportSlotProps } from './designerPorts';
+
+const backgrounds = {
+  checker: { icon: 'mdiCheckerboard', next: 'white', title: 'previewBackgroundWhite' },
+  white: { icon: 'mdiSquareOutline', next: 'black', title: 'previewBackgroundBlack' },
+  black: { icon: 'mdiSquare', next: 'checker', title: 'previewBackgroundChecker' },
+} as const;
 
 interface Frame {
   state: DesignerProjection;
   camera: Camera;
-  insets: ViewportInsets;
+  background: ViewportOptions['background'];
+  onBackground(background: ViewportOptions['background']): void;
+  zoomByWheelAt(x: number, y: number, delta: number): void;
   size: { width: number; height: number };
 }
 
@@ -23,62 +32,73 @@ export function CdePreview(props: Frame & {
 }) {
   const theme = useOcTheme();
   const Stage = props.stage;
-  const checker = signal(true);
+  const mode = () => backgrounds[props.background];
   const size = signal({ w: 280, h: 374 });
-  const mini = () => fitCamera(props.state.widthMm, props.state.heightMm, size().w, size().h, 6);
-  const ratio = () => mini().zoom / props.camera.zoom;
-  const rect = () => {
-    const { left = 0, right = 0, top = 0, bottom = 0 } = props.insets;
-    const x = mini().panX + (left - props.camera.panX) * ratio();
-    const y = mini().panY + (top - props.camera.panY) * ratio();
-    const width = (props.size.width - left - right) * ratio();
-    const height = (props.size.height - top - bottom) * ratio();
-    return { left: x, top: y, width, height };
-  };
-  let start: Camera, x = 0, y = 0, factor = 1;
+  const mini = computed(() => fitCamera(props.state.widthMm, props.state.heightMm, size().w, size().h, theme.number('space-xs')));
+  const frame = computed(() => previewFrame(props.camera, mini(), props.size, props.state.widthMm, props.state.heightMm));
+  const dragging = signal(false), hovered = signal(false), focused = signal(false);
+  const visible = () => dragging() || frame().visible;
+  const hot = () => hovered() || focused();
+  let handle: ViewRef | null = null;
+  let start: Camera, x = 0, y = 0;
+  const finish = () => dragging.set(false);
   const pan = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant(e) { start = props.camera; x = e.pageX; y = e.pageY; factor = ratio(); },
-    onPanResponderMove(e) {
-      props.setCamera({ ...start, panX: start.panX - (e.pageX - x) / factor, panY: start.panY - (e.pageY - y) / factor });
+    onStartShouldSetPanResponder: () => visible(),
+    onPanResponderGrant(e) {
+      start = props.camera; x = e.pageX; y = e.pageY;
+      dragging.set(true);
+      handle?.focus();
     },
+    onPanResponderMove(e) {
+      const factor = start.zoom / mini().zoom;
+      props.setCamera({ ...start, panX: start.panX - (e.pageX - x) * factor, panY: start.panY - (e.pageY - y) * factor });
+    },
+    onPanResponderRelease: finish, onPanResponderTerminate: finish,
   });
-  return <View testID="cde-preview-panel" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-    <View style={{ height: 29, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
-      <OcText style={{ flex: 1 }}>{t('cardDesigner.panels.preview')}</OcText>
-      <OcButton size="sm" iconOnly icon="mdiCheckerboard" active={checker()} testID="cde-background"
-        accessibilityLabel={t('propertyEditor.fields.background')} onPress={() => checker.set(!checker())} />
-    </View>
-    <View focusable testID="cde-miniature" style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.color('bg-raised') }}
+  return <OcCard testID="cde-preview-panel" fill variant="glass" padding={false} title={t('cardDesigner.panels.preview')}
+    actions={[{ key: 'cycle-preview-background', testID: 'cde-background', icon: mode().icon,
+      title: t('cardDesigner.view.' + mode().title) }]}
+    onAction={() => props.onBackground(mode().next)}>
+    <View testID="cde-miniature" style={{ flex: 1, overflow: 'hidden',
+      backgroundColor: props.background === 'checker' ? theme.color('bg-surface') : props.background === 'black' ? '#000' : '#fff' }}
       onLayout={e => size.set({ w: e.bounds.size.width, h: e.bounds.size.height })}
-      onKeyDown={e => {
-        if (e.isComposing || e.modifiers.alt || !e.key.startsWith('Arrow')) return;
-        const d = e.modifiers.shift ? 40 : 10;
-        const dx = e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0;
-        const dy = e.key === 'ArrowDown' ? d : e.key === 'ArrowUp' ? -d : 0;
-        props.setCamera({ ...props.camera, panX: props.camera.panX - dx, panY: props.camera.panY - dy });
-      }}
       onWheel={e => {
-        const sx = props.camera.panX + (e.position.x - mini().panX) / ratio();
-        const sy = props.camera.panY + (e.position.y - mini().panY) / ratio();
-        props.setCamera(wheelZoomAt(props.camera, sx, sy, wheelPixels(e.delta.y, e.deltaMode, props.size.height)));
+        const anchor = frame().anchor(e.position);
+        props.zoomByWheelAt(anchor.x, anchor.y, wheelPixels(e.delta.y, e.deltaMode, props.size.height));
       }}>
-      {checker() && <Canvas style={{ position: 'absolute', width: '100%', height: '100%', pointerEvents: 'none' }}
+      {props.background === 'checker' && <Canvas style={{ position: 'absolute', width: '100%', height: '100%', pointerEvents: 'none' }}
         draw={ctx => {
-          ctx.fillStyle = theme.color('border-muted');
+          ctx.fillStyle = theme.color('fg-default', 0.14);
           for (let y = 0; y < size().h; y += 8) {
-            for (let x = y % 16; x < size().w; x += 16) ctx.fillRect(x, y, 8, 8);
+            for (let x = (y + 8) % 16; x < size().w; x += 16) ctx.fillRect(x, y, 8, 8);
           }
         }} />}
       <useStageHost.Provider value={{ role: 'preview' }}>
         <Stage {...props.viewport} miniature revision={props.state.rev} side="current" readonly selected={[]}
-          options={{ ...props.viewport.options, background: checker() ? 'checker' : 'white', zoom: mini().zoom }}
+          options={{ ...props.viewport.options, background: props.background, zoom: mini().zoom }}
           onSelect={() => undefined} onZoom={() => undefined} />
       </useStageHost.Provider>
-      <View testID="cde-preview-viewport" {...pan.panHandlers} style={{ position: 'absolute', ...rect(),
-        borderWidth: 1, borderColor: theme.color('fg-accent'), cursor: 'move' }} />
+      <View testID="cde-preview-viewport" ref={node => { handle = node; }} {...pan.panHandlers}
+        role="button" accessibilityLabel={t('cardDesigner.canvas.moveViewport')} accessibilityElementsHidden={!visible()}
+        hitSlop={5} focusable={visible()} onFocus={() => focused.set(true)} onBlur={() => focused.set(false)}
+        onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
+        captureKeys={['up', 'down', 'left', 'right', 'shift+up', 'shift+down', 'shift+left', 'shift+right']}
+        onKeyDown={e => {
+          if (!visible() || e.isComposing || !e.key.startsWith('Arrow')) return;
+          const d = (e.modifiers.shift ? 40 : 10) * pxPerMm(props.camera.zoom);
+          const dx = e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0;
+          const dy = e.key === 'ArrowDown' ? d : e.key === 'ArrowUp' ? -d : 0;
+          props.setCamera({ ...props.camera, panX: props.camera.panX - dx, panY: props.camera.panY - dy });
+        }}
+        style={{ position: 'absolute', ...frame().rect, opacity: visible() ? 1 : 0, pointerEvents: visible() ? 'auto' : 'none',
+          borderWidth: 1, borderRadius: 2, borderColor: theme.color('border-accent'), cursor: dragging() ? 'grabbing' : 'grab',
+          backgroundColor: theme.color('bg-accent', dragging() ? 0.24 : hot() ? 0.18 : 0.1),
+          boxShadow: '0 0 0 1px ' + theme.staticColor('bg-base', hot() ? 1 : 0.72)
+            + ', inset 0 0 0 1px ' + theme.staticColor('fg-accent', hot() ? 0.42 : 0.22),
+          transitionDuration: theme.duration(theme.number('duration-quick')), transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+          transitionProperty: 'opacity, background-color, box-shadow' }} />
     </View>
-  </View>;
+  </OcCard>;
 }
 
 export { DotGrid } from '../card-rendering/DotGrid';

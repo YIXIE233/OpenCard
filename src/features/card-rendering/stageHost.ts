@@ -8,6 +8,7 @@ import type { NodeGeometry } from './stageGeometry';
 export interface StageControls {
   resetView(): void;
   setCamera(camera: Camera): void;
+  zoomByWheelAt(x: number, y: number, delta: number): void;
   nudge(dx: number, dy: number): void;
 }
 
@@ -29,6 +30,10 @@ export interface StageHost {
 export const useStageHost = context<StageHost | undefined>(undefined);
 
 export type OcCardStageValue<T> = T | (() => T);
+export function readValue<T>(value: OcCardStageValue<T> | undefined, fallback: T): T {
+  if (typeof value === 'function') return (value as () => T)();
+  return value === undefined ? fallback : value;
+}
 export interface OcCardStageProps {
   testID?: string; projectRoot: OcCardStageValue<string>;
   documentPath?: OcCardStageValue<string>; boardPath?: OcCardStageValue<string>;

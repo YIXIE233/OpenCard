@@ -32,6 +32,28 @@ test('designer layout, face switching, stage controls and table drawer', async (
   expect(app.shows('cde-drawer')).toBe(false);
 });
 
+test('preview cycles checker, white and black, names the next mode and survives a table round trip', async () => {
+  const app = await start();
+  const mode = () => app.texts('stage-preview');
+  const label = () => app.accessibility('id:cde-background')?.label;
+  const before = app.texts('last');
+  expect(mode()).toEqual(['checker']);
+  expect(label()).toBe('切换到纯白背景');
+  await app.press('cde-background');
+  expect(mode()).toEqual(['white']);
+  expect(label()).toBe('切换到纯黑背景');
+  await app.press('cde-background');
+  expect(mode()).toEqual(['black']);
+  expect(label()).toBe('切换到棋盘格背景');
+  await app.press('cde-table');
+  await app.waitFor('transposed-grid');
+  await app.press('cde-table');
+  expect(mode()).toEqual(['black']);
+  await app.press('cde-background');
+  expect(mode()).toEqual(['checker']);
+  expect(app.texts('last')).toEqual(before);
+});
+
 test('designer exposes ordered inheritance edits, export exclusion and issue navigation', async () => {
   const app = await start();
   await app.press('cde-exclude');

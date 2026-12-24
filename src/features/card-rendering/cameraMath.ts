@@ -143,6 +143,28 @@ export function fitCamera(
   };
 }
 
+// The floating docks only affect fit. The navigator shows the entire
+// CardViewport client rect, including the area behind the docks.
+export function previewFrame(cam: Camera, mini: Camera, size: { width: number; height: number }, widthMm: number, heightMm: number) {
+  const ratio = mini.zoom / cam.zoom;
+  const scale = pxPerMm(mini.zoom);
+  const w = widthMm * scale, h = heightMm * scale;
+  const x = -cam.panX * ratio, y = -cam.panY * ratio;
+  const width = Math.round(size.width) * ratio, height = Math.round(size.height) * ratio;
+  const overlap = (pos: number, length: number, edge: number) => Math.max(0, Math.min(edge, pos + length) - Math.max(0, pos));
+  const coverage = w > 0 && h > 0 && width > 0 && height > 0 ? overlap(x, width, w) * overlap(y, height, h) / (w * h) : 1;
+  return {
+    rect: { left: mini.panX + x, top: mini.panY + y, width, height },
+    visible: coverage < 0.7,
+    anchor(point: WorldPoint) {
+      return {
+        x: cam.panX + Math.min(w, Math.max(0, point.x - mini.panX)) / ratio,
+        y: cam.panY + Math.min(h, Math.max(0, point.y - mini.panY)) / ratio,
+      };
+    },
+  };
+}
+
 function clampSpan(start: number, end: number, limit: number): [number, number] {
   const hi = Math.max(0, limit);
   return [Math.min(hi, Math.max(0, start)), Math.min(hi, Math.max(0, end))];

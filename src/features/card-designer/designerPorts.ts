@@ -127,6 +127,8 @@ export interface DesignerApi {
 }
 
 export interface CardDesignEditorProps {
+  initialPreviewBackground?: ViewportOptions['background'];
+  onPreviewBackgroundChange?(background: ViewportOptions['background']): void;
   editText?: () => void;
   ports: CardDesignerPorts;
   registerApi?: (api: DesignerApi | null) => void;

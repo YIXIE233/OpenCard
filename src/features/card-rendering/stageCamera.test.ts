@@ -1,6 +1,7 @@
 import { expect, test } from 'nsh/test';
 import {
-  clampZoom, fitCamera, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, tablePreviewInsets, tileGrid, tileScreenRect, wheelZoomAt,
+  clampZoom, fitCamera, previewFrame, pxPerMm, resizeTableCamera, screenToWorld, stepCamera, tablePreviewInsets, tileGrid,
+  tileScreenRect, wheelZoomAt,
 } from './cameraMath';
 import type { Camera } from './cameraMath';
 
@@ -71,6 +72,21 @@ test('table preview uses the editor client rect in page space and reserves the r
   const tall = fitCamera(40, 120, 1600, 700, 32, tablePreviewInsets(1600, 700, { x: 80, y: 50 }));
   near(tall.panY + 50, 350 + 32);
   near(tall.panX + 80 + 20 * pxPerMm(tall.zoom), 800 + (800 - 244) / 2);
+});
+
+test('navigator matches the original 400 x 200 world frame and clamps the wheel to the face', () => {
+  const cam = { zoom: 1 / pxPerMm(1), panX: -150, panY: -75 };
+  const mini = { zoom: cam.zoom / 2, panX: 0, panY: 0 };
+  const frame = previewFrame(cam, mini, { width: 100, height: 50 }, 400, 200);
+  expect(frame.rect).toEqual({ left: 75, top: 37.5, width: 50, height: 25 });
+  expect(frame.visible).toBe(true);
+  expect(frame.anchor({ x: 100, y: 50 })).toEqual({ x: 50, y: 25 });
+  const outside = frame.anchor({ x: -7, y: 130 });
+  near(outside.x, -150);
+  near(outside.y, 125);
+  const visible = (x: number) => previewFrame({ ...cam, panX: x, panY: 0 }, mini, { width: 400, height: 200 }, 400, 200).visible;
+  expect(visible(120)).toBe(false);
+  expect(visible(121)).toBe(true);
 });
 
 test('resizing a table preview preserves its zoom and the world point at the client centre', () => {
