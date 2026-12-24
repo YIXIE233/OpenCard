@@ -62,7 +62,11 @@ function TemplatesTestApp() {
         initialParentPath="D:/Projects"
         onSelectTemplate={key => selected.set(key)}
         onTemplateDeleted={() => selected.set('builtin:standard')}
-        onCreated={project => log.set('created:' + project.path)}
+        onCreated={project => {
+          if (project.path.endsWith('/Fail activation')) return false;
+          log.set('created:' + project.path);
+          return true;
+        }}
         onError={(message, detail) => log.set('error:' + message + ':' + detail)}
         onRequestClose={() => open.set(false)}
       />

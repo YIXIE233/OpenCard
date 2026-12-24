@@ -94,8 +94,7 @@ export function ProjectRoute(props: FrameProps) {
     onError={message => shell.fail(message)}
     onCreated={async project => {
       const run = tutorials.session()?.run;
-      await shell.openProject(project.path);
-      if (store.project() !== project.path) return;
+      if (!await shell.openProject(project.path)) return false;
       if (run !== undefined) {
         for (const step of ['overview', 'template', 'packages', 'name', 'location']) tutorials.completeStep('welcome', step, run);
         if (tutorials.completeStep('welcome', 'create-project', run)) {
@@ -104,6 +103,7 @@ export function ProjectRoute(props: FrameProps) {
       }
       if (project.entry) await shell.openFile(project.entry);
       if (selected() === TUTORIAL_TEMPLATE_KEY) tutorials.start('blueprint');
+      return true;
     }} />;
 }
 

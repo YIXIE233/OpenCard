@@ -200,11 +200,13 @@ export function createShellController(options: ShellControllerOptions = {}) {
     acceptProject({ ...project, ...result });
     return true;
   }
-  function openProject(path?: string, relocate?: string) {
-    return exclusive(async () => {
+  async function openProject(path?: string, relocate?: string): Promise<boolean> {
+    let activated = false;
+    await exclusive(async () => {
       const selected = path ?? await bridge.chooseFolder?.(relocate);
-      if (selected) await activate({ path: selected }, relocate);
+      if (selected) activated = await activate({ path: selected }, relocate);
     });
+    return activated;
   }
   function closeProject(destination: 'current' | 'create-project' = 'current') {
     return exclusive(async () => {

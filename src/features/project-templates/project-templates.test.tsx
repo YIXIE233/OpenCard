@@ -120,3 +120,14 @@ test('failed creation keeps the form open, reports the error and releases the bu
   expect(app.shows('new-project-dialog')).toBe(true);
   expect(app.enabled('new-project-create')).toBe(true);
 });
+
+test('created project whose activation fails keeps the form open for recovery', async () => {
+  const app = await open('./TemplatesTestApp.tsx', { platform: 'windows', width: 1080, height: 900 });
+  await app.press('Open new project');
+  await app.clear('new-project-name');
+  await app.type('new-project-name', 'Fail activation');
+  await app.press('new-project-create');
+  expect(app.texts('created-from')).toEqual(['builtin:standard']);
+  expect(app.shows('new-project-dialog')).toBe(true);
+  expect(app.enabled('new-project-create')).toBe(true);
+});

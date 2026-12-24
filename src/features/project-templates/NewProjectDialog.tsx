@@ -22,7 +22,7 @@ export interface NewProjectDialogProps {
   initialProjectName?: string;
   testID?: string;
   onSelectTemplate: (key: string) => void;
-  onCreated: (project: CreatedProject) => void | Promise<void>;
+  onCreated: (project: CreatedProject) => boolean | void | Promise<boolean | void>;
   onTemplateImported?: (template: ProjectTemplate) => void;
   onTemplateDeleted?: (template: ProjectTemplate) => void;
   anchor?: (key: string) => (node: ViewRef | null) => void;

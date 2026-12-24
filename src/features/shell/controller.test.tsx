@@ -243,7 +243,7 @@ test('project switch closes the approved old workspace before activating the des
   shell.store.tabs({ kind: 'open', tab: makeTab('dirty') });
   const switching = shell.openProject('D:/after');
   shell.review()?.decide(new Map([['dirty', 'discard']]));
-  await switching;
+  expect(await switching).toBe(false);
   expect(actions).toEqual(['discard', 'close:D:/before', 'open::D:/after']);
   expect(shell.store.project()).toBe('');
   expect(shell.route()).toBe('workbench');

@@ -30,7 +30,7 @@ export interface CreateProjectFormOptions {
   resourcePackageKeys?: readonly string[];
   onTemplateDeleted?: (template: ProjectTemplate) => void;
   onSelectTemplate: (key: string) => void;
-  onCreated: (project: CreatedProject) => void | Promise<void>;
+  onCreated: (project: CreatedProject) => boolean | void | Promise<boolean | void>;
   onTemplateImported?: (template: ProjectTemplate) => void;
   onParentChosen?: (path: string) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -144,8 +144,7 @@ export function useCreateProjectForm(options: CreateProjectFormOptions) {
         projectName: projectName(),
         resourcePackageKeys: options.resourcePackageKeys,
       });
-      await options.onCreated(project);
-      return true;
+      return await options.onCreated(project) !== false;
     } catch (cause) {
       reportTemplateFailure(options, cause);
       return false;
