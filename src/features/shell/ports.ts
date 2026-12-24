@@ -53,6 +53,8 @@ export interface WorkspacePorts {
   hasActiveExportProfile?(): boolean;
   needsGitInitialization?(): boolean;
   importFiles?(uris: readonly string[], targetKey: string | null): Result<void>;
+  /** Move one project entry and retarget any open session it owns. */
+  moveEntry?(from: string, to: string): Result<void>;
   openProfile?(): void;
   files?(): OcNodeCollection;
   gitStatus?(): ReadonlyMap<string, string>;

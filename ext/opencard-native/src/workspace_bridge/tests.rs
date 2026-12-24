@@ -265,6 +265,27 @@ fn project_rename_never_reuses_plain_text_encoding_for_json() {
 }
 
 #[test]
+fn project_move_retargets_open_dirty_session_and_rejects_descendant() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("cards/child")).unwrap();
+    write_card(root.path(), "a.ocdocument");
+    fs::create_dir_all(root.path().join("archive")).unwrap();
+    let mut ws = session_with_project(root.path());
+    let opened = parse(&ws.open_document_sync("cards/a.ocdocument").unwrap());
+    let id = opened["sessionId"].as_str().unwrap();
+    let edit = json!({
+        "sessionId": id, "sessionEpoch": opened["sessionEpoch"], "baseRev": "0", "clientSeq": 1,
+        "segments": ["title"], "op": { "kind": "setJson", "value": "\"Moved\"" },
+    });
+    assert_eq!(parse(&ws.dispatch_intent_sync(&edit.to_string()).unwrap())["status"], "committed");
+    assert!(ws.move_project_entry_sync("cards", "cards/child/cards").is_err());
+    ws.move_project_entry_sync("cards/a.ocdocument", "archive/a.ocdocument").unwrap();
+    assert_eq!(ws.sessions[id].target.path, "archive/a.ocdocument");
+    assert!(root.path().join("archive/a.ocdocument").is_file());
+    assert!(!root.path().join("cards/a.ocdocument").exists());
+}
+
+#[test]
 fn document_dispatch_undo_save_and_freeze() {
     let root = temp_root("doc");
     write_card(&root, "a.ocdocument");

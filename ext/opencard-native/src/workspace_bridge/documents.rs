@@ -130,10 +130,17 @@ impl OcWorkspaceSession {
     }
 
     pub(super) fn rename_project_entry_sync(&mut self, path: &str, name: &str) -> Result<String, String> {
-        self.flush_pending_reliable();
-        let project = self.project_ref()?;
         let name = crate::desktop::leaf(name)?;
         let next = path.rsplit_once('/').map_or_else(|| name.to_owned(), |(dir, _)| format!("{dir}/{name}"));
+        self.move_project_entry_sync(path, &next)
+    }
+
+    pub(super) fn move_project_entry_sync(&mut self, path: &str, next: &str) -> Result<String, String> {
+        self.flush_pending_reliable();
+        let project = self.project_ref()?;
+        if path == next || next.starts_with(&format!("{path}/")) {
+            return Err("Cannot move an entry into itself".into());
+        }
         for value in [path, &next] {
             let lower = value.to_ascii_lowercase();
             if lower == ".opencard" || lower.starts_with(".opencard/") && !lower.starts_with(".opencard/packages/") {
@@ -158,7 +165,7 @@ impl OcWorkspaceSession {
                 }
                 continue;
             };
-            let relative = if suffix.is_empty() { next.clone() } else { format!("{next}/{suffix}") };
+            let relative = if suffix.is_empty() { next.to_owned() } else { format!("{next}/{suffix}") };
             let mut target = project.adapter.resolve(&relative).map_err(|e| e.to_string())?;
             // A plain text session stores a JSON string internally. Reusing it as a JSON
             // document would change the on-disk encoding on the next edit and save.

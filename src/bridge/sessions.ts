@@ -155,8 +155,11 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     doc.bind(saved);
   }
   function renameEntry(state: WorkspaceState, from: string, name: string): WorkspaceState {
-    const source = resolveWorkspacePath(root(), from);
     const target = join(dirname(from), name);
+    return moveEntry(state, from, target);
+  }
+  function moveEntry(state: WorkspaceState, from: string, target: string): WorkspaceState {
+    const source = resolveWorkspacePath(root(), from);
     const destination = resolveWorkspacePath(root(), target);
     const moved = (value: string) => {
       const suffix = relativeWorkspacePath(source, resolveWorkspacePath(root(), value));
@@ -183,7 +186,10 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       changes.set(tab.id, { saved, reopen });
     }
     // No save/reopen: a failed filesystem move leaves both maps, all panes and undo history untouched.
-    const retired = new Set<string>(JSON.parse(ws.renameProjectEntry(from, name)));
+    const fromRelative = relativeWorkspacePath(root(), source);
+    const toRelative = relativeWorkspacePath(root(), destination);
+    if (!fromRelative || !toRelative) throw new Error('Project entry is outside the active project');
+    const retired = new Set<string>(JSON.parse(ws.moveProjectEntry(fromRelative, toRelative)));
     for (const [key, { saved, reopen }] of changes) {
       const doc = active.get(key);
       if (!doc) continue;
@@ -222,7 +228,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     }
   }
   return {
-    get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry,
+    get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry, moveEntry,
     owns: (id: string, doc: ReturnType<typeof create>) => active.get(id) === doc,
     clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
     session: (id: string) => active.get(id)?.status(),

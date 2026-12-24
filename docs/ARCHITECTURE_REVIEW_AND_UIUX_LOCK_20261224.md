@@ -73,6 +73,7 @@
 - 协作页已闭合的关键行为：单击普通变更先打开原编辑器再查历史；有历史才进入同一编辑器对比；删除项/目录不打开；勾选不立即写 index；提交时才执行 unstage/stage/commit；活动项目或编辑器改变后丢弃迟到结果。
 - 已有真实 Windows 截图：`artifacts/qa/collaboration-path-vs-disk.png`。Linux 证据明确列出仍未闭合的窗口尺寸/CSD、设置 envelope、URI decode、welcome 视觉、clipboard、package 清洗等缺口。
 - 2026-12-24 从 Welcome → 新建项目开始逐条补旅程证据。原版 `useApplicationActions.newProject` 与 lifecycle spec 明确要求：有项目时先走带 `create-project` 目的地的关闭协调器；NSH 原先直接切路由，绕过 dirty-session 询问。现已让命令复用既有关闭 owner，并验证取消保留项目、保存失败阻止关闭、确认后进入创建页、返回原页面及无项目直达；定向 UI/controller 测试 **14/14**、Windows native target UI 测试 **2/2**、`nsh check --offline`、`check-arch` **0 violations** 通过。另锁定了目录选择取消和路径预检失败不触发 dirty 询问。该证据没有比较原版成对截图、动画帧或打包应用，不能标记为整个 Welcome journey 完成。
+- 项目树生产路径复核发现：原版要求 `dropRule`、`onMove`、外部 drop 与打开会话路径 remap；已有 `WorkspaceExplorer` 虽然实现了这些，但并未被 `WorkbenchShell` 生产路径使用。现已在生产 `Explorer` 接回窄 typed `moveEntry` port、drop 拒绝规则和 session/path remap，并以 Rust `move_project_entry` 作为单一文件写入者；该变更已通过定向 session/native move 测试、`nsh check --offline` 和 `check-arch`，尚未做原版/NSH 成对 native 截图与动效关键帧。
 
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 

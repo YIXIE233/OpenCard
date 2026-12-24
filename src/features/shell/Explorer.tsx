@@ -1,14 +1,15 @@
 import { computed, linkedSignal, signal, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
-import type { OcNode, OcNodeCollection } from '../../components';
+import type { OcNode, OcNodeCollection, OcNodeDropRule } from '../../components';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
 import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import {
-  getPathDirectory, relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
+  getPathBasename, getPathDirectory, relativeWorkspacePath, resolveWorkspacePath, resolveEditorType,
+  isSameOrDescendantIdentity, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
 
@@ -160,6 +161,22 @@ export function Explorer(props: FrameProps) {
     const entry = files().items.get(key);
     return entry?.expandable || entry?.childCount !== undefined || files().children.has(key);
   };
+  const projectDropRule: OcNodeDropRule = move => {
+    const root = store.project();
+    if (!root) return { denied: t('sidebar.dropDenied.managed') };
+    const target = move.targetKey ? resolveWorkspacePath(root, move.targetKey) : root;
+    const targetNode = files().items.get(target);
+    const destination = targetNode?.expandable && move.position === 'inside' ? target : getPathDirectory(target) || root;
+    const sources = [...new Set(move.keys)];
+    if (sources.some(key => files().items.get(key)?.renamable === false)) return { denied: t('sidebar.dropDenied.managed') };
+    if (sources.some(key => isSameOrDescendantIdentity(destination, key))) return { denied: t('sidebar.dropDenied.self') };
+    const moves = sources.filter(key => getPathDirectory(key) !== destination);
+    if (!moves.length) return { denied: t('sidebar.dropDenied.same') };
+    return {
+      label: t('sidebar.dropInto', { name: getPathBasename(destination) }),
+      landing: { targetKey: destination === root ? null : destination, position: 'inside' },
+    };
+  };
   const creationFolder = () => {
     const entry = selected()[0];
     if (!entry || !files().items.has(entry)) return '';
@@ -246,6 +263,7 @@ export function Explorer(props: FrameProps) {
       <OcTree testID="project-tree" data={files()} fill virtualized filter={filter() ?? ''}
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}
+        dropRule={projectDropRule}
         onExternalDrop={event => void shell.run(() => ports.importFiles?.(event.payload, event.targetKey))}
         selectedKeys={selected()} expandedKeys={expanded()} selectionMode="multiple" activationMode="double-click"
         placeholder={t(filter()?.trim() ? 'app.menu.filterEmpty' : 'sidebar.emptyProject')} onClearFilter={() => filter.set(null)}
@@ -265,7 +283,19 @@ export function Explorer(props: FrameProps) {
           if (action === 'rename') beginRename?.(key);
           else if (action) void fileAction(action, key);
         }}
-        onRenameCommit={({ key, name }) => void fileAction('rename', key, name)} />)}
+        onRenameCommit={({ key, name }) => void fileAction('rename', key, name)}
+        onMove={event => {
+          const plan = projectDropRule(event);
+          if (!plan || !('landing' in plan) || !plan.landing || !ports.moveEntry) return;
+          const destination = plan.landing.targetKey ?? store.project();
+          const sources = [...new Set(event.keys)];
+          void shell.run(async () => {
+            for (const source of sources) {
+              const target = resolveWorkspacePath(destination, getPathBasename(source));
+              await ports.moveEntry!(source, target);
+            }
+          });
+        }} />)}
     </View>
   </View>;
 }

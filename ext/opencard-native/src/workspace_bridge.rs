@@ -159,6 +159,12 @@ impl OcWorkspaceSession {
         self.rename_project_entry_sync(&path, &name)
     }
 
+    /// Move a project entry to an existing project-relative destination path.
+    /// Open sessions are retargeted together with the filesystem entry.
+    pub fn move_project_entry(&mut self, path: String, destination: String) -> Result<String, String> {
+        self.move_project_entry_sync(&path, &destination)
+    }
+
     /// Perform an explicit explorer operation, using atomic replacement for writes.
     pub fn file_action(&self, action: String, path: String, argument: String) -> Result<(), String> {
         if action == "create-card" {

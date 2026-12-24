@@ -58,6 +58,32 @@ test('rename: split editors retain draft, history, preview and save destination 
   }
 });
 
+test('moveEntry retargets an open session without changing its draft owner', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    const root = join(home, 'project');
+    ws.fileAction('mkdir', join(root, 'cards'), '');
+    ws.fileAction('mkdir', join(root, 'archive'), '');
+    ws.fileAction('create-card', join(root, 'cards/a.ocdocument'), 'A.ocdocument');
+    await ws.activateProject(root);
+    const docs = sessions(ws, () => root, home, () => 100);
+    const tab = tabFor(root, 'cards/a.ocdocument');
+    const doc = docs.get(tab);
+    doc.set(['name'], 'draft');
+    const state = normalizeWorkspaceState({ panes: [{ tabs: [tab], active: tab.id }] });
+    const moved = docs.moveEntry(state, 'cards/a.ocdocument', 'archive/a.ocdocument');
+    expect(moved.panes[0]!.tabs[0]!.path).toBe('archive/a.ocdocument');
+    expect(docs.get(moved.panes[0]!.tabs[0]!).status().dirty).toBe(true);
+    await docs.clear();
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});
+
 test('rename: a saved external draft follows its directory when that project opens', async () => {
   const stream = OpenCardNative.createEventStream();
   const ws = OpenCardNative.createWorkspace(stream);
