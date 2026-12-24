@@ -20,6 +20,15 @@ interface Info extends SessionSummary {
 export function sessions(ws: OcWorkspaceSession, root: () => string, home: string, historyLimit: () => number,
   renameDraft?: (id: string, title: string) => void) {
   const active = new Map<string, ReturnType<typeof create>>();
+  // The sidebar can subscribe before the lazy editor has registered its
+  // document. Publish membership after mount, not during the editor render.
+  const membership = signal(0);
+  let queued = false;
+  function membershipChanged() {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => { queued = false; membership.update(n => n + 1); });
+  }
   const diffs = new Map<string, GitDiffSession>();
   const path = (tab: EditorTab) => resolveWorkspacePath(root(), tab.path);
   function create(tab: EditorTab, initialDraft?: Info) {
@@ -143,6 +152,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     const info: Info = JSON.parse(ws.createCardDraft(title));
     const tab: EditorTab = { id: info.path, path: '', title, editorId: 'card-designer' };
     active.set(tab.id, create(tab, info));
+    membershipChanged();
     return tab;
   }
   function bindCard(tab: EditorTab, saved: EditorTab) {
@@ -152,6 +162,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     void doc.setComparison();
     active.delete(tab.id);
     active.set(saved.id, doc);
+    membershipChanged();
     doc.bind(saved);
   }
   function renameEntry(state: WorkspaceState, from: string, name: string): WorkspaceState {
@@ -196,6 +207,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       if (!doc) continue;
       void doc.setComparison();
       active.delete(key);
+      membershipChanged();
       if (retired.has(doc.id)) continue;
       if (reopen) {
         if (doc.id) ws.closeDocument(doc.id);
@@ -214,14 +226,14 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
   }
   function get(tab: EditorTab) {
     let doc = active.get(tab.id);
-    if (!doc) { doc = create(tab); active.set(tab.id, doc); }
+    if (!doc) { doc = create(tab); active.set(tab.id, doc); membershipChanged(); }
     return doc;
   }
   async function release(ids: readonly string[]) {
     for (const id of ids) {
       const doc = active.get(id);
       const diff = diffs.get(id);
-      active.delete(id);
+      if (active.delete(id)) membershipChanged();
       diffs.delete(id);
       if (doc?.id) ws.closeDocument(doc.id);
       await doc?.comparison()?.close();
@@ -232,7 +244,7 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
     get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry, moveEntry,
     owns: (id: string, doc: ReturnType<typeof create>) => active.get(id) === doc,
     clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
-    session: (id: string) => active.get(id)?.status(),
+    session: (id: string) => { void membership(); return active.get(id)?.status(); },
     editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),
   };
 }

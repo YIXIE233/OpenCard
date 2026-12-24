@@ -4,6 +4,42 @@ import { detachedCard, normalizeWorkspaceState } from '../features/app-state';
 import { join, normalize, tabFor } from './nativeFiles';
 import { sessions } from './sessions';
 
+test('card tree: only Save writes the export flags; Undo and Save restore the exact source', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    const root = join(home, 'project');
+    const file = join(root, 'cards.ocdocument');
+    const source = '{"type":"card-document","name":"Deck","extra":1e+02,\r\n'
+      + ' "instances":[{"id":"a","name":"\\u0041"}, {"id":"b","name":"B"}],"dataTable":{"exportInstanceIds":["a"]}}\r\n';
+    ws.fileAction('mkdir', root, '');
+    ws.fileAction('create', file, source);
+    await ws.activateProject(root);
+    const docs = sessions(ws, () => root, home, () => 100);
+    const tab = tabFor(root, 'cards.ocdocument');
+    const doc = docs.get(tab);
+    expect(doc.status().dirty).toBe(false);
+    ws.designEdit(doc.id, doc.info()!.rev, JSON.stringify({ type: 'excludeFromExport', id: 'a', ids: ['a', 'b'], exclude: true }));
+    doc.refresh();
+    expect(doc.status().dirty).toBe(true);
+    expect(ws.readFile(file)).toBe(source);
+    expect(await doc.command('save')).toBe(true);
+    const changed = source.replace(/"name":"(?:\\u0041|B)"\}/g, part => part.slice(0, -1) + ',"excludeFromExport":"true"}');
+    expect(ws.readFile(file)).toBe(changed);
+    await doc.command('undo');
+    expect(doc.status().dirty).toBe(true);
+    expect(ws.readFile(file)).toBe(changed);
+    expect(await doc.command('save')).toBe(true);
+    await docs.clear();
+    expect(ws.readFile(file)).toBe(source);
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});
+
 test('rename: split editors retain draft, history, preview and save destination across file and folder moves', async () => {
   const stream = OpenCardNative.createEventStream();
   const ws = OpenCardNative.createWorkspace(stream);
