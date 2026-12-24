@@ -7,7 +7,8 @@ import { publishAppOutput } from '../logging';
 import { t } from '../../foundation';
 import { changeTabs, closePreview, createAppStateStore, detachedCard, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
-import { pathIdentity, resolveWorkspacePath } from '../workspace/workspacePaths';
+import { isSameOrDescendantIdentity, pathIdentity, resolveWorkspacePath } from '../workspace/workspacePaths';
+import { projectTrashRoots } from '../workspace/workspaceController';
 import type { WorkspaceMoveEntry } from '../workspace/workspaceController';
 import { OPEN_CARD_VERSION } from '../settings/releaseNotes';
 import type {
@@ -78,6 +79,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
   });
   const snapshots = signal(new Map<string, { available: boolean; cover?: string; name?: string }>());
   let generation = 0;
+  let projectEpoch = 0;
   async function refreshRecent() {
     if (!bridge.recentSnapshot) return;
     const epoch = ++generation;
@@ -131,7 +133,8 @@ export function createShellController(options: ShellControllerOptions = {}) {
     }
     return await ports.editorCommand?.(action, tab, session?.rev) ?? false;
   }
-  async function approve(tabs: readonly EditorTab[]) {
+  async function approve(tabs: readonly EditorTab[], intent: 'close' | 'trash' = 'close') {
+    const epoch = projectEpoch;
     const dirty = tabs.filter(tab => !tab.path && detachedCard(tab) || ports.session?.(tab.id)?.dirty);
     if (!dirty.length) return true;
     const choices = await new Promise<ReadonlyMap<string, 'save' | 'discard'> | undefined>(resolve => {
@@ -141,13 +144,16 @@ export function createShellController(options: ShellControllerOptions = {}) {
     // Saving can be cancelled. Do not discard the remaining sessions before all saves succeed.
     const ordered = [...dirty].sort((a, b) => Number(choices.get(a.id) === 'discard') - Number(choices.get(b.id) === 'discard'));
     for (const tab of ordered) {
+      if (epoch !== projectEpoch) return false;
       const choice = choices.get(tab.id)!;
+      // Trash may fail. Its discard decision takes effect only when that path has been trashed.
+      if (intent === 'trash' && choice === 'discard') continue;
       if (!await editor(choice, tab)) {
         fail(t('app.unsavedEditors.errors.' + (choice === 'save' ? 'saveFailed' : 'closeFailed')));
         return false;
       }
     }
-    return true;
+    return epoch === projectEpoch;
   }
   function closeTab(id: string, pane: number, others = false) {
     return exclusive(async () => {
@@ -161,7 +167,6 @@ export function createShellController(options: ShellControllerOptions = {}) {
       store.tabs({ kind: others ? 'closeOthers' : 'close', id }, pane);
     });
   }
-  let projectEpoch = 0;
   function acceptProject(project: ProjectSummary) {
     ++projectEpoch;
     const { path, ...details } = project;
@@ -270,11 +275,38 @@ export function createShellController(options: ShellControllerOptions = {}) {
   const openFile = (path?: string) => requestFile(path, false);
   const openPreviewFile = (path: string) => requestFile(path, true);
   async function fileAction(action: WorkspaceFileAction, key = '', name?: string): Promise<string | void> {
+    if (action === 'trash') return trashEntries([key]);
     let path: string | void = undefined;
     await exclusive(async () => {
       path = await ports.fileAction?.(action, key, name);
     });
     return path;
+  }
+  function trashEntries(keys: readonly string[]) {
+    const epoch = projectEpoch;
+    return exclusive(async () => {
+      if (!ports.fileAction || epoch !== projectEpoch) return;
+      const root = store.project();
+      const targets = projectTrashRoots(root, keys);
+      const belongs = (path: string, target: string) => !!path && isSameOrDescendantIdentity(resolveWorkspacePath(root, path), target);
+      const affected = allTabs().filter(tab => targets.some(target => belongs(tab.path, target)));
+      if (!await approve(affected, 'trash')) return;
+      for (const target of targets) {
+        if (epoch !== projectEpoch) return;
+        await ports.fileAction('trash', target);
+        if (epoch !== projectEpoch) return;
+        const ids = affected.filter(tab => belongs(tab.path, target)).map(tab => tab.id);
+        if (ids.length) await ports.release?.(ids);
+        if (epoch !== projectEpoch) return;
+        store.updateWorkspace(ws => {
+          let next = ws;
+          for (let pane = ws.panes.length - 1; pane >= 0; --pane) {
+            for (const id of ids) next = changeTabs(next, { kind: 'close', id }, pane);
+          }
+          return { ...next, expandedDirectories: next.expandedDirectories.filter(dir => !belongs(dir, target)) };
+        });
+      }
+    });
   }
   // Serialize drops with project switches and close review. A queued drop must
   // not run against a replacement workspace, even if it reopened the same path.
@@ -395,7 +427,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
     bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, sidebarFilters, dispose,
     allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, activateTab, keepPreview, openPreviewFile,
-    acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, moveEntries, importFiles,
+    acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, trashEntries, moveEntries, importFiles,
     external, command, requestClose,
     fullscreenPending, returnRoute,
     closePage: () => {

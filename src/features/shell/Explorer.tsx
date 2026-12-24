@@ -1,4 +1,4 @@
-import { computed, effect, linkedSignal, signal, View } from 'nsh';
+import { computed, effect, signal, untracked, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
 import type { OcNode, OcNodeCollection, OcNodeDropRule, OcNodeMoveEvent } from '../../components';
@@ -8,6 +8,7 @@ import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import { planProjectEntryDrop } from '../workspace/workspaceController';
+import { workspaceEntryActions, WORKSPACE_ENTRY_COPY_ABSOLUTE, WORKSPACE_ENTRY_COPY_RELATIVE } from '../workspace/workspaceTree';
 import {
   getPathBasename, getPathDirectory, isProjectIndexSkippedPath,
   relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
@@ -34,23 +35,42 @@ export function expandedDirectories(root: string, paths: readonly string[]) {
 }
 export function projectFiles(
   files = empty, git?: ReadonlyMap<string, string>, actions = false, hideDotFiles = false,
+  selected: () => readonly string[] = () => [],
 ): OcNodeCollection {
   const items = new Map<string, OcNode>();
+  const labels = {
+    rename: t('sidebar.fileActions.rename'), reveal: t('sidebar.fileActions.reveal'), delete: t('sidebar.fileActions.delete'),
+    confirmDeleteFile: (fileName: string) => t('sidebar.fileActions.confirmDeleteFile', { fileName }),
+    confirmDeleteSelected: (count: number) => t('sidebar.fileActions.confirmDeleteSelected', { count }),
+  };
+  const copies = [
+    { key: WORKSPACE_ENTRY_COPY_RELATIVE, title: t('sidebar.fileActions.copyRelativePath'), icon: 'mdiContentCopy' },
+    { key: WORKSPACE_ENTRY_COPY_ABSOLUTE, title: t('sidebar.fileActions.copyAbsolutePath'), icon: 'mdiContentCopy' },
+  ];
   for (const [key, node] of files.items) {
     if (hideDotFiles && node.label.startsWith('.')) continue;
-    const entries = typeof node.contextActions === 'function' ? node.contextActions() : node.contextActions;
     const status = git?.get(key);
-    const tail = node.tail ? Array.isArray(node.tail) ? node.tail : [node.tail] : [];
+    const writable = actions && node.renamable !== false;
+    // Selection changes must update both menus without rebuilding every row.
+    const commands = () => {
+      const keys = selected();
+      return workspaceEntryActions(node.label, keys.includes(key) ? keys.length : 1, labels);
+    };
     items.set(key, {
-      ...node, tail: status ? [...tail, status] : node.tail, renamable: actions && node.renamable !== false,
-      contextActions: actions ? [
-        ...(node.expandable ? createEntries() : []),
-        ...(entries ?? [
-          { key: WORKSPACE_ENTRY_RENAME, title: t('sidebar.fileActions.rename'), disabled: node.renamable === false },
-          { key: WORKSPACE_ENTRY_REVEAL, title: t('sidebar.fileActions.reveal') },
-          { key: WORKSPACE_ENTRY_OPEN_EXTERNAL, title: t('app.menu.openFile') },
-        ]),
-      ] : entries,
+      ...node, renamable: writable,
+      get tail() {
+        const tail = node.tail ? Array.isArray(node.tail) ? [...node.tail] : [node.tail] : [];
+        if (writable && !node.tail) {
+          const { rename, trash } = commands();
+          tail.push(rename, trash);
+        }
+        if (status) tail.push(status);
+        return tail.length ? tail : undefined;
+      },
+      contextActions: actions ? () => {
+        const { rename, reveal, divider, trash } = commands();
+        return writable ? [rename, reveal, ...copies, divider, trash] : [reveal, ...copies];
+      } : node.contextActions,
     });
   }
   const visible = (keys: readonly string[]) => keys.filter(key => items.has(key));
@@ -86,13 +106,39 @@ export function Explorer(props: FrameProps) {
     const path = shell.current()?.path;
     return path ? resolveWorkspacePath(store.project(), path) : '';
   });
-  const selected = linkedSignal(() => activePath() ? [activePath()] : []);
+  const selected = signal<string[]>(activePath() ? [activePath()] : []);
   const managementSelected = () => {
     const path = relativeWorkspacePath(store.project(), activePath());
     return path && management().items.has(path) ? [path] : [];
   };
   const hideDotFiles = computed(() => store.state().settings.hideDotFiles);
-  const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, hideDotFiles()));
+  const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, hideDotFiles(), selected));
+  const session = computed(() => JSON.stringify([project(), shell.current()?.id, activePath()]));
+  let previousSession: string | undefined;
+  let pendingRename: string | undefined;
+  effect(() => {
+    const items = files().items;
+    const path = activePath();
+    const before = untracked(selected);
+    // The file list refreshes before the native rename returns its replacement key.
+    const kept = before.filter(key => items.has(key) || key === pendingRename);
+    // A created row or selected directory can own selection without being the active editor.
+    const current = session();
+    const preserve = current === previousSession && (before.length > 1 || kept.length > 0);
+    const next = preserve ? kept : !items.has(path) ? [] : kept.includes(path) ? kept : [path];
+    if (next.length === before.length && next.every((key, i) => key === before[i])) {
+      previousSession = current;
+      return;
+    }
+    // Projection updates may prune stale keys, but must not open another preview or undo a later click.
+    let stale = false;
+    queueMicrotask(() => {
+      if (stale) return;
+      previousSession = current;
+      if (selected() === before) selected.set(next);
+    });
+    return () => { stale = true; };
+  });
   const filtering = computed(() => !!filter()?.trim());
   effect(() => {
     if (!filtering() || !project() || !ports.loadProjectTree) return;
@@ -229,12 +275,28 @@ export function Explorer(props: FrameProps) {
     void shell.run(() => ports.expand?.(key, open));
   };
   let beginRename: ((key: string) => void) | undefined;
+  const entryAction = (actionKey: string, key: string) => {
+    if (!files().items.has(key)) return;
+    const keys = selected().includes(key) ? selected() : [key];
+    if (actionKey === WORKSPACE_ENTRY_COPY_ABSOLUTE || actionKey === WORKSPACE_ENTRY_COPY_RELATIVE) {
+      const paths = actionKey === WORKSPACE_ENTRY_COPY_ABSOLUTE ? keys : keys.map(path => relativeWorkspacePath(project(), path));
+      shell.bridge.copyText?.(paths.join('\n'));
+      return;
+    }
+    const action = explorerAction(actionKey);
+    if (action === 'trash') void shell.trashEntries(keys);
+    else if (action === 'rename') { if (keys.length === 1) beginRename?.(key); }
+    else if (action) void fileAction(action, key);
+  };
   const fileAction = async (action: WorkspaceFileAction, key: string, name?: string) => {
     const root = project();
     const creation = creations.find(([kind]) => kind === action);
     if (creation && key && !expanded().includes(key)) expandDirectory(key, true);
     const base = creation ? t('sidebar.fileActions.' + creation[1] + 'Name') : name;
-    const path = await shell.fileAction(action, key, base);
+    if (action === 'rename') pendingRename = key;
+    let path: string | void;
+    try { path = await shell.fileAction(action, key, base); }
+    finally { if (action === 'rename') pendingRename = undefined; }
     if (!path || project() !== root) return;
     if (creation) {
       if (collapsed('project-files')) toggle('project-files');
@@ -284,11 +346,7 @@ export function Explorer(props: FrameProps) {
           if (directory(key)) expandDirectory(key, !expanded().includes(key));
           else if (resolveEditorType(key, store.project()).fileTypeId !== 'font') void shell.openFile(key);
         }}
-        onAction={({ actionKey, key }) => {
-          const action = explorerAction(actionKey);
-          if (action === 'rename') beginRename?.(key);
-          else if (action) void fileAction(action, key);
-        }}
+        onAction={({ actionKey, key }) => entryAction(actionKey, key)}
         onRenameCommit={({ key, name }) => void fileAction('rename', key, name)}
         onMove={event => {
           const plan = projectMovePlan(event);

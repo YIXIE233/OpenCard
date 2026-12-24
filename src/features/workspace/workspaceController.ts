@@ -86,6 +86,21 @@ export function planProjectEntryDrop(
   return keys.length && !moves.length ? 'same' : { directory, moves };
 }
 
+function requireWritable(root: string, path: string): void {
+  const normalized = resolveDotSegments(path);
+  if (!root || normalized !== normalizeWorkspacePath(path) || !relativeWorkspacePath(root, normalized)
+    || isManagedWorkspacePath(root, normalized)) {
+    throw new Error('Not a writable project entry: ' + path);
+  }
+}
+
+/** Validate the entire selection before the first write. A folder carries its descendants with it. */
+export function projectTrashRoots(root: string, paths: readonly string[]): string[] {
+  const unique = [...new Map(paths.map(p => [pathIdentity(p), normalizeWorkspacePath(p)])).values()];
+  for (const path of unique) requireWritable(root, path);
+  return unique.filter(p => !unique.some(parent => parent !== p && isSameOrDescendantIdentity(p, parent)));
+}
+
 export interface WorkspaceExplorerOptions {
   rootPath: string;
   hideDotFiles?: boolean;
@@ -208,18 +223,10 @@ export class WorkspaceExplorerController {
     return 'workspace-explorer:' + (++listSequence);
   }
 
-  private requireWritable(path: string): void {
-    const normalized = resolveDotSegments(path);
-    if (normalized !== normalizeWorkspacePath(path) || !relativeWorkspacePath(this.rootPath, normalized)
-      || isManagedWorkspacePath(this.rootPath, normalized)) {
-      throw new Error('Not a writable project entry: ' + path);
-    }
-  }
-
   private writableChild(directory: string, name: string): string {
     if (!isValidEntryName(name)) throw new Error('Invalid entry name: ' + name);
     const target = joinWorkspacePath(directory, name);
-    this.requireWritable(target);
+    requireWritable(this.rootPath, target);
     return target;
   }
 
@@ -381,7 +388,7 @@ export class WorkspaceExplorerController {
     const name = newName.trim();
     if (!isValidEntryName(name)) throw new Error('Invalid entry name: ' + newName);
     const source = normalizeWorkspacePath(path);
-    this.requireWritable(source);
+    requireWritable(this.rootPath, source);
     const parent = getPathDirectory(source);
     const target = this.writableChild(parent, name);
     if (target === source) return source;
@@ -394,9 +401,7 @@ export class WorkspaceExplorerController {
 
   /** Trash = move to the system trash (never a recursive delete), managed paths refused. */
   async trashEntries(paths: readonly string[]): Promise<string[]> {
-    const unique = [...new Map(paths.map(p => [pathIdentity(p), normalizeWorkspacePath(p)])).values()];
-    for (const path of unique) this.requireWritable(path);
-    const targets = unique.filter(p => !unique.some(parent => parent !== p && isSameOrDescendantIdentity(p, parent)));
+    const targets = projectTrashRoots(this.rootPath, paths);
     const parents = new Set<string>();
     const completed: string[] = [];
     try {
@@ -443,8 +448,8 @@ export class WorkspaceExplorerController {
     const parents = new Set<string>([plan.directory]);
     const seen = new Set<string>();
     for (const { from, to } of plan.moves) {
-      this.requireWritable(from);
-      this.requireWritable(to);
+      requireWritable(this.rootPath, from);
+      requireWritable(this.rootPath, to);
       if (isSameOrDescendantIdentity(to, from) || seen.has(pathIdentity(to)) || await this.ports.fileExists(to)) {
         throw new Error('Move refused: ' + to);
       }

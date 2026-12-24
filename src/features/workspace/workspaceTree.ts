@@ -79,7 +79,8 @@ export interface WorkspaceTreeBuildInput {
   loadingDirs: ReadonlySet<string>;
   failedDirs: ReadonlyMap<string, string>;
   hideDotFiles: boolean;
-  selectedKeys: readonly string[];
+  /** Omit when the consuming shell owns the live selection and builds row commands lazily. */
+  selectedKeys?: readonly string[];
   expandedKeys?: readonly string[];
   labels?: WorkspaceTreeLabels;
 }
@@ -95,6 +96,26 @@ export const WORKSPACE_ENTRY_REVEAL = 'project-entry-reveal';
 export const WORKSPACE_ENTRY_OPEN_EXTERNAL = 'project-entry-open-external';
 export const WORKSPACE_ENTRY_DELETE = 'project-entry-delete';
 export const WORKSPACE_ENTRY_CONFIRM_DELETE = 'project-entry-confirm-delete';
+export const WORKSPACE_ENTRY_COPY_RELATIVE = 'project-entry-copy-relative-path';
+export const WORKSPACE_ENTRY_COPY_ABSOLUTE = 'project-entry-copy-absolute-path';
+
+export function workspaceEntryActions(name: string, count: number, labels: Omit<WorkspaceTreeLabels, 'openExternal'>) {
+  const rename: OcNodeAction = {
+    key: WORKSPACE_ENTRY_RENAME, icon: 'mdiPencilOutline', title: labels.rename, disabled: count > 1,
+  };
+  const reveal: OcNodeAction = {
+    key: WORKSPACE_ENTRY_REVEAL, icon: 'mdiFolderOpenOutline', title: labels.reveal,
+  };
+  const divider: OcNodeContextEntry = { type: 'divider', key: 'project-entry-delete-divider' };
+  const trash: OcNodeAction = {
+    key: WORKSPACE_ENTRY_DELETE, icon: 'mdiTrashCanOutline', title: labels.delete,
+    children: [{
+      key: WORKSPACE_ENTRY_CONFIRM_DELETE, icon: 'mdiTrashCanOutline', iconTone: 'danger',
+      title: count > 1 ? labels.confirmDeleteSelected(count) : labels.confirmDeleteFile(name),
+    }],
+  };
+  return { rename, reveal, divider, trash };
+}
 
 export function buildWorkspaceTreeData(input: WorkspaceTreeBuildInput): WorkspaceTreeBuildResult {
   const root = normalizeWorkspacePath(input.rootPath);
@@ -122,29 +143,6 @@ export function buildWorkspaceTreeData(input: WorkspaceTreeBuildInput): Workspac
         && (loaded
           ? (input.entriesByDirectory.get(path)?.length ?? 0) > 0
           : (counted ?? 1) > 0);
-      const multiSelected = selected.includes(path) && selected.length > 1;
-      const confirmTitle = multiSelected
-        ? labels.confirmDeleteSelected(selected.length)
-        : labels.confirmDeleteFile(entry.name);
-      const rename: OcNodeAction = {
-        key: WORKSPACE_ENTRY_RENAME, icon: 'mdiPencilOutline', title: labels.rename,
-        disabled: multiSelected,
-      };
-      const reveal: OcNodeAction = {
-        key: WORKSPACE_ENTRY_REVEAL, icon: 'mdiFolderOpenOutline', title: labels.reveal,
-      };
-      const openExternal: OcNodeAction = {
-        key: WORKSPACE_ENTRY_OPEN_EXTERNAL, icon: 'mdiOpenInNew', title: labels.openExternal,
-      };
-      const divider: OcNodeContextEntry = { type: 'divider', key: 'project-entry-divider' };
-      const deleteAction: OcNodeAction = {
-        key: WORKSPACE_ENTRY_DELETE, icon: 'mdiTrashCanOutline', iconTone: 'danger',
-        title: labels.delete,
-        children: [{
-          key: WORKSPACE_ENTRY_CONFIRM_DELETE, icon: 'mdiTrashCanOutline',
-          iconTone: 'danger', title: confirmTitle,
-        }],
-      };
       const icon = resolveWorkspaceEntryIcon(path, entry.isDirectory, expanded.has(path), root);
       const node: OcNode = {
         label: entry.name,
@@ -158,11 +156,16 @@ export function buildWorkspaceTreeData(input: WorkspaceTreeBuildInput): Workspac
         draggable: !managed,
         expandable,
         childCount: counted,
-        tail: managed ? [] : [rename, deleteAction],
-        contextActions: managed
-          ? [reveal, openExternal]
-          : [rename, reveal, openExternal, divider, deleteAction],
       };
+      if (selected) {
+        const count = selected.includes(path) ? selected.length : 1;
+        const { rename, reveal, divider, trash } = workspaceEntryActions(entry.name, count, labels);
+        const openExternal: OcNodeAction = {
+          key: WORKSPACE_ENTRY_OPEN_EXTERNAL, icon: 'mdiOpenInNew', title: labels.openExternal,
+        };
+        node.tail = managed ? [] : [rename, trash];
+        node.contextActions = managed ? [reveal, openExternal] : [rename, reveal, openExternal, divider, trash];
+      }
       items.set(path, node);
       byPath.set(path, {
         path, name: entry.name, isDirectory: entry.isDirectory, managed, childCount: counted,

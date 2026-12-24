@@ -90,6 +90,15 @@
 - 复用项目目录游标和单一缓存；未展开目录由 Rust 后台分页、typed `ProjectIndexPage` 返回。重复查询复用同一任务；刷新、重开、卸载均使旧结果失效。验证跨 256 项分页、目录消失后继续、跳过根目录的 Git 与受管资源路径、保留包目录与嵌套用户目录。
 - Rust workspace **391/391**；`App.test.tsx` 与 `src` 全部 headless **362/362**；Windows development host `explorerDrop.test.tsx` **5/5**。首次并发运行出现启动/JS 超时，改为串行复测。筛选长流程实跑 35.1 秒，用例总时限设为 60 秒，未放宽单步断言。未做大项目性能基准或成对视觉验收。
 
+### 3.3 项目树多选 → 复制路径 / 移到回收站 → 关闭会话
+
+- 原版依据：`useWorkbenchFileTree.createProjectEntryNode`、`useWorkbenchActions.handleProjectAction`、`useWorkbenchCloseCoordinator.requestPathChanges` 和 `createWorkbenchPage.performPathTrash`。多选时重命名禁用，确认项显示数量；复制路径按选择顺序逐行写入。管理路径不可写。
+- 生产 Shell 原先拿到的是固定单选菜单，删除也绕过 dirty review。现由行在读取时取得选择；刷新只裁掉失效的多选项，不额外打开预览。批量操作先检查整批路径、去重并折叠子项，只询问一次。保存失败不删除；每个根路径移入回收站成功后才释放对应会话、关闭各栏标签、裁剪展开项，失败及未执行项保留。
+- Windows `Tree creation:` 抓到两处回归：创建后被旧活动编辑器覆盖选中，重命名刷新早于返回新键时丢失选中。保留当前有效选择和在途改名键后，原断言通过；包含取消改名、只改主文件名、活动编辑器重映射、筛选中新建目录和折叠列表中新建子文件。
+- `explorerActions.test.tsx` 对真实临时项目核对菜单、**headless 剪贴板**、复制刷新和部分移动；`explorerTrash.test.ts` 核对失败顺序、双栏和同路径重开隔离。`project-lifecycle.test.tsx` 使用真实 Shell 界面及**测试文件操作端口**，不证明系统回收站或系统剪贴板。未做成对视觉验收。
+
+- 同次串行复测：Rust workspace **391/391**，普通 NSH headless **367/367**，Windows development host `explorerDrop` + `project-lifecycle` **8/8** 及 `Tree creation:` **1/1**；`nsh check --offline`、`check-arch`（0 violations）通过。
+
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
 每一项必须有四个字段：**起点、动作轨迹、可见/可操作结果、回归证据**。只做静态截图不算完成；只做 headless 不算视觉完成。

@@ -14,7 +14,6 @@ import {
   joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
 } from '../features/workspace/workspacePaths';
 import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
-import { t } from '../foundation/i18n';
 import { publishAppOutput } from '../features/logging/appOutput';
 
 export { basename, dirname, join, normalize };
@@ -102,13 +101,7 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   function build() {
     return buildWorkspaceTreeData({
       rootPath: root(), entriesByDirectory: folders, loadedDirs: new Set(folders.keys()),
-      labels: {
-        rename: t('sidebar.fileActions.rename'), reveal: t('sidebar.fileActions.reveal'),
-        openExternal: t('unsupportedFile.openWithSystem'), delete: t('sidebar.fileActions.delete'),
-        confirmDeleteFile: fileName => t('sidebar.fileActions.confirmDeleteFile', { fileName }),
-        confirmDeleteSelected: count => t('sidebar.fileActions.confirmDeleteSelected', { count }),
-      },
-      loadingDirs: new Set(), failedDirs, hideDotFiles: !!root() && hideDotFiles(), selectedKeys: [], expandedKeys: [...expanded],
+      loadingDirs: new Set(), failedDirs, hideDotFiles: !!root() && hideDotFiles(), expandedKeys: [...expanded],
     }).data;
   }
   function load(dir: string) {
@@ -208,6 +201,7 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
         return join(dirname(key), trimmed);
       }
       ws.trashPath(key);
+      for (const dir of expanded) if (relativeWorkspacePath(key, dir) !== null) expanded.delete(dir);
       refresh();
       return;
     }
