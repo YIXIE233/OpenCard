@@ -1,5 +1,6 @@
 //! Deterministic tiny-skia painting shared by the viewport and print exporters.
 mod image;
+pub use image::render_svg;
 pub mod ocstate;
 mod shape;
 mod text_block;

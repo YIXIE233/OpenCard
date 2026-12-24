@@ -80,6 +80,16 @@ pub fn OcNativeImage(props: FrameProps) -> impl IntoElement {
 }
 
 #[component]
+/// Preserve aspect ratio and crop the edges like the original album's image cover.
+pub fn OcNativeCover(props: FrameProps) -> impl IntoElement {
+    image(move || source(props))
+        .object_fit(nsh_core::ResizeMode::Cover)
+        .w_full()
+        .h_full()
+        .pointer_events(PointerEvents::None)
+}
+
+#[component]
 /// As OcNativeImage, but nearest-sampled during transforms.
 pub fn OcNativeNearestImage(props: FrameProps) -> impl IntoElement {
     image(move || source(props))

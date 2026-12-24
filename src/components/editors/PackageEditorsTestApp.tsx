@@ -1,4 +1,4 @@
-import { mount, signal, View } from 'nsh';
+import { host, mount, signal, View } from 'nsh';
 import { OcButton } from '../base/OcButton';
 import { OcText } from '../base/OcText';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -50,11 +50,19 @@ export function PackageEditorsTestApp() {
   const built = signal('');
   const gitignore = signal('*.tmp\nnode_modules/\n!node_modules/keep.txt\n');
   let pickCalls = 0;
+  const empty = host.params.empty === true;
+  const probe = host.params.coverProbe === true;
+  const packages = empty ? [] : !probe ? PACKAGES : PACKAGES.map(file => ({
+    ...file, manifest: { ...file.manifest, cover: 'cover.svg' },
+  }));
+  let reads = 0;
+  let releases = 0;
+  let finish: (() => void) | undefined;
   const port: PackagePort = {
-    installPackage: async (path, fingerprint, progress) => {
-      progress?.({ done: 1, total: 2 });
-      if (path.endsWith('/b.ocpack')) throw new Error('Archive changed');
-      intent.set('installed:' + path + ':' + fingerprint);
+    async readCover() {
+      ++reads;
+      if (reads === 1) await new Promise<void>(resolve => { finish = resolve; });
+      return { frame: () => 0, dispose() { intent.set('covers:' + reads + ':' + ++releases); } };
     },
     pickSavePath: async () => {
       pickCalls += 1;
@@ -72,13 +80,14 @@ export function PackageEditorsTestApp() {
         <OcButton label="show-manager" onPress={() => section.set('manager')} />
         <OcButton label="show-gitignore" onPress={() => section.set('gitignore')} />
         <OcButton label="open-builder" onPress={() => builderOpen.set(true)} />
+        {probe && <OcButton label="finish-cover" onPress={() => finish?.()} />}
       </View>
       <OcText testID="intent">{intent()}</OcText>
       <OcText testID="remembered">{remembered()}</OcText>
       <OcText testID="build-request">{buildRequest()}</OcText>
       <OcText testID="built">{built()}</OcText>
       {section() === 'manager'
-        ? <PackageManagerEditor packages={PACKAGES} unreadable={BAD} port={port}
+        ? <PackageManagerEditor packages={packages} unreadable={empty ? [] : BAD} port={port}
           onIntent={i => intent.set(i.kind === 'add-package' ? 'add-package'
             : `${i.kind}:${i.path}`)}
           onManifestIntent={i => intent.set(`copy:${i.text}`)} />

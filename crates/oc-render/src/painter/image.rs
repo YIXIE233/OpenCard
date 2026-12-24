@@ -291,7 +291,7 @@ pub(crate) fn asset(
         port.svg(&asset_ref)
             .ok()
             .flatten()
-            .and_then(|bytes| render_svg(&bytes))
+            .and_then(|bytes| render_svg(&bytes, SVG_MAX_DIM_PX))
     };
     let mut pix = if is_svg {
         vector(port).or_else(|| raster(port))
@@ -454,7 +454,8 @@ fn resolve_tint(block: &CardBlock, parsed: &ParsedSource) -> Option<Color> {
     None
 }
 
-fn render_svg(bytes: &[u8]) -> Option<Pixmap> {
+/// Rasterize an isolated SVG at the requested display resolution. Never resolve host paths.
+pub fn render_svg(bytes: &[u8], max_dimension: f32) -> Option<Pixmap> {
     let mut options = usvg::Options::default();
     // Resource access is via the port; external SVG paths cannot read the host filesystem.
     options.image_href_resolver.resolve_string = Box::new(|_, _| None);
@@ -464,7 +465,7 @@ fn render_svg(bytes: &[u8]) -> Option<Pixmap> {
     if !sw.is_finite() || !sh.is_finite() || sw <= 0.0 || sh <= 0.0 {
         return None;
     }
-    let s = SVG_MAX_DIM_PX / sw.max(sh);
+    let s = max_dimension.clamp(1.0, SVG_MAX_DIM_PX) / sw.max(sh);
     let pw = ((sw * s).ceil() as u32).clamp(1, 8192);
     let ph = ((sh * s).ceil() as u32).clamp(1, 8192);
     let mut pix = Pixmap::new(pw, ph)?;

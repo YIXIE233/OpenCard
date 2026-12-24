@@ -1,6 +1,6 @@
 import { expect, open, test } from 'nsh/test';
 
-async function tutorial(staticSample = false) {
+async function tutorial(staticSample = false, attachIcons = true) {
   const app = await open('./App.tsx', { width: 1440, height: 900,
     host: { params: { temporaryWorkspace: true, reduceMotion: staticSample } } });
   const press = (id: string) => app.press('id:' + id);
@@ -36,7 +36,7 @@ async function tutorial(staticSample = false) {
   await app.clear('id:new-project-name');
   await app.paste('id:new-project-name', { text: '新手教程' });
   await press('new-project-browse');
-  await app.press('Game Icons');
+  if (attachIcons) await app.press('Game Icons');
   if (!staticSample) await capture('create');
   await press('new-project-create');
   await ready('card-design-editor');
@@ -161,6 +161,25 @@ test('Tree creation: localized blank cards persist without preview, then rename 
   expect(selected('新建文件夹/m.md')).toBe(true);
   expect(editors()).toEqual(opened);
 }, 120000);
+
+// Geometry only: the reference is artifacts/parity/win11/orig-designer.json, not a native pixel golden.
+test('Explorer geometry: tutorial at 1440 x 900 with no attached packages', async () => {
+  const { app, capture } = await tutorial(true, false);
+  await app.waitFor('id:project-management-tree');
+  await capture('explorer-tutorial-light');
+  const bounds = (id: string) => {
+    const { x, y, width, height } = app.layout(id)!;
+    return [x, y, width, height];
+  };
+  const boxes = ['shell-sidebar', 'new-open-card', 'list-opened-editors', 'list-project-management', 'list-project-files']
+    .map(bounds);
+  console.log('Explorer reference boxes (DIP)', JSON.stringify(boxes));
+  expect(boxes.slice(0, 2)).toEqual([[48, 40, 292, 860], [56, 48, 276, 28]]);
+  // The reference applies a 1.5 device scale; compare all four edges on that pixel grid.
+  expect(boxes.slice(2).map(([x, y, w, h]) => [x, y, x + w, y + h].map(dip => Math.round(dip * 1.5)))).toEqual([
+    [84, 123, 498, 521], [84, 527, 498, 925], [84, 931, 498, 1329],
+  ]);
+}, 90000);
 
 // Static diagnostic only. The separate live-motion test below remains mandatory.
 test('Repeatability: reduced motion grid and collaboration from the tutorial', async () => {

@@ -52,7 +52,7 @@ export interface PackageArchiveProjection {
   fingerprint?: string;
   coverPath?: string;
   /** Data/src the host resolved for the cover; undefined means unresolved. */
-  coverSrc?: string | null;
+  coverSrc?: string | number | null;
 }
 
 export interface PackageListEntry extends PackageArchiveProjection {
@@ -62,6 +62,12 @@ export interface PackageListEntry extends PackageArchiveProjection {
 }
 
 export interface UnreadablePackage { archivePath: string; reason: string }
+
+/** The manager and the management tree read the same project directory snapshot. */
+export interface ProjectPackageCatalog {
+  readonly packages: readonly PackageListEntry[];
+  readonly unreadable: readonly UnreadablePackage[];
+}
 
 export interface PackageBuildProgress { done: number; total: number }
 
@@ -104,14 +110,13 @@ export interface PackageBuildRequest {
   selectedIds: readonly string[];
 }
 
+export interface PackageCoverLease { frame(): number; dispose(): void }
+
 /** Native capabilities the editors may use; every member is optional. */
 export interface PackagePort {
   inspectPackage?: (path: string) => Promise<PackageArchiveProjection>;
-  readCover?: (path: string, mimeType: string) => Promise<string | number | null>;
+  readCover?: (path: string, mimeType: string) => Promise<PackageCoverLease | null>;
   unpackPackage?: (path: string, fingerprint: string) => Promise<string>;
-  installPackage?: (
-    path: string, fingerprint: string, onProgress?: (p: PackageBuildProgress) => void,
-  ) => Promise<void>;
   pickSavePath?: () => Promise<string | null>;
   buildPackage?: (
     request: PackageBuildRequest, onProgress?: (p: PackageBuildProgress) => void,
@@ -122,8 +127,7 @@ export type PackageManagerIntent =
   | { kind: 'add-package' }
   | { kind: 'open-file'; path: string }
   | { kind: 'reveal'; path: string }
-  | { kind: 'trash-file'; path: string }
-  | { kind: 'install-package'; path: string; fingerprint: string };
+  | { kind: 'trash-file'; path: string };
 
 export type PackageManifestIntent = { kind: 'copy-text'; text: string; label: string };
 

@@ -31,6 +31,9 @@ pub(super) async fn index_page(
     request_id: String,
 ) -> Result<ProjectIndexPage, String> {
     // Keep only this project's cursor store alive while the filesystem blocks.
+    if this.is_disposed() {
+        return Err("Workspace closed before reading a directory".into());
+    }
     let (root, scans, epoch) = this.with(|s| s.project_ref().map(|p| (p.root.clone(), p.scans.clone(), p.epoch)))?;
     let batch = tokio::task::spawn_blocking(move || {
         let dir = resolve_directory(&root, &path)?;
@@ -40,7 +43,7 @@ pub(super) async fn index_page(
     })
     .await
     .map_err(|e| e.to_string())??;
-    if this.with(|s| s.project_ref().map(|p| p.epoch))? != epoch {
+    if this.is_disposed() || this.with(|s| s.project_ref().map(|p| p.epoch))? != epoch {
         return Err("Project changed while reading a directory".into());
     }
     Ok(ProjectIndexPage {
@@ -112,6 +115,7 @@ impl OcWorkspaceSession {
         self.project = Some(ProjectState {
             root: root.clone(),
             epoch,
+            package_epoch: 0,
             adapter,
             env,
             scans: DirectoryScans::default(),
@@ -128,7 +132,6 @@ impl OcWorkspaceSession {
     pub(super) fn close_project_sync(&mut self) -> Result<String, String> {
         self.flush_pending_reliable();
         self.project = None;
-        self.covers.clear();
         self.sessions.retain(|_, s| super::documents::detached(s));
         Ok(json!({ "closed": true }).to_string())
     }

@@ -43,6 +43,28 @@ test('gitignore model: parse, format round-trip and ineffective keeps', () => {
   expect(parseGitignoreRule('build/**')?.match).toBe('custom');
 });
 
+test('an empty package directory has one add action, no album or inspector', async () => {
+  const app = await open('./PackageEditorsTestApp.tsx', { width: 1100, height: 760, host: { params: { empty: true } } });
+  expect(app.shows('还没有装任何包。')).toBe(true);
+  expect(app.count('id:package-album')).toBe(0);
+  expect(app.count('id:resource-dock-right')).toBe(0);
+  expect(app.count('role:button[添加包…]')).toBe(1);
+  await app.press('role:button[添加包…]');
+  expect(app.texts('intent')).toEqual(['add-package']);
+});
+
+test('duplicate cards and the inspector share one cover; late and mounted frames are each released once', async () => {
+  const app = await open('./PackageEditorsTestApp.tsx', { width: 1100, height: 760, host: { params: { coverProbe: true } } });
+  await app.press('b.ocpack');
+  await app.press('show-gitignore');
+  await app.press('finish-cover');
+  await app.waitFor('text:covers:1:1');
+  await app.press('show-manager');
+  await app.waitFor('id:package-album');
+  await app.press('show-gitignore');
+  await app.waitFor('text:covers:2:2');
+});
+
 test('package manager lists duplicates, unreadable files and emits intents', async () => {
   const app = await open('./PackageEditorsTestApp.tsx', { platform: 'windows', width: 1100, height: 760 });
   expect(app.shows('a.ocpack')).toBe(true);
@@ -52,8 +74,18 @@ test('package manager lists duplicates, unreadable files and emits intents', asy
   expect(app.shows('Demo')).toBe(true);
   expect(app.shows('fp-1')).toBe(true);
   expect(app.shows('Demo Font')).toBe(true);
+  expect(app.shows('2 个自定义块')).toBe(true);
+  const album = app.layout('id:package-album')!;
+  const first = app.layout('id:album-card:C:/pkgs/a.ocpack')!;
+  const second = app.layout('id:album-card:C:/pkgs/b.ocpack')!;
+  // Border-only cards used to match by accessibility name while their media and actions were entirely clipped.
+  const columns = Math.floor((album.width - 8) / (168 + 8));
+  expect(Math.abs(first.width - ((album.width - 8) / columns - 8)) <= 1).toBe(true);
+  expect(Math.abs(first.height - first.width * 1.4142) <= 1.5).toBe(true);
+  expect(second.x - first.x - first.width).toBe(8);
   await app.press('bad.ocpack');
-  await app.waitFor('corrupt header');
+  await app.waitFor('id:package-inspector >> text:这个包已不可用。');
+  expect(app.texts('id:package-album').join('')).toContain('corrupt header');
   await app.press('b.ocpack');
   await app.waitFor('Demo B');
   expect(app.shows('Demo B')).toBe(true);
@@ -62,23 +94,45 @@ test('package manager lists duplicates, unreadable files and emits intents', asy
   expect([...app.texts('intent')]).toEqual(['add-package']);
 });
 
-test('install sends the inspected fingerprint, surfaces failures and clears busy state', async () => {
+test('the package album previews on click and opens the exact archive on double click, never installs it globally', async () => {
   const app = await open('./PackageEditorsTestApp.tsx', { platform: 'windows', width: 1100, height: 760 });
-  await app.press('package-install');
-  await app.waitFor('text:installed:C:/pkgs/a.ocpack:fp-1');
-  await app.press('b.ocpack');
-  await app.press('package-install');
-  await app.waitFor('Archive changed');
-  expect(app.enabled('package-install')).toBe(true);
+  expect(app.count('id:package-install')).toBe(0);
+  expect(app.count('安装包')).toBe(0);
+  const second = 'id:album-card:C:/pkgs/b.ocpack';
+  await app.press(second);
+  expect(app.texts('intent')).toEqual(['']);
+  expect(app.texts('id:package-inspector').join('')).toContain('Demo B');
+  await app.press(second);
+  expect(app.texts('intent')).toEqual(['open-file:C:/pkgs/b.ocpack']);
 });
 
 test('package manager confirm-remove only trashes after confirmation', async () => {
   const app = await open('./PackageEditorsTestApp.tsx', { platform: 'windows', width: 1100, height: 760 });
-  await app.press('package-remove');
-  await app.waitFor('将 a.ocpack 移到回收站');
+  const card = 'id:album-card:C:/pkgs/a.ocpack >> ';
+  await app.press(card + 'role:button[移除包]');
+  const confirm = 'role:menuitem[将 a.ocpack 移到回收站]';
+  await app.waitFor(confirm);
   expect(app.texts('intent')).toEqual(['']);
-  await app.press('package-remove');
+  await app.press(confirm);
   expect([...app.texts('intent')]).toEqual(['trash-file:C:/pkgs/a.ocpack']);
+});
+
+test('unreadable archives have the same reveal and two-step removal actions as readable archives', async () => {
+  const app = await open('./PackageEditorsTestApp.tsx', { platform: 'windows', width: 1100, height: 760 });
+  const card = 'id:album-card:C:/pkgs/bad.ocpack';
+  await app.press(card);
+  await app.press(card + ' >> role:button[在文件管理器里显示]');
+  expect(app.texts('intent')).toEqual(['reveal:C:/pkgs/bad.ocpack']);
+  await app.press(card + ' >> role:button[移除包]');
+  const confirm = 'role:menuitem[将 bad.ocpack 移到回收站]';
+  await app.waitFor(confirm);
+  await app.keyboard.press('Escape');
+  await app.waitUntil(() => app.count(confirm) === 0);
+  expect(app.texts('intent')).toEqual(['reveal:C:/pkgs/bad.ocpack']);
+  await app.press(card + ' >> role:button[移除包]');
+  await app.waitFor(confirm);
+  await app.press(confirm);
+  expect(app.texts('intent')).toEqual(['trash-file:C:/pkgs/bad.ocpack']);
 });
 
 test('builder restores remembered selection; picker cancel keeps the dialog', async () => {

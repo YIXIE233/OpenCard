@@ -17,12 +17,12 @@ import type { ProjectIconFilePort, ProjectIconPickOptions } from '../components/
 import { t } from '../foundation/i18n';
 import { PackageManagerEditor } from '../components/editors/PackageManagerEditor';
 import { PackageManifestEditor } from '../components/editors/PackageManifestEditor';
-import { manifestCoordinate, normalizePackageManifest } from '../components/editors/PackageModel';
-import type { PackageListEntry, PackagePort, UnreadablePackage } from '../components/editors/PackageModel';
+import type { PackagePort } from '../components/editors/PackageModel';
+import { inspectPackage } from './nativePackages';
 import type { Sessions, DocumentSession } from './sessions';
 import type { EditorSlot } from '../features/shell/ports';
 import type { ShellController } from '../features/shell/controller';
-import { basename, entries, imageUrl, importPackage, join } from './nativeFiles';
+import { basename, entries, imageUrl, join } from './nativeFiles';
 import { resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
 import { specimenPort } from './nativeMedia';
 import { importProjectFonts, systemFontSources } from './nativeResourcesFonts';
@@ -201,55 +201,30 @@ export function Packages(props: Context) {
   const { docs, slot, shell } = props;
   const { ws } = docs;
   const path = docs.path(slot.tab);
-  const directory = join(slot.project, '.opencard/packages');
-  const list = signal<PackageListEntry[]>([]);
-  const errors = signal<UnreadablePackage[]>([]);
-  const inspect = async (archivePath: string): Promise<PackageListEntry> => {
-    const raw = archivePath.endsWith('.json') ? { manifest: JSON.parse(ws.readFile(archivePath)) }
-      : JSON.parse(await ws.packInspect(archivePath));
-    const manifest = normalizePackageManifest(raw.manifest);
-    const coordinate = manifest && manifestCoordinate(manifest);
-    if (!manifest || !coordinate) throw new Error('Invalid package manifest');
-    return { archivePath, manifest, coordinate, fingerprint: raw.fingerprint ?? '' };
-  };
-  async function reload() {
-    const items = [], failed = [];
-    for (const file of entries(ws, directory).filter(f => f.name.endsWith('.ocpack'))) {
-      const archivePath = join(directory, file.name);
-      try { items.push(await inspect(archivePath)); }
-      catch (e) { failed.push({ archivePath, reason: String(e) }); }
-    }
-    list.set(items);
-    errors.set(failed);
-  }
+  const catalog = shell.ports.projectPackages;
   const port: PackagePort = {
-    inspectPackage: inspect,
-    async readCover(file) {
-      if (!file.endsWith('.ocpack')) return null;
-      return JSON.parse(await ws.packCover(file)).frame;
-    },
-    pickSavePath: () => FileDialog.saveFile({ fileName: 'resources.ocpack' }),
-    async buildPackage(req) { return JSON.parse(await ws.packBuild(JSON.stringify({ ...req, projectRoot: slot.project }))); },
-    async installPackage(file, fingerprint) {
-      const pkg = await inspect(file);
-      if (pkg.fingerprint !== fingerprint) throw new Error('Package changed');
-      await importPackage(ws, file, join(docs.home, 'packages'));
+    inspectPackage: archivePath => inspectPackage(ws, archivePath),
+    async readCover(file, mime) {
+      if (!/\.ocpack$/i.test(file)) return null;
+      return ws.packCover(file, mime);
     },
   };
   if (slot.tab.editorId === 'package-manifest') {
-    return <PackageManifestEditor path={path} port={port} onIntent={i => shell.bridge.copyText?.(i.text)} />;
+    const archive = () => catalog?.().packages.find(pkg => pkg.archivePath === path)
+      ?? (catalog?.().unreadable.some(bad => bad.archivePath === path) ? { archivePath: path, manifest: null } : undefined);
+    return <PackageManifestEditor path={path} port={port} archive={archive()}
+      onIntent={i => shell.bridge.copyText?.(i.text)} />;
   }
-  void shell.run(reload);
-  return <PackageManagerEditor packages={list()} unreadable={errors()} port={port}
+  return <PackageManagerEditor packages={catalog?.().packages} unreadable={catalog?.().unreadable} port={port}
+    layout={shell.store.state().layout.docks.packages}
+    onLayoutChange={(key, patch) => {
+      const { docks } = shell.store.state().layout;
+      shell.store.updateLayout({ docks: { ...docks, [key]: { ...docks[key], ...patch } } });
+    }}
     onManifestIntent={i => shell.bridge.copyText?.(i.text)} onIntent={i => void shell.run(async () => {
     if (i.kind === 'open-file') slot.open(i.path);
     if (i.kind === 'reveal') ws.revealPath(i.path);
-    if (i.kind === 'trash-file') { ws.trashPath(i.path); await reload(); }
-    if (i.kind === 'add-package') {
-      const file = await FileDialog.openFile();
-      if (!file) return;
-      await importPackage(ws, file, directory);
-      await reload();
-    }
+    if (i.kind === 'trash-file') await shell.trashEntries([i.path]);
+    if (i.kind === 'add-package' && shell.ports.addProjectPackage) await shell.exclusive(shell.ports.addProjectPackage);
   })} />;
 }

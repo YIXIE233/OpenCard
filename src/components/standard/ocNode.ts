@@ -29,7 +29,7 @@ export interface OcNode {
   labelFont?: string;
   visual?: OcNodeVisual;
   badge?: { text: string; tone: 'accent' | 'success' | 'warning' | 'danger' };
-  cover?: OcNodeVisual;
+  cover?: OcNodeVisual | { type: 'frame'; frame: number; label?: string };
   tone?: OcNodeTone;
   tail?: OcNodeTailPart | readonly OcNodeTailPart[];
   disabled?: boolean;

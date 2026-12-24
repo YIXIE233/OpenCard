@@ -23,12 +23,12 @@ mod windows;
 mod workspace_bridge;
 
 pub use event_stream::OcEventStream;
-use frame::{NativeFrame, OcNativeImage, OcNativeNearestImage};
+use frame::{NativeFrame, OcNativeCover, OcNativeImage, OcNativeNearestImage};
 pub use grid_git_export_bridge::{OcExportHandle, OcGitHandle, OcTransposedGridHandle};
 pub use media_bridge::{OcCodeMinimapHandle, OcFontSpecimenHandle, OcPdfHandle};
 pub use richtext_bridge::OcRichTextHandle;
 pub use viewport_bridge::OcCardViewportHandle;
-pub use workspace_bridge::OcWorkspaceSession;
+pub use workspace_bridge::{OcPackageCover, OcWorkspaceSession};
 
 // NSH calls this on the GTK thread after display initialization, before the first surface.
 // Do not require GTK or the platform crate in the standalone bridge/describe build.
@@ -46,6 +46,7 @@ fn register(registry: &mut Registry) {
         .module::<OpenCardNative>()
         .class::<OcEventStream>()
         .class::<OcWorkspaceSession>()
+        .class::<OcPackageCover>()
         .class::<OcCardViewportHandle>()
         .class::<OcRichTextHandle>()
         .class::<OcPdfHandle>()
@@ -55,6 +56,7 @@ fn register(registry: &mut Registry) {
         .class::<OcGitHandle>()
         .class::<OcExportHandle>()
         .register::<OcNativeImage>()
+        .register::<OcNativeCover>()
         .register::<OcNativeNearestImage>();
 }
 

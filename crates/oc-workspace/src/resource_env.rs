@@ -1,4 +1,6 @@
 mod assets;
+mod packages;
+pub use packages::{ProjectPackage, ProjectPackageInfo, PublicResource};
 use crate::ReadTicket;
 use crate::address::{AddressError, guarded_path, normalize_project_path};
 use image::DynamicImage;
@@ -52,6 +54,7 @@ pub struct ProjectResourceEnv {
     remote_policy: RemoteResources,
     remote: std::collections::BTreeMap<String, Arc<[u8]>>,
     mounts: std::collections::BTreeMap<String, String>,
+    package_listing: Arc<[ProjectPackage]>,
     ticket: Option<Arc<Mutex<ReadTicket>>>,
 }
 
@@ -72,21 +75,7 @@ impl ProjectResourceEnv {
             .ok_or_else(|| error("invalid project profile"))?;
             env.remote_policy = profile.remote_resources.unwrap_or(RemoteResources::Deny);
         }
-        let packages = guarded_path(env.root(), ".opencard/packages").map_err(address_error)?;
-        if packages.is_dir() {
-            let mut paths = vec![];
-            for entry in std::fs::read_dir(packages).map_err(error)? {
-                let file = entry.map_err(error)?;
-                let name = file.file_name().to_string_lossy().into_owned();
-                if file.file_type().map_err(error)?.is_file() && name.ends_with(".ocpack") {
-                    paths.push(format!(".opencard/packages/{name}"))
-                }
-            }
-            paths.sort();
-            for path in paths {
-                env.mount_package(&path)?;
-            }
-        }
+        env.reload_packages()?;
         Ok(env)
     }
 
@@ -101,6 +90,7 @@ impl ProjectResourceEnv {
             custom_block_limits: Default::default(),
             remote: Default::default(),
             mounts: Default::default(),
+            package_listing: Default::default(),
             ticket: None,
         }
     }
@@ -224,7 +214,7 @@ impl ProjectResourceEnv {
             ),
         };
         if let Some(entry) = package_entry {
-            if !normalized.starts_with(".opencard/packages/") || !normalized.ends_with(".ocpack") {
+            if !normalized.starts_with(".opencard/packages/") || !packages::is_archive(&normalized) {
                 return Err(error("package archive must be under .opencard/packages"));
             }
             if let (Some(git), Some(revision)) = (&self.git, &self.revision) {
@@ -335,7 +325,7 @@ impl ProjectResourceEnv {
             key.to_owned()
         } else if let Some(package) = scope.strip_prefix("package:") {
             format!("{package}#{key}")
-        } else if scope.starts_with(".opencard/packages/") || scope.ends_with(".ocpack") {
+        } else if scope.starts_with(".opencard/packages/") || packages::is_archive(scope) {
             format!("{scope}#{key}")
         } else {
             format!("{scope}/{key}")

@@ -25,11 +25,26 @@ use std::{
 pub(super) struct ProjectState {
     pub(super) root: PathBuf,
     pub(super) epoch: u64,
+    pub(super) package_epoch: u64,
     pub(super) adapter: AddressAdapter,
     pub(super) env: ProjectResourceEnv,
     pub(super) scans: DirectoryScans,
     pub(super) _watcher: DirectoryWatcher,
     pub(super) packs: OcPackMmapVfs,
+}
+
+#[class]
+/// A cover is valid until the owning album or manifest releases it.
+pub struct OcPackageCover {
+    image: Option<crate::NativeFrame>,
+}
+
+#[class]
+impl OcPackageCover {
+    /// Opaque native frame id, or zero when the package has no usable cover.
+    pub fn frame(&self) -> i64 {
+        self.image.as_ref().map_or(0, |image| image.id().into())
+    }
 }
 
 /// Project workspace session exposed to NSH/JS.
@@ -41,7 +56,6 @@ pub struct OcWorkspaceSession {
     pub(crate) sessions: HashMap<String, Session>,
     external: oc_host::external_open::ExternalOpenState,
     pending_reliable: VecDeque<ReliableEvent>,
-    covers: VecDeque<crate::NativeFrame>,
     next_session: u64,
     freeze_seq: std::cell::Cell<u64>,
     next_epoch: u64,
@@ -429,27 +443,26 @@ impl OcWorkspaceSession {
         packs::pack_inspect_json(&path).await
     }
 
+    /// Use the activation snapshot or rescan after a package directory change.
+    pub async fn project_packages(this: Instance<Self>, refresh: bool) -> Result<packs::PackageListing, String> {
+        packs::project_packages(this, refresh).await
+    }
+
     /// Read a UTF-8 entry or return a resource reference for binary entries.
     pub fn pack_read_entry(&mut self, path: String, entry: String) -> Result<String, String> {
         self.pack_read_entry_sync(&path, &entry)
     }
 
-    /// Decode a cover directly into an engine-owned image, never JS bytes.
-    pub async fn pack_cover(this: Instance<Self>, path: String) -> Result<String, String> {
-        this.with_mut(|s| s.flush_pending_reliable());
-        let src = packs::pack_cover_image(&path).await?;
-        let frame = this.with_mut(|s| {
-            src.map(|image| {
-                let frame = crate::NativeFrame::new(image);
-                let id = frame.id();
-                if s.covers.len() >= 8 {
-                    s.covers.pop_front();
-                }
-                s.covers.push_back(frame);
-                id
-            })
-        });
-        Ok(json!({ "path": path, "frame": frame }).to_string())
+    /// The subscriber owns the frame. A ninth card must not evict the first card's cover.
+    pub async fn pack_cover(this: Instance<Self>, path: String, mime: String) -> Result<Instance<OcPackageCover>, String> {
+        if this.is_disposed() {
+            return Err("Workspace closed before reading cover".into());
+        }
+        let src = packs::pack_cover_image(&path, &mime).await?;
+        if this.is_disposed() {
+            return Err("Workspace closed while reading cover".into());
+        }
+        Ok(Instance::new(OcPackageCover { image: src.map(crate::NativeFrame::new) }))
     }
 
     /// Build a .ocpack from request JSON; progress rides the progress lane.
@@ -541,7 +554,6 @@ impl OcWorkspaceSession {
             sessions: HashMap::new(),
             external: oc_host::external_open::ExternalOpenState::default(),
             pending_reliable: VecDeque::new(),
-            covers: VecDeque::new(),
             next_session: 1,
             freeze_seq: std::cell::Cell::new(0),
             next_epoch: 1,

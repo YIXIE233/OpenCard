@@ -21,6 +21,9 @@ test('OpenCard starts parked, switches theme and opens the bundled tutorial', as
   await app.waitFor('结束引导');
   await app.press('结束引导');
   expect(app.texts().join(' ')).toContain('四色数字牌');
+  const file = app.spanStyle('id:project-tree >> text:四色数字牌.ocdocument');
+  expect(file.fontFamily).toContain('Segoe UI Variable Text');
+  expect(file.fontFamily).toContain('Microsoft YaHei UI');
   await app.press('id:cde-table');
   await app.waitFor('id:grid-corner');
   await app.waitFor('id:grid-configure:face:back');
@@ -59,9 +62,15 @@ test('OpenCard starts parked, switches theme and opens the bundled tutorial', as
   await app.press('id:activate:0:四色数字牌.ocdocument');
   await app.waitFor('id:activate:0:四色数字牌.ocdocument');
   await app.waitFor('id:card-design-editor');
-  await app.press('包');
-  await app.waitFor('id:package-install', { timeout: 15000 });
-  expect(app.texts().join(' ').toLowerCase()).toContain('game-icons');
+  // OcTree.vue: the icon toggles expansion; the text opens the manager.
+  await app.press('id:project-management-tree >> text:包');
+  await app.waitFor('id:package-album', { timeout: 15000 });
+  expect(app.count('id:opened:.opencard/packages')).toBe(1);
+  expect(app.texts('id:package-album').join('')).toContain('game-icons.ocpack');
+  expect(app.texts('id:package-inspector').join('')).toContain('game-icons.net/game-icons@1.0.0');
+  expect(app.texts('id:package-inspector').join('')).toContain('77 个图标');
+  await app.waitFor('id:package-album >> id:native-cover');
+  await app.waitFor('id:package-inspector >> id:native-cover');
   await app.press('id:activate:0:四色数字牌.ocdocument');
   await app.waitFor('id:card-design-editor');
 }, 150000);

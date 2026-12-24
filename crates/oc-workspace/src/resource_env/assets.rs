@@ -1,31 +1,11 @@
 use super::*;
 use oc_domain::{
-    project::{FontStyle, FontWeight, IconTint, is_key_slug, parse_package_qualifier},
+    project::{FontStyle, FontWeight, IconTint, is_key_slug},
     project_json::parse_icon_set_manifest_json,
 };
 use resvg::{tiny_skia, usvg};
 
 impl ProjectResourceEnv {
-    /// Bind by the archive's declared coordinate, not its filename.
-    pub fn mount_package(&mut self, path: &str) -> Result<String, OcError> {
-        let manifest = self.read_project_path(&format!("{path}#.opencard/manifest.json"))?;
-        let doc: serde_json::Value = serde_json::from_slice(&manifest).map_err(error)?;
-        let part = |k: &str| {
-            doc[k]
-                .as_str()
-                .ok_or_else(|| error("missing package identity"))
-        };
-        let name = format!("{}/{}", part("author")?, part("name")?);
-        let qualified = format!("{name}@{}", part("version")?);
-        parse_package_qualifier(&qualified).ok_or_else(|| error("invalid package identity"))?;
-        if self.mounts.get(&qualified).is_some_and(|p| p != path) {
-            return Err(error("duplicate package coordinate"));
-        }
-        self.mounts.insert(qualified.clone(), path.into());
-        self.mounts.entry(name).or_insert_with(|| path.into());
-        Ok(qualified)
-    }
-
     pub fn font_sources(
         &self,
         key: &str,

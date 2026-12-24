@@ -68,8 +68,8 @@ export function OcTreeRow(props: OcTreeRowProps) {
   const hovered = signal(false);
   const focused = signal(false);
   const iconHovered = signal(false);
-  // A pressable's default Return/Space gesture is a single click (preview).
-  // Only while the row itself has focus, consume it as keyboard activation.
+  // A pressable turns Return/Space into a click, and Scroll can consume the arrow keys.
+  // Keep the tree's keyboard actions local to the focused row, never the rename input.
   let unbind: (() => void) | undefined;
   const blurRow = () => { unbind?.(); unbind = undefined; };
   cleanup(blurRow);
@@ -79,7 +79,12 @@ export function OcTreeRow(props: OcTreeRowProps) {
     const activate = (key: string) => () => {
       if (!props.renaming) props.onRowKeyDown?.({ key, modifiers: { control: false, platform: false, shift: false } });
     };
-    unbind = keymap.bind({ enter: activate('Enter'), space: activate(' ') }, { forFocus: true, when: 'notEditing' });
+    unbind = keymap.bind({
+      enter: activate('Enter'), space: activate(' '),
+      left: activate('ArrowLeft'), right: activate('ArrowRight'),
+      up: activate('ArrowUp'), down: activate('ArrowDown'),
+      home: activate('Home'), end: activate('End'),
+    }, { forFocus: true, when: 'notEditing' });
   };
   const entry = () => props.entry;
   const item = () => entry().item;
@@ -100,20 +105,20 @@ export function OcTreeRow(props: OcTreeRowProps) {
     const start = Math.max(0, Math.min(sel.start, len));
     node.setSelection(start, Math.max(start, Math.min(sel.end, len)));
   };
-  const expandedIcon = () => props.expandable && props.expanded;
   const badgeStyle = () => iconHovered() || props.expanded;
+  const quick = () => ({
+    transitionDuration: theme.duration(theme.number('duration-quick')),
+    transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)' as const,
+  });
   const visualStyle = (): ViewProps['style'] => {
     const v = item().visual;
-    const base: Record<string, unknown> = {};
-    if (v?.type === 'icon' && v.icon === 'mdiChevronRight' && expandedIcon()) base.rotate = 90;
-    if (v?.type === 'image') {
-      base.width = theme.number('icon-size-md'); base.height = theme.number('icon-size-md');
-      base.objectFit = 'contain';
-    }
-    return base as ViewProps['style'];
+    if (v?.type === 'image') return { width: theme.number('icon-size-md'), height: theme.number('icon-size-md'), objectFit: 'contain' };
+    if (v?.type === 'style') return undefined;
+    return { ...quick(), transitionProperty: 'transform',
+      transform: [{ rotate: props.expandable && props.expanded ? '45deg' : '0deg' }] };
   };
-  const leading = <View style={{
-    position: 'relative', width: theme.number('icon-size-md'), height: theme.number('icon-size-md'),
+  const leading = <View testID="tree-icon" style={{
+    position: 'relative', zIndex: 2, width: theme.number('icon-size-md'), height: theme.number('icon-size-md'),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     cursor: props.expandable ? 'pointer' : 'auto',
   }} onPress={props.onIconPress}
@@ -123,16 +128,18 @@ export function OcTreeRow(props: OcTreeRowProps) {
       <OcText size="xs" mono bold color={theme.color(`icon-${item().badge!.tone}`)}>{item().badge!.text}</OcText>
     </View> : item().visual
       ? <OcVisual visual={baseVisual(item().visual!)} label={item().label} size="md" style={visualStyle()} />
-      : <OcIcon name="mdiCircleMedium" size="md" style={expandedIcon() ? { rotate: 45 } : undefined} />}
-  </View>;
-  const count = () => props.expandable && props.childCount > 0 ? <View style={{ pointerEvents: 'none',
-      flexShrink: 0, minWidth: theme.number('size-sm'),
-      height: theme.number('size-sm'), alignItems: 'center', justifyContent: 'center',
-      paddingHorizontal: theme.number('space-2xs'), borderRadius: theme.number('radius-pill'),
-      borderWidth: hairline(),
+      : <OcIcon name="mdiCircleMedium" size="md" style={visualStyle()} />}
+    {props.expandable && props.childCount > 0 ? <View testID="tree-child-count" accessibilityElementsHidden style={{
+      pointerEvents: 'none', position: 'absolute', top: -6, right: -9, zIndex: 1,
+      minWidth: 11, height: 11, alignItems: 'center', justifyContent: 'center',
+      paddingHorizontal: 2, borderRadius: theme.number('radius-pill'), borderWidth: hairline(),
       borderColor: theme.color(badgeStyle() ? 'border-accent' : 'border-default'),
-      backgroundColor: badgeStyle() ? theme.color('bg-raised') : 'transparent',
-    }}><OcText size="xs" tone={badgeStyle() ? 'accent' : 'muted'}>{formatChildCount(props.childCount)}</OcText></View> : null;
+      backgroundColor: theme.color(badgeStyle() ? 'bg-raised' : 'bg-surface'),
+      ...quick(), transitionProperty: 'border-color, background-color',
+    }}><OcText bold tone={badgeStyle() ? 'accent' : 'muted'} style={{
+      fontSize: 7, lineHeight: 9, letterSpacing: 0, ...quick(), transitionProperty: 'color',
+    }}>{formatChildCount(props.childCount)}</OcText></View> : null}
+  </View>;
   const title = () => props.renaming
     ? <OcFieldInput testID="tree-rename" ref={onRenameMounted} value={props.renameDraft} fullWidth
         onChange={v => props.onRenameChange?.(v)} onSubmit={() => props.onRenameKeyDown?.({ key: 'Enter' })}
@@ -140,11 +147,9 @@ export function OcTreeRow(props: OcTreeRowProps) {
         onBlur={() => props.onRenameBlur?.()}
         style={{ height: theme.number('size-md') - theme.number('space-2xs') }} />
     : item().loading ? <OcSkeleton width="sm" height="sm" />
-      : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        <OcText truncate tone={item().tone} style={{ fontFamily: item().labelFont, minWidth: 0, flexShrink: 1 }}>
-          {item().label}</OcText>
-        {count()}
-      </View>;
+      : <OcText truncate tone={item().tone}
+          style={[{ minWidth: 0, flexShrink: 1 }, item().labelFont ? { fontFamily: item().labelFont } : undefined]}>
+          {item().label}</OcText>;
   const drag = () => props.dragVisual ?? null;
   const lineLeft = () => theme.number('space-sm') + indent();
   return <View testID={props.testID ?? `tree-row:${entry().key}`}
@@ -166,7 +171,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
     }} /> : null}
     {entry().parentKey !== null ? <View style={{ pointerEvents: 'none',
       position: 'absolute', zIndex: 1, top: theme.number('size-md') * 0.5,
-      left: theme.number('space-sm') + indent() - 5, width: 5, height: hairline(),
+      left: theme.number('space-sm') + indent() - 5, width: 12, height: hairline(),
       backgroundColor: theme.color('border-muted'),
     }} /> : null}
     {drag()?.before ? <View style={{ pointerEvents: 'none',

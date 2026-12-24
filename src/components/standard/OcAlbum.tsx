@@ -58,18 +58,21 @@ interface OcAlbumCardProps {
 function OcAlbumCard(props: OcAlbumCardProps) {
   const theme = useOcTheme();
   const hovered = signal(false);
+  const focused = signal(false);
+  const interactive = () => hovered() || focused();
   const item = () => props.entry.item;
   const selected = () => props.selected;
   const cardStyle = () => ({
     position: 'relative' as const, overflow: 'hidden' as const, minWidth: 0,
     borderRadius: theme.number('radius-control'), borderWidth: hairline(),
-    borderColor: theme.color(selected() ? 'border-accent' : 'border-muted'),
+    borderColor: theme.color(selected() || focused() ? 'border-accent' : hovered() ? 'border-strong' : 'border-muted'),
     backgroundColor: theme.color('bg-block'),
     opacity: item().disabled ? theme.number('opacity-disabled') : 1,
-    flexBasis: props.layout === 'tile'
-      ? theme.number('album-tile-min-width') : theme.number('album-card-min-width'),
-    flexGrow: 1,
-    aspectRatio: props.layout === 'tile' ? ('1 / 1' as const) : ('1 / 1.4142' as const),
+    width: '100%' as const,
+    aspectRatio: props.layout === 'tile' ? undefined : ('1 / 1.4142' as const),
+    transitionProperty: 'border-color',
+    transitionDuration: theme.duration(theme.number('duration-quick')),
+    transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)' as const,
   });
   const infoStyle = () => props.layout === 'tile' ? {
     flexDirection: 'column' as const, gap: theme.number('space-2xs'),
@@ -78,11 +81,10 @@ function OcAlbumCard(props: OcAlbumCardProps) {
   } : {
     position: 'absolute' as const, left: 0, right: 0, bottom: 0,
     flexDirection: 'column' as const, gap: theme.number('space-2xs'),
-    paddingHorizontal: theme.number('space-xs'), paddingVertical: theme.number('space-2xs'),
-    backgroundColor: selected() ? theme.color('bg-selected') : 'transparent',
+    paddingHorizontal: theme.number('space-sm'), paddingVertical: theme.number('space-2xs'),
   };
   const titleRow = <View style={{
-    flexDirection: 'row', alignItems: 'center', minWidth: 0, gap: theme.number('space-xs'),
+    flexDirection: 'row', alignItems: 'center', minWidth: 0, gap: theme.number('space-2xs'),
   }}>
     {item().visual ? <OcVisual visual={baseVisual(item().visual)!} label={item().label} size="md"
       style={{ flexShrink: 0 }} /> : null}
@@ -92,7 +94,7 @@ function OcAlbumCard(props: OcAlbumCardProps) {
     </OcText>
   </View>;
   const tailRow = item().tail ? <View style={{ minHeight: theme.number('size-sm'), justifyContent: 'center' }}>
-    <OcNodeTail tail={item().tail!} actionVisibility={hovered() ? 'always' : props.actionVisibility}
+    <OcNodeTail tail={item().tail!} actionVisibility={interactive() ? 'always' : props.actionVisibility}
       onAction={p => props.onAction(p.key)} />
   </View> : null;
   return <View ref={props.setRef} focusable={props.focusable} disabled={item().disabled}
@@ -104,20 +106,24 @@ function OcAlbumCard(props: OcAlbumCardProps) {
     onPress={props.onPress} onAuxClick={props.onAuxClick} onKeyDown={props.onKeyDown}
     captureKeys={['left', 'right', 'up', 'down', 'space', 'enter']}
     onFocus={props.onFocus}
+    onFocusIn={() => focused.set(true)} onFocusOut={() => focused.set(false)}
     onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
     testID={`album-card:${props.entry.key}`}
     style={cardStyle()}>
-    <View style={props.layout === 'tile'
-      ? { aspectRatio: '1 / 1', overflow: 'hidden', transform: hovered() ? [{ scale: 1.05 }] : undefined }
-      : {
-          position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden',
-          transform: hovered() ? [{ scale: 1.05 }] : undefined,
-        }}>
+    <View style={[props.layout === 'tile' ? { aspectRatio: '1 / 1', padding: theme.number('space-md') }
+      : { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, {
+        overflow: 'hidden', transform: [{ scale: interactive() ? 1.05 : 1 }], transitionProperty: 'transform',
+        transitionDuration: theme.duration(theme.number('duration')), transitionTimingFunction: 'cubic-bezier(0.2, 0, 0, 1)',
+      }]}>
       <OcCover visual={item().cover ?? null} label={item().label} />
     </View>
-    {props.layout === 'cover' && !selected()
-      ? <OcGlassSurface style={infoStyle()} radius={0}>{titleRow}{tailRow}</OcGlassSurface>
-      : <View style={infoStyle()}>{titleRow}{tailRow}</View>}
+    <View style={infoStyle()}>
+      {props.layout === 'cover' && <OcGlassSurface radius={0}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }} />}
+      {selected() && <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none',
+        backgroundColor: theme.color('bg-selected') }} />}
+      {titleRow}{tailRow}
+    </View>
   </View>;
 }
 
@@ -189,6 +195,7 @@ export function OcAlbum(props: OcAlbumProps) {
     if (node) cardRefs.set(key, node); else cardRefs.delete(key);
   };
   const layout = () => props.layout ?? 'cover';
+  const minWidth = () => theme.number(layout() === 'tile' ? 'album-tile-min-width' : 'album-card-min-width');
   const cards = () => entries().map(entry => <OcAlbumCard entry={entry}
     layout={layout()} selected={isSelected(entry.key)}
     selectable={(props.selectionMode ?? 'single') !== 'none'}
@@ -204,8 +211,9 @@ export function OcAlbum(props: OcAlbumProps) {
       </View>
     : <View role={(props.selectionMode ?? 'single') === 'none' ? 'list' : 'listbox'}
         style={{
-          flexDirection: 'row', flexWrap: 'wrap', minWidth: 0,
-          gap: theme.number('space-md'), padding: theme.number('space-md'),
+          display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${minWidth()}px, 1fr))`,
+          minWidth: 0, alignItems: 'flex-start', gap: theme.number(layout() === 'tile' ? 'space-xs' : 'space-sm'),
+          padding: theme.number('space-sm'),
         }}>{cards()}</View>;
   if (!props.fill) return <View testID={props.testID} accessibilityLabel={props.accessibilityLabel}
     ref={props.ref} style={[{ minWidth: 0 }, props.style]}>{list()}</View>;

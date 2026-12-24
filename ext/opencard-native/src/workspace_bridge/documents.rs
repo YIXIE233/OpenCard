@@ -318,6 +318,7 @@ impl OcWorkspaceSession {
         let project = self.project_mut()?;
         project.adapter.write_freeze(&freeze, path).map_err(|e| e.to_string())?;
         project.env = oc_workspace::ProjectResourceEnv::open(&project.root).map_err(|e| e.to_string())?;
+        project.package_epoch += 1;
         Ok(())
     }
 }

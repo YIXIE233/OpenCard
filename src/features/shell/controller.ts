@@ -3,7 +3,8 @@ import type { ViewRef } from 'nsh';
 import { createNotificationStore } from '../notifications';
 import { createTutorialStore } from '../tutorials';
 import { createTipStore } from '../tips';
-import { publishAppOutput } from '../logging';
+import { getAppErrorMeaning, isAppErrorCode, publishAppOutput, reportAppError } from '../logging';
+import { getLocale } from '../../foundation/i18n';
 import { t } from '../../foundation';
 import { changeTabs, closePreview, createAppStateStore, detachedCard, projectIdentity } from '../app-state';
 import type { EditorTab } from '../app-state';
@@ -38,7 +39,12 @@ export function createShellController(options: ShellControllerOptions = {}) {
   };
   const returnRoute = signal<ShellRoute>(route());
   const fullscreenPending = signal(false);
-  const notifications = createNotificationStore();
+  const notifications = createNotificationStore({
+    meaningForCode: (code, locale) => isAppErrorCode(code) ? getAppErrorMeaning(code, locale) : code,
+    reportError(code, details) {
+      if (isAppErrorCode(code)) reportAppError(code, details, { locale: getLocale() });
+    },
+  });
   const tutorials = createTutorialStore({ onSeen: store.markTutorialSeen });
   const tips = createTipStore();
   const targets: Record<string, ViewRef | undefined> = {};

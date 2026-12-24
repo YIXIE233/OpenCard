@@ -1,5 +1,6 @@
 import type { JSX, ViewRef } from 'nsh';
 import type { OcActionMenuEntry, OcNodeCollection } from '../../components';
+import type { ProjectPackageCatalog } from '../../components/editors/PackageModel';
 import type { AppStateStore, EditorId, EditorTab, RecentProject, StatePersistence } from '../app-state';
 import type { SettingsPorts, SettingsState } from '../settings';
 import type { ProjectTemplateHost } from '../project-templates';
@@ -59,6 +60,8 @@ export interface WorkspacePorts {
   moveEntry?(from: string, to: string): Result<void>;
   openProfile?(): void;
   files?(): OcNodeCollection;
+  projectPackages?(): ProjectPackageCatalog;
+  addProjectPackage?(): Result<void>;
   /** Read unexpanded folders for filtering without changing the saved expansion. */
   loadProjectTree?(): Result<void>;
   gitStatus?(): ReadonlyMap<string, string>;

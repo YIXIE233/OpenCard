@@ -1,21 +1,22 @@
 import { computed, effect, signal, untracked, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
-import type { OcNode, OcNodeCollection, OcNodeDropRule, OcNodeMoveEvent } from '../../components';
+import type { OcNodeDropRule, OcNodeMoveEvent, OcNodeExternalDropEvent } from '../../components';
+import { addPackage, projectFiles, projectManagement } from './explorerRows';
 import { t } from '../../foundation';
 import { useOcTheme } from '../../theme';
 import { EditorTabs } from './EditorPane';
 import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import { planProjectEntryDrop } from '../workspace/workspaceController';
-import { workspaceEntryActions, WORKSPACE_ENTRY_COPY_ABSOLUTE, WORKSPACE_ENTRY_COPY_RELATIVE } from '../workspace/workspaceTree';
+import { WORKSPACE_ENTRY_COPY_ABSOLUTE, WORKSPACE_ENTRY_COPY_RELATIVE } from '../workspace/workspaceTree';
 import {
   getPathBasename, getPathDirectory, isProjectIndexSkippedPath,
   relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
 
-const empty: OcNodeCollection = { rootKeys: [], items: new Map(), children: new Map() };
+export { projectFiles };
 const creations: readonly [FileAction, string, string][] = [
   ['new-open-card', 'newOpenCard', 'mdiCardsOutline'], ['new-state', 'newOcstate', 'mdiViewDashboard'],
   ['new-markdown', 'newMarkdown', 'mdiLanguageMarkdownOutline'], ['new-text', 'newText', 'mdiCardTextOutline'],
@@ -32,52 +33,6 @@ const actionsByKey = new Map<string, WorkspaceFileAction>([
 export const explorerAction = (key: string) => actionsByKey.get(key);
 export function expandedDirectories(root: string, paths: readonly string[]) {
   return paths.map(path => resolveWorkspacePath(root, path)).filter(path => !!relativeWorkspacePath(root, path));
-}
-export function projectFiles(
-  files = empty, git?: ReadonlyMap<string, string>, actions = false, hideDotFiles = false,
-  selected: () => readonly string[] = () => [],
-): OcNodeCollection {
-  const items = new Map<string, OcNode>();
-  const labels = {
-    rename: t('sidebar.fileActions.rename'), reveal: t('sidebar.fileActions.reveal'), delete: t('sidebar.fileActions.delete'),
-    confirmDeleteFile: (fileName: string) => t('sidebar.fileActions.confirmDeleteFile', { fileName }),
-    confirmDeleteSelected: (count: number) => t('sidebar.fileActions.confirmDeleteSelected', { count }),
-  };
-  const copies = [
-    { key: WORKSPACE_ENTRY_COPY_RELATIVE, title: t('sidebar.fileActions.copyRelativePath'), icon: 'mdiContentCopy' },
-    { key: WORKSPACE_ENTRY_COPY_ABSOLUTE, title: t('sidebar.fileActions.copyAbsolutePath'), icon: 'mdiContentCopy' },
-  ];
-  for (const [key, node] of files.items) {
-    if (hideDotFiles && node.label.startsWith('.')) continue;
-    const status = git?.get(key);
-    const writable = actions && node.renamable !== false;
-    // Selection changes must update both menus without rebuilding every row.
-    const commands = () => {
-      const keys = selected();
-      return workspaceEntryActions(node.label, keys.includes(key) ? keys.length : 1, labels);
-    };
-    items.set(key, {
-      ...node, renamable: writable,
-      get tail() {
-        const tail = node.tail ? Array.isArray(node.tail) ? [...node.tail] : [node.tail] : [];
-        if (writable && !node.tail) {
-          const { rename, trash } = commands();
-          tail.push(rename, trash);
-        }
-        if (status) tail.push(status);
-        return tail.length ? tail : undefined;
-      },
-      contextActions: actions ? () => {
-        const { rename, reveal, divider, trash } = commands();
-        return writable ? [rename, reveal, ...copies, divider, trash] : [reveal, ...copies];
-      } : node.contextActions,
-    });
-  }
-  const visible = (keys: readonly string[]) => keys.filter(key => items.has(key));
-  return {
-    items, rootKeys: visible(files.rootKeys),
-    children: new Map([...files.children].map(([key, keys]) => [key, visible(keys)])),
-  };
 }
 
 const lists = ['opened-editors', 'project-management', 'project-files'] as const;
@@ -107,10 +62,10 @@ export function Explorer(props: FrameProps) {
     return path ? resolveWorkspacePath(store.project(), path) : '';
   });
   const selected = signal<string[]>(activePath() ? [activePath()] : []);
-  const managementSelected = () => {
-    const path = relativeWorkspacePath(store.project(), activePath());
-    return path && management().items.has(path) ? [path] : [];
-  };
+  const management = computed(() => projectManagement(project(), ports.projectPackages?.(), !!ports.fileAction, !!ports.addProjectPackage));
+  const managementSelected = computed(() => management().items.has(activePath()) ? [activePath()] : []);
+  const closedGroups = signal(new Set<string>());
+  const openGroups = computed(() => [...management().children.keys()].filter(key => !closedGroups().has(key)));
   const hideDotFiles = computed(() => store.state().settings.hideDotFiles);
   const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, hideDotFiles(), selected));
   const session = computed(() => JSON.stringify([project(), shell.current()?.id, activePath()]));
@@ -145,16 +100,6 @@ export function Explorer(props: FrameProps) {
     // A watcher refresh can invalidate search results without changing the query.
     ports.files?.();
     void shell.run(ports.loadProjectTree);
-  });
-  const management = computed<OcNodeCollection>(() => {
-    const names = ['project.json', 'locale.json', 'fonts/fonts.json', 'icons', 'blocks/blocks.json', 'packages'];
-    const rootKeys = names.map(name => '.opencard/' + name);
-    const items = new Map<string, OcNode>();
-    for (const path of rootKeys) {
-      const { labelKey, icon, iconTone } = resolveEditorType(path, store.project());
-      items.set(path, { label: t(labelKey), visual: { type: 'icon', icon, iconTone } });
-    }
-    return { items, rootKeys, children: new Map() };
   });
   // A tab change clones workspace data. Keep the focused tree row alive for activation.
   const expanded = computed(() => expandedDirectories(store.project(), store.workspace().expandedDirectories), {
@@ -225,6 +170,11 @@ export function Explorer(props: FrameProps) {
       landing: { targetKey: plan.directory === project() ? null : plan.directory, position: 'inside' },
     };
   };
+  const externalDrop = (event: OcNodeExternalDropEvent) => {
+    const plan = projectMovePlan({ ...event, keys: [] });
+    if (typeof plan === 'string') shell.notifications.notifyWarning(t('app.notifications.externalDropRejected'));
+    else void shell.importFiles(event.payload, plan.directory);
+  };
   const creationFolder = () => {
     const entry = selected()[0];
     if (!entry || !files().items.has(entry)) return '';
@@ -275,9 +225,14 @@ export function Explorer(props: FrameProps) {
     void shell.run(() => ports.expand?.(key, open));
   };
   let beginRename: ((key: string) => void) | undefined;
-  const entryAction = (actionKey: string, key: string) => {
-    if (!files().items.has(key)) return;
-    const keys = selected().includes(key) ? selected() : [key];
+  let renamePackage: typeof beginRename;
+  const entryAction = (actionKey: string, key: string, managed = false) => {
+    if (!(managed ? management() : files()).items.has(key)) return;
+    if (managed && actionKey === addPackage) {
+      if (ports.addProjectPackage) void shell.exclusive(ports.addProjectPackage);
+      return;
+    }
+    const keys = !managed && selected().includes(key) ? selected() : [key];
     if (actionKey === WORKSPACE_ENTRY_COPY_ABSOLUTE || actionKey === WORKSPACE_ENTRY_COPY_RELATIVE) {
       const paths = actionKey === WORKSPACE_ENTRY_COPY_ABSOLUTE ? keys : keys.map(path => relativeWorkspacePath(project(), path));
       shell.bridge.copyText?.(paths.join('\n'));
@@ -285,7 +240,7 @@ export function Explorer(props: FrameProps) {
     }
     const action = explorerAction(actionKey);
     if (action === 'trash') void shell.trashEntries(keys);
-    else if (action === 'rename') { if (keys.length === 1) beginRename?.(key); }
+    else if (action === 'rename') { if (keys.length === 1) (managed ? renamePackage : beginRename)?.(key); }
     else if (action) void fileAction(action, key);
   };
   const fileAction = async (action: WorkspaceFileAction, key: string, name?: string) => {
@@ -319,7 +274,17 @@ export function Explorer(props: FrameProps) {
       {section('opened-editors', t('sidebar.openedEditors'), () => <EditorTabs shell={shell} filter={openedFilter() ?? ''} />)}
       {!!project() && section('project-management', t('sidebar.projectManagement'), () =>
         <OcTree testID="project-management-tree" fill data={management()} selectedKeys={managementSelected()}
-          selectionMode="single" activationMode="none"
+          selectionMode="single" activationMode="none" expandedKeys={openGroups()}
+          registerApi={api => { renamePackage = api.beginRename; }}
+          onExpansionChange={({ key, expanded }) => {
+            const next = new Set(closedGroups());
+            if (expanded) next.delete(key); else next.add(key);
+            closedGroups.set(next);
+          }}
+          externalDrop={!!ports.importFiles} onExternalDrop={externalDrop}
+          onExternalDragState={active => shell.externalDropOverTree.set(active)}
+          onAction={({ key, actionKey }) => entryAction(actionKey, key, true)}
+          onRenameCommit={({ key, name }) => void fileAction('rename', key, name)}
           onSelectionChange={({ selectedKeys: [key] }) => {
             if (key && management().items.has(key)) void shell.openPreviewFile(key);
           }} />)}
@@ -328,11 +293,7 @@ export function Explorer(props: FrameProps) {
         externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}
         dropRule={projectDropRule}
-        onExternalDrop={event => {
-          const plan = projectMovePlan({ ...event, keys: [] });
-          if (typeof plan === 'string') shell.notifications.notifyWarning(t('app.notifications.externalDropRejected'));
-          else void shell.importFiles(event.payload, plan.directory);
-        }}
+        onExternalDrop={externalDrop}
         selectedKeys={selected()} expandedKeys={expanded()} selectionMode="multiple" activationMode="double-click"
         placeholder={t(filter()?.trim() ? 'app.menu.filterEmpty' : 'sidebar.emptyProject')} onClearFilter={() => filter.set(null)}
         registerApi={api => { beginRename = api.beginRename; }}

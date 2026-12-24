@@ -1,11 +1,12 @@
 import { signal, View } from 'nsh';
+import { OcNativeCover } from 'opencard-native';
 import type { OcIconSize } from '../base/OcIcon';
 import type { OcViewProps } from '../base/control';
 import { OcVisual } from '../base/OcVisual';
-import type { OcNodeVisual } from './ocNode';
+import type { OcNode } from './ocNode';
 
 export interface OcCoverProps extends OcViewProps {
-  visual?: OcNodeVisual | null;
+  visual?: OcNode['cover'] | null;
   label?: string;
   size?: OcIconSize;
 }
@@ -23,7 +24,8 @@ export function OcCover(props: OcCoverProps) {
   };
   const visual = () => {
     const v = displayed();
-    if (!v || v.type === 'icon') return v;
+    if (!v || v.type === 'frame') return null;
+    if (v.type === 'icon') return v;
     return v.type === 'image' ? { type: 'image' as const, src: v.src, label: v.label }
       : { type: 'style' as const, style: v.style, label: v.label };
   };
@@ -36,7 +38,8 @@ export function OcCover(props: OcCoverProps) {
     ref={props.ref} style={[{
       width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
     }, props.style]}>
-    {visual() ? <OcVisual visual={visual()!} label={props.label} size={props.size ?? 'lg'}
+    {props.visual?.type === 'frame' ? <OcNativeCover testID="native-cover" frame={props.visual.frame} /> :
+      visual() ? <OcVisual visual={visual()!} label={props.label} size={props.size ?? 'lg'}
       onImageError={() => { if (props.visual?.type === 'image') brokenSrc.set(props.visual.src); }}
       style={fill() ? { width: '100%', height: '100%', objectFit: fit() } : undefined} /> : null}
   </View>;

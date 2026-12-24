@@ -1,0 +1,92 @@
+import { expect, open, test } from 'nsh/test';
+import { imageUrl } from './nativeFiles';
+
+test('Project management: expand archives, preview the directory and rename a package without changing its coordinate', async () => {
+  const app = await open('./ExplorerDropTestApp.tsx', {
+    platform: 'windows', width: 1440, height: 1200, host: { params: { packages: true } },
+  });
+  const tree = 'id:project-management-tree >> ';
+  const label = (text: string) => tree + 'text:' + text;
+  const opened = 'id:opened:.opencard/packages';
+  await app.waitFor(label('包'), { timeout: 15000 });
+  await app.waitFor(label('custom.ocpack'));
+  const nodes = app.layoutTree();
+  for (const node of nodes) nodes.push(...node.children);
+  const directory = nodes.find(node => node.testID?.endsWith('/.opencard/packages') && node.testID.startsWith('tree-row:'))?.testID;
+  const row = (suffix = '') => tree + 'id:' + directory + suffix + ' >> role:treeitem';
+  expect(app.accessibility(row())?.expanded).toBe(true);
+  expect(app.shows(label('alice/icons@1.2.0'))).toBe(true);
+  expect(app.shows(label('bad.OCPACK'))).toBe(true);
+  expect(app.count(label('skip.ocpack'))).toBe(0);
+  expect(app.count(label('notes.txt'))).toBe(0);
+  const icon = row() + ' >> id:tree-icon';
+  const box = app.layout(icon)!;
+  const count = app.layout(icon + ' >> id:tree-child-count')!;
+  expect(Math.abs(count.height - 11) <= 1).toBe(true);
+  expect(Math.abs(count.y - box.y + 6) <= 1).toBe(true);
+  expect(Math.abs(count.x + count.width - box.x - box.width - 9) <= 1).toBe(true);
+  await app.press(icon);
+  await app.waitUntil(() => app.count(label('custom.ocpack')) === 0);
+  expect(app.accessibility(row())?.expanded).toBe(false);
+  expect(app.count(opened)).toBe(0);
+  await app.press(icon);
+  await app.waitFor(label('custom.ocpack'));
+  expect(app.count(opened)).toBe(0);
+  await app.press(label('包'));
+  await app.waitFor(opened);
+  expect(app.accessibility(row())?.selected).toBe(true);
+  expect(app.shows('id:package-album >> text:custom.ocpack')).toBe(true);
+  expect(app.texts('id:package-inspector').join('')).toContain('Real package');
+  await app.waitFor('id:package-album >> id:native-cover');
+  await app.waitFor('id:package-inspector >> id:native-cover');
+  expect(app.count('id:resource-dock-left')).toBe(0);
+  expect(app.layout('id:resource-dock-right')?.width).toBe(280);
+  await app.keyboard.press('left');
+  await app.waitUntil(() => app.count(label('custom.ocpack')) === 0);
+  await app.keyboard.press('right');
+  await app.waitFor(label('custom.ocpack'));
+  await app.press(label('custom.ocpack'));
+  await app.waitFor(opened + '/custom.ocpack');
+  expect(app.accessibility(row('/custom.ocpack'))?.selected).toBe(true);
+  expect(app.shows('Real package')).toBe(true);
+  await app.waitFor('id:editor:0 >> id:native-cover');
+  expect(app.count(opened)).toBe(0);
+  await app.rightClick(label('custom.ocpack'));
+  expect(app.menu()?.map(item => item.label).slice(0, 4)).toEqual(['重命名', '在文件管理器中显示', '复制相对路径', '复制绝对路径']);
+  await app.chooseMenuItem('重命名');
+  await app.waitFor(tree + 'id:tree-rename');
+  await app.keyboard.press('x');
+  expect(app.value(tree + 'id:tree-rename')).toBe('x.ocpack');
+  await app.keyboard.press('Enter');
+  await app.waitFor(opened + '/x.ocpack');
+  await app.waitFor(label('x.ocpack'));
+  expect(app.accessibility(row('/x.ocpack'))?.selected).toBe(true);
+  expect(app.count(label('custom.ocpack'))).toBe(0);
+  expect(app.shows(label('alice/icons@1.2.0'))).toBe(true);
+  await app.press(label('包'));
+  await app.waitFor(opened);
+  await app.keyboard.press('down');
+  await app.keyboard.press('down');
+  expect(app.accessibility(row())?.selected).toBe(true);
+  await app.keyboard.press('Enter');
+  await app.waitFor(opened + '/x.ocpack');
+}, 60000);
+
+test('Project management: dropping onto a package copies beside the archive and never overwrites it', async () => {
+  const app = await open('./ExplorerDropTestApp.tsx', {
+    platform: 'windows', width: 1440, height: 1200, host: { params: { packages: true } },
+  });
+  const file = 'id:project-management-tree >> text:custom.ocpack';
+  await app.waitFor(file, { timeout: 15000 });
+  const nodes = app.layoutTree();
+  for (const node of nodes) nodes.push(...node.children);
+  const row = nodes.find(node => node.testID?.startsWith('tree-row:') && node.testID.endsWith('/custom.ocpack'));
+  const archive = row!.testID!.slice('tree-row:'.length);
+  await app.dropFiles(file, [imageUrl(archive)]);
+  await app.waitFor('已复制 1 个项目到该文件夹。');
+  await app.waitFor('id:project-management-tree >> text:custom (2).ocpack');
+  expect(app.shows(file)).toBe(true);
+  expect(app.count('id:project-management-tree >> text:alice/icons@1.2.0')).toBe(1);
+  expect(app.count('id:project-tree >> text:custom.ocpack')).toBe(0);
+  expect(app.count('id:opened:.opencard/packages/custom.ocpack')).toBe(0);
+}, 60000);

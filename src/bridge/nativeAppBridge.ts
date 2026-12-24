@@ -9,7 +9,7 @@ import { createFeedbackReceiptStore } from '../features/feedback/feedbackReceipt
 import type { FeedbackReceiptRecord } from '../features/feedback/feedbackReceipts';
 import { pathIdentity, resolveWorkspacePath, relativeWorkspacePath } from '../features/workspace/workspacePaths';
 import { resolveEditorType } from '../features/workspace/editorResolver';
-import { t } from '../foundation/i18n';
+import { getLocale, t } from '../foundation/i18n';
 import { createUserLocales } from './nativeLocales';
 import { basename, entries, explorer, importPackage, join, localPath, normalize, projectRoot, recentSnapshot,
   tabFor, templates } from './nativeFiles';
@@ -21,6 +21,8 @@ import { nativeExports } from './nativeExports';
 
 interface Envelope {
   lane: string; kind: string; path: string; jobId: string; completed: string; total: string;
+  paths?: readonly { path: string }[];
+  needsFullRescan?: boolean;
 }
 interface Desktop { home: string; icons: string; notes: string }
 
@@ -63,7 +65,28 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
   const locales = createUserLocales(ws, join(home, 'locales'), () => settings().language);
   const cache = signal<SettingsCacheUsage | undefined>(undefined);
   const fonts = signal<string[]>([]);
-  const refresh = () => { if (root()) { tree.refresh(); git.refresh(); } };
+  const refresh = (batches: readonly Envelope[]) => {
+    if (!root()) return;
+    const full = batches.some(e => e.needsFullRescan || !e.paths?.length);
+    tree.refresh(full ? undefined : batches.flatMap(e => e.paths!.map(change => change.path)));
+    git.refresh();
+  };
+  async function addPackage(path?: string) {
+    const current = tree.captureProject();
+    if (!current()) return;
+    const picked = path ?? await FileDialog.openFile({
+      title: t('packageManager.add'), filters: [{ name: 'OpenCard', extensions: ['ocpack'] }],
+    });
+    if (!picked) return;
+    const source = normalize(picked);
+    try {
+      if (await tree.installProjectPackage(source, current) && current()) {
+        shell.notifications.notifySuccess(t('packageManager.added', { name: basename(source) }));
+      }
+    } catch (error) {
+      if (current()) shell.notifications.notifyAppError('OC-E3016', { path: source, error }, getLocale());
+    }
+  }
   let receive: ((uris: readonly string[]) => void) | undefined;
   const pending: string[] = [];
   const send = (uris: string[]) => {
@@ -75,10 +98,12 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     persistence: storage.persistence, templates: catalog.host, tasks: exports.tasks,
     workspace: {
       files: tree.files, expand: tree.expand, fileAction: tree.fileAction, loadProjectTree: tree.loadProjectTree,
+      projectPackages: tree.projectPackages,
+      addProjectPackage: () => addPackage(),
       moveEntry(from, to) {
         const next = docs.moveEntry(shell.store.workspace(), from, to);
         shell.store.updateWorkspace(() => next);
-        tree.reset(next.expandedDirectories);
+        tree.reset(next.expandedDirectories, [from, to]);
       },
       session: docs.session, editorCommand: docs.editorCommand, release: docs.release,
       newDocument: docs.newDocument,
@@ -98,7 +123,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         // Keep the draft's unique id through close review and across split views.
         if (!tab.path || tab.id !== tab.path) saved.id = tab.id;
         docs.bindCard(tab, saved);
-        if (root()) void shell.run(tree.refresh);
+        if (root()) void shell.run(() => tree.refresh([destination]));
         return saved;
       },
       gitPanel: git.Panel, gitStatus: git.gitStatus, branch: git.branch,
@@ -145,7 +170,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       exports.selected.set('');
       git.activate();
       const state = findProjectWorkspaceState(shell.store.state().projects.workspaces, path);
-      tree.reset(state?.expandedDirectories ?? []);
+      tree.reset(state?.expandedDirectories ?? [], 'activated');
       const config = join(path, '.opencard/project.json');
       let name = basename(path);
       try { if (ws.fileKind(config)) name = JSON.parse(ws.readProjectConfig()).name || name; }
@@ -185,10 +210,11 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
         return;
       }
       if (kind === 'file' && /\.ocpack$/i.test(first)) {
-        const project = root();
-        await importPackage(ws, first, project ? join(project, '.opencard/packages') : join(home, 'packages'));
-        if (project) tree.refresh();
-        else shell.route.set('create-project');
+        if (root()) await addPackage(first);
+        else {
+          await importPackage(ws, first, join(home, 'packages'));
+          shell.route.set('create-project');
+        }
         return;
       }
       const path = kind === 'directory' ? first : root() && relativeWorkspacePath(root(), first)
@@ -263,7 +289,8 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
       const batch: Envelope[] = JSON.parse(raw);
       const open = batch.filter(e => e.kind === 'openRequest').map(e => e.path);
       if (open.length && !temporary) send(open);
-      if (batch.some(e => e.lane === 'pathBatch')) await shell.run(refresh);
+      const batches = batch.filter(e => e.lane === 'pathBatch');
+      if (batches.length) await shell.run(() => refresh(batches));
       for (const item of batch) {
         if (item.lane === 'latestProgress') exports.progress(item.jobId, item.completed, item.total);
       }

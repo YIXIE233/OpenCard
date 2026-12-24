@@ -5,16 +5,18 @@ import type { EditorTab } from '../features/app-state';
 import type { ProjectTemplate, ProjectTemplateHost } from '../features/project-templates';
 import { builtinTemplates, isProjectCoverPath, parseProjectTemplateManifest, TUTORIAL_TEMPLATE_KEY } from '../features/project-templates';
 import { resolveEditorType } from '../features/workspace/editorResolver';
-import { copyEntriesIntoDirectory } from '../features/workspace/workspaceController';
+import { copyEntriesIntoDirectory, findAvailableEntryName } from '../features/workspace/workspaceController';
 import type { WorkspaceCopyResult, WorkspaceExplorerPorts } from '../features/workspace/workspaceController';
 import { buildWorkspaceTreeData } from '../features/workspace/workspaceTree';
 import type { WorkspaceDirectoryBatch, WorkspaceDirectoryEntry } from '../features/workspace/workspaceTree';
 import {
   getPathBasename as basename, getPathDirectory as dirname, isManagedWorkspacePath, isProjectIndexSkippedPath, isValidEntryName,
-  joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
+  isSameOrDescendantIdentity, joinWorkspacePath as join, normalizeWorkspacePath as normalize,
+  relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
 } from '../features/workspace/workspacePaths';
 import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
 import { publishAppOutput } from '../features/logging/appOutput';
+import { inspectPackage, projectPackageCatalog } from './nativePackages';
 
 export { basename, dirname, join, normalize };
 
@@ -93,7 +95,9 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   const failedDirs = new Map<string, string>();
   const revision = signal(0);
   const tree = computed(() => { revision(); return build(); });
+  const catalog = projectPackageCatalog(ws);
   let seq = 0;
+  let projectEpoch = 0;
   let generation = 0;
   let indexing: Promise<void> | undefined;
   let disposed = false;
@@ -161,8 +165,14 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   function loadProjectTree() {
     if (!disposed && root()) return indexing ??= indexUnread(root(), generation);
   }
-  function dispose() { disposed = true; }
-  function refresh() {
+  function dispose() { disposed = true; catalog.clear(); }
+  // Capture before opening a native picker: reopening the same folder creates a different project.
+  function captureProject() {
+    const project = root();
+    const epoch = projectEpoch;
+    return () => !disposed && !!project && epoch === projectEpoch && project === root();
+  }
+  function refresh(changes?: readonly string[] | 'activated') {
     ++generation;
     indexing = undefined;
     folders.clear();
@@ -170,16 +180,27 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     if (root()) {
       load(root());
       for (const dir of expanded) if (ws.fileKind(dir) === 'directory') load(dir);
+      const dir = join(root(), '.opencard/packages');
+      // The management tree is independent of dot-file visibility and the file tree's expanded keys.
+      if (changes === 'activated') void catalog.reload(root(), false);
+      else if (!changes || changes.some(path => {
+        const key = resolveWorkspacePath(root(), path);
+        return isSameOrDescendantIdentity(key, dir) || isSameOrDescendantIdentity(dir, key);
+      })) {
+        void catalog.reload(root(), true);
+      }
     }
     revision.update(n => n + 1);
   }
-  function reset(dirs: readonly string[]) {
+  function reset(dirs: readonly string[], changes?: readonly string[] | 'activated') {
+    if (!changes || changes === 'activated') ++projectEpoch;
+    if (changes === 'activated' || !root()) catalog.clear();
     expanded.clear();
     for (const dir of dirs) {
       const path = resolveWorkspacePath(root(), dir);
       if (relativeWorkspacePath(root(), path)) expanded.add(path);
     }
-    refresh();
+    refresh(changes);
   }
   function expand(path: string, open: boolean) {
     if (open) { expanded.add(path); load(path); }
@@ -197,12 +218,12 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
         const trimmed = name?.trim();
         if (!trimmed || trimmed === basename(key)) return;
         if (!isValidEntryName(trimmed)) throw new Error('Invalid entry name');
-        reset(rename(relativeWorkspacePath(root(), key)!, trimmed));
+        reset(rename(relativeWorkspacePath(root(), key)!, trimmed), [key]);
         return join(dirname(key), trimmed);
       }
       ws.trashPath(key);
       for (const dir of expanded) if (relativeWorkspacePath(key, dir) !== null) expanded.delete(dir);
-      refresh();
+      refresh([key]);
       return;
     }
     const op = { 'new-text': 'create', 'new-markdown': 'create', 'new-open-card': 'create-card',
@@ -214,7 +235,7 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     let file = join(dir, name);
     for (let i = 2; ws.fileKind(file); ++i) file = join(dir, stem + ' ' + i + suffix);
     ws.fileAction(op, file, action === 'new-open-card' ? name : '');
-    refresh();
+    refresh([file]);
     return file;
   }
   const copyPorts: WorkspaceExplorerPorts = {
@@ -236,8 +257,13 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   };
   async function importFiles(uris: readonly string[], dir: string) {
     const project = root();
+    const current = captureProject();
     if (!project || resolveWorkspacePath(project, dir) !== dir || relativeWorkspacePath(project, dir) === null
-      || isManagedWorkspacePath(project, dir) || ws.fileKind(dir) !== 'directory') return;
+      || ws.fileKind(dir) !== 'directory') return;
+    // A drop on an archive lands beside it. The package folder itself still cannot be renamed,
+    // trashed or used as a direct drop target by the tree's planner.
+    if (isManagedWorkspacePath(project, dir)
+      && (dir !== join(project, '.opencard/packages') || ws.fileKind(dirname(dir)) !== 'directory')) return;
     const sources: string[] = [];
     const invalid: WorkspaceCopyResult['failed'] = [];
     for (const uri of uris) {
@@ -246,10 +272,33 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     }
     const result = await copyEntriesIntoDirectory(copyPorts, sources, dir);
     result.failed.push(...invalid);
-    if (root() === project && (result.added.length || result.failed.length)) refresh();
+    if (current() && (result.added.length || result.failed.length)) refresh([dir]);
     return result;
   }
-  return { files: tree, refresh, expand, reset, fileAction, importFiles, loadProjectTree, dispose };
+  async function installProjectPackage(source: string, current = captureProject()) {
+    if (!current()) return;
+    const project = root();
+    const name = basename(source);
+    if (!isValidEntryName(name) || !/\.ocpack$/i.test(name) || ws.fileKind(source) !== 'file') {
+      throw new Error('Invalid package source');
+    }
+    await inspectPackage(ws, source);
+    if (!current()) return;
+    const meta = join(project, '.opencard');
+    const dir = join(meta, 'packages');
+    for (const path of [meta, dir]) {
+      const kind = ws.fileKind(path);
+      if (kind && kind !== 'directory') throw new Error('Invalid package directory');
+    }
+    const target = join(dir, await findAvailableEntryName(copyPorts, dir, name));
+    if (!current()) return;
+    ws.fileAction('mkdir', dir, '');
+    ws.fileAction('copy-new', target, source);
+    refresh([target]);
+    return target;
+  }
+  return { files: tree, refresh, expand, reset, fileAction, importFiles, loadProjectTree, dispose,
+    projectPackages: catalog.snapshot, captureProject, installProjectPackage };
 }
 
 export async function importPackage(ws: OcWorkspaceSession, path: string, folder: string) {

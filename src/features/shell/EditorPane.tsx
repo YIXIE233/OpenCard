@@ -13,6 +13,7 @@ import type { FrameProps } from './WorkbenchLayout';
 interface PaneProps extends FrameProps { pane: number }
 
 function editorTitle(tab: EditorTab) {
+  if (tab.editorId === 'package-manager') return t('packageManager.title');
   const name = tab.editorId === 'card-designer' ? tab.title.replace(/\.ocdocument$/i, '') : tab.title;
   if (!detachedCard(tab)) return name;
   return t(tab.path ? 'sidebar.editorTitles.external' : 'sidebar.editorTitles.draft', { name });
@@ -52,6 +53,7 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
     const suffix = (sidebar && split() ? 'opened' : pane) + ':' + id;
     let node: ViewRef | null = null;
     const active = () => group()?.active === id;
+    const splitTitle = () => detachedCard(tab) || tab.editorId === 'package-manager' ? editorTitle(tab) : tab.title;
     const dirty = () => shell.ports.session?.(id)?.dirty;
     const select = () => {
       shell.activateTab(id, pane);
@@ -123,12 +125,12 @@ export function EditorTabs(props: FrameProps & { pane?: number; filter?: string 
           {(active() || hover() === id || focus() === id) && closeButton()}
         </>} /> : <>
         <View testID={'activate:' + suffix} focusable role="button"
-          accessibilityLabel={detachedCard(tab) ? editorTitle(tab) : tab.title} accessibilityState={{ selected: active() }}
+          accessibilityLabel={splitTitle()} accessibilityState={{ selected: active() }}
           onPress={select} captureKeys={['enter', 'space', 'shift+f10']}
           onKeyDown={event => { if (event.key === 'F10') menu.triggerAt(node, options, action); else select(); }}
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.number('space-2xs'), flexShrink: 1, height: 32 }}>
           {pinned && <OcIcon name="mdiPin" size="sm" />}
-          <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{detachedCard(tab) ? editorTitle(tab) : tab.title}</OcText>
+          <OcText truncate size="sm" tone={active() ? 'default' : 'muted'}>{splitTitle()}</OcText>
           {dirty() && <OcText testID={'dirty:' + suffix} tone="accent">●</OcText>}
         </View>
         {closeButton()}

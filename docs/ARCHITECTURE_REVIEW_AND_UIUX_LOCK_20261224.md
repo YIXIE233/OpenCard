@@ -99,6 +99,19 @@
 
 - 同次串行复测：Rust workspace **391/391**，普通 NSH headless **367/367**，Windows development host `explorerDrop` + `project-lifecycle` **8/8** 及 `Tree creation:` **1/1**；`nsh check --offline`、`check-arch`（0 violations）通过。
 
+### 3.4 项目管理 → 包 → 归档预览、改名与移除
+
+- 原版依据：`useWorkbenchFileTree.ts`、`createWorkbenchPage.ts`、`projectResourceEnvironment.ts`、`OcTree.vue`、`OcTreeRow.vue`、`PackageManagerEditor.vue` 和 `OcAlbum.vue`。包目录图标只展开/收起；按文字打开目录预览。归档单击更新检查器，双击打开对应文件。删除通过菜单二次确认；坏包仍可定位与移除。移除了原版不存在的全局安装按钮和检查器删除入口。
+- 原测试按“包”可能点到图标，查到按钮也不代表能按：曾量到相册卡片只有 2 DIP 高。现分别检查热区、卡片宽高/间距、按键、菜单取消、重复与损坏归档。真实临时项目另验重命名保持坐标、同名导入不覆盖、选中及打开路径同步。
+- Rust 环境按直属文件建立挂载与只读目录快照，坏包单独记录原因。管理树、相册和清单共享目录，不在 TS 重扫。相册按内容共享封面，检查器借用；独立清单持有自己的 lease。SVG 复用 Rust 画笔，逐张解码，卸载回收已挂载与迟到的帧。选择文件前捕获项目身份，同路径重开后不复制也不提示成功。读取失败走原版 `OC-E3016`。
+- 该阶段 Rust workspace **392/392**、普通 headless **375/375**。补上目录选择器身份和通知后，包/文件/通知定向 **10/10**。Windows 四文件首轮 **19/20**，多选冲突场景超出 30 秒，未改断言或时限，单跑 **1/1**（22.8 秒），四文件串行复跑 **20/20**（该场景 22.7 秒）；另跑 `Tree creation:` 和 `Explorer geometry:` 各 **1/1**。开发宿主不等价于正式安装包与系统选择器、拖放、回收站；封面挂载不是像素签收。保留系统字体、View 文本和 NSH diff controller 警告记录。
+
+### 3.5 Windows 浅色教程：初始文档静态对拍（未通过）
+
+1. Windows 150%，执行 `nsh test --offline --target windows --headless --filter "Explorer geometry:" App.e2e.test.tsx`。1440×900 DIP、无附加资源包、关闭动效、未点选图层。
+2. 执行 `python tools/windows_qa.py artifacts/qa --explorer-reference artifacts/parity/win11/orig-initial.png`。只读原版证据来自 `scenes.txt` 的 `png initial`（原版 UI + 模拟 IPC）；不是之后点击“数字”的 `png designer`。工具检查 DOM 元数据和 2160×1350 物理网格，不缩放/平移/遮罩，任一 RGB 差异返回 1。相同 PNG 对照返回 0，选中图层的参考被拒绝。
+3. 五组侧栏几何通过。原来树行把未指定的 labelFont 写成 undefined，覆盖主题字体栈。按原版只在确实指定时覆盖，文件名墨迹右边界回到原版的 x=339（不含该列），文件区差异从 3097 降到 2712，侧栏从 10147 降到 **9762/565020**。整帧仍有 **1179577/2916000** 个 RGB 像素不同，含中文笔画、设计器两侧面板、图标、动作和缩放等。分区有包含关系，不累加；差异数量不是完成率。未验证原版真实 IPC、动效关键帧和跨平台观感。
+
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
 每一项必须有四个字段：**起点、动作轨迹、可见/可操作结果、回归证据**。只做静态截图不算完成；只做 headless 不算视觉完成。
