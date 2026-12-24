@@ -1,6 +1,7 @@
 //! Project lifecycle: open/close, file watching, directory pagination.
 
 use super::{OcWorkspaceSession, ProjectState};
+use nsh_core::prelude::{Instance, JsObject};
 use oc_host::{
     OcPackMmapVfs,
     project_directory::DirectoryScans,
@@ -9,6 +10,53 @@ use oc_host::{
 use oc_workspace::{AddressAdapter, PathChangeKind, ProjectResourceEnv, is_project_contained};
 use serde_json::json;
 use std::path::{Path, PathBuf};
+
+#[derive(JsObject)]
+pub struct ProjectIndexEntry {
+    pub name: String,
+    pub is_directory: bool,
+    pub is_file: bool,
+    pub is_symlink: bool,
+}
+
+#[derive(JsObject)]
+pub struct ProjectIndexPage {
+    pub entries: Vec<ProjectIndexEntry>,
+    pub done: bool,
+}
+
+pub(super) async fn index_page(
+    this: Instance<OcWorkspaceSession>,
+    path: String,
+    request_id: String,
+) -> Result<ProjectIndexPage, String> {
+    // Keep only this project's cursor store alive while the filesystem blocks.
+    let (root, scans, epoch) = this.with(|s| s.project_ref().map(|p| (p.root.clone(), p.scans.clone(), p.epoch)))?;
+    let batch = tokio::task::spawn_blocking(move || {
+        let dir = resolve_directory(&root, &path)?;
+        scans
+            .read_project_directory(dir, &request_id, false)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if this.with(|s| s.project_ref().map(|p| p.epoch))? != epoch {
+        return Err("Project changed while reading a directory".into());
+    }
+    Ok(ProjectIndexPage {
+        entries: batch
+            .entries
+            .into_iter()
+            .map(|entry| ProjectIndexEntry {
+                name: entry.name,
+                is_directory: entry.is_directory,
+                is_file: entry.is_file,
+                is_symlink: entry.is_symlink,
+            })
+            .collect(),
+        done: batch.done,
+    })
+}
 
 impl OcWorkspaceSession {
     /// Borrow the open project state or explain why there is none.

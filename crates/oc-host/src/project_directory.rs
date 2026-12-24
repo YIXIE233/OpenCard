@@ -33,7 +33,7 @@ pub struct DirectoryBatch {
     pub done: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DirectoryScans(Arc<Mutex<HashMap<String, Arc<Mutex<DirectoryCursor>>>>>);
 
 struct DirectoryCursor {

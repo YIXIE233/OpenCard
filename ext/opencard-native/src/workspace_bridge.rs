@@ -273,6 +273,15 @@ impl OcWorkspaceSession {
         self.read_project_directory_sync(&path, &request_id, include_child_counts)
     }
 
+    /// Read a page for an unexpanded folder off the UI thread, without probing child counts.
+    pub async fn read_project_index_page(
+        this: Instance<Self>,
+        path: String,
+        request_id: String,
+    ) -> Result<project::ProjectIndexPage, String> {
+        project::index_page(this, path, request_id).await
+    }
+
     /// Cancel a paged directory scan by request id.
     pub fn cancel_project_directory(&mut self, request_id: String) -> Result<String, String> {
         self.cancel_project_directory_sync(&request_id)

@@ -358,6 +358,32 @@ fn project_directory_pages_in_256_entry_batches() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[tokio::test]
+async fn index_pages_share_only_the_current_projects_cursor() {
+    let root = tempfile::tempdir().unwrap();
+    let sub = root.path().join("many");
+    fs::create_dir(&sub).unwrap();
+    for index in 0..257 {
+        fs::write(sub.join(format!("f{index:03}.txt")), "x").unwrap();
+    }
+    let session = Instance::new(session_with_project(root.path()));
+    let read = || OcWorkspaceSession::read_project_index_page(session.clone(), "many".into(), "filter".into());
+    let first = read().await.unwrap();
+    assert!(!first.done);
+    assert_eq!(first.entries.len(), 256);
+    assert!(first.entries[0].is_file);
+    assert_eq!(first.entries[0].name, "f000.txt");
+    let second = read().await.unwrap();
+    assert!(second.done);
+    assert_eq!(second.entries.len(), 1);
+    assert_eq!(second.entries[0].name, "f256.txt");
+    assert!(!read().await.unwrap().done);
+    session.with_mut(|s| s.close_project_sync()).unwrap();
+    assert!(read().await.is_err());
+    session.with_mut(|s| s.open_project_sync(root.path().to_str().unwrap())).unwrap();
+    assert_eq!(read().await.unwrap().entries[0].name, "f000.txt");
+}
+
 #[test]
 fn pack_build_then_read_entry_round_trip() {
     let root = temp_root("pack");

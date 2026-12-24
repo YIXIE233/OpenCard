@@ -148,7 +148,6 @@ export function buildWorkspaceTreeData(input: WorkspaceTreeBuildInput): Workspac
       const icon = resolveWorkspaceEntryIcon(path, entry.isDirectory, expanded.has(path), root);
       const node: OcNode = {
         label: entry.name,
-        searchText: relative,
         visual: { type: 'icon', icon: icon.icon, iconTone: icon.tone },
         loading: input.loadingDirs.has(path),
         disabledReason: input.failedDirs.get(path),

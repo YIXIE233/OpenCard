@@ -74,7 +74,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     linuxRenderer: () => OpenCardNative.linuxRenderer(),
     persistence: storage.persistence, templates: catalog.host, tasks: exports.tasks,
     workspace: {
-      files: tree.files, expand: tree.expand, fileAction: tree.fileAction,
+      files: tree.files, expand: tree.expand, fileAction: tree.fileAction, loadProjectTree: tree.loadProjectTree,
       moveEntry(from, to) {
         const next = docs.moveEntry(shell.store.workspace(), from, to);
         shell.store.updateWorkspace(() => next);
@@ -279,6 +279,7 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
   }) : undefined;
   cleanup(() => {
     live = false;
+    tree.dispose();
     locales.dispose();
     stream.close();
     void Promise.all([loop, sample, exports.dispose(), shell.store.flush()]).finally(async () => {

@@ -83,6 +83,13 @@
 - NSH 定向 **65/65**（含上述四条的 headless 回放）；`nativeFiles.test.ts` 另从本地扩展读回源文件、已有同名文件和副本，核对特殊字符、换行、部分失败与受管目录拒绝。`sessions.test.ts` 核对 dirty 会话身份、相对路径、展开项及保存前后内容。Rust workspace **390/390**，`nsh check --offline` 与 `check-arch`（0 violations）通过。
 - 未验证：系统拖放过程中的边缘悬停（NSH enter 事件无坐标）、自动滚动和曲线预览关键帧；没有原版/NSH 同环境成对截图，不作视觉等价结论。
 
+### 3.2 项目树筛选 → 预览 → 清除筛选
+
+- 原版依据：`ShellSidebar.changeListFilter`、`useWorkbenchActions.loadProjectTree`、`projectStructure.isProjectIndexSkippedPath`、`useWorkbenchFileTree.createProjectEntryNode` 和 `nodeFilter.ts`。非空查询才补读，按名称匹配，搜索展开不写回用户展开列表。
+- 实测修复两项：未展开的 `cards/sub/leaf.txt` 原先搜不到；搜 `cards` 又因相对路径匹配而错误展开所有后代。现在用 `le?f.txt` 能打开预览，改搜目录名只显示该目录，清空后仍按原展开状态显示。
+- 复用项目目录游标和单一缓存；未展开目录由 Rust 后台分页、typed `ProjectIndexPage` 返回。重复查询复用同一任务；刷新、重开、卸载均使旧结果失效。验证跨 256 项分页、目录消失后继续、跳过根目录的 Git 与受管资源路径、保留包目录与嵌套用户目录。
+- Rust workspace **391/391**；`App.test.tsx` 与 `src` 全部 headless **362/362**；Windows development host `explorerDrop.test.tsx` **5/5**。首次并发运行出现启动/JS 超时，改为串行复测。筛选长流程实跑 35.1 秒，用例总时限设为 60 秒，未放宽单步断言。未做大项目性能基准或成对视觉验收。
+
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
 每一项必须有四个字段：**起点、动作轨迹、可见/可操作结果、回归证据**。只做静态截图不算完成；只做 headless 不算视觉完成。

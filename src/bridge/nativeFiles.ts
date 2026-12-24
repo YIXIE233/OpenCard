@@ -10,11 +10,12 @@ import type { WorkspaceCopyResult, WorkspaceExplorerPorts } from '../features/wo
 import { buildWorkspaceTreeData } from '../features/workspace/workspaceTree';
 import type { WorkspaceDirectoryBatch, WorkspaceDirectoryEntry } from '../features/workspace/workspaceTree';
 import {
-  getPathBasename as basename, getPathDirectory as dirname, isManagedWorkspacePath, isValidEntryName,
+  getPathBasename as basename, getPathDirectory as dirname, isManagedWorkspacePath, isProjectIndexSkippedPath, isValidEntryName,
   joinWorkspacePath as join, normalizeWorkspacePath as normalize, relativeWorkspacePath, resolveWorkspacePath, splitEntryName,
 } from '../features/workspace/workspacePaths';
 import type { WorkspaceFileAction as FileAction } from '../features/shell/ports';
 import { t } from '../foundation/i18n';
+import { publishAppOutput } from '../features/logging/appOutput';
 
 export { basename, dirname, join, normalize };
 
@@ -90,9 +91,13 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
   rename: (relative: string, name: string) => readonly string[]) {
   const expanded = new Set<string>();
   const folders = new Map<string, WorkspaceDirectoryEntry[]>();
+  const failedDirs = new Map<string, string>();
   const revision = signal(0);
   const tree = computed(() => { revision(); return build(); });
   let seq = 0;
+  let generation = 0;
+  let indexing: Promise<void> | undefined;
+  let disposed = false;
 
   function build() {
     return buildWorkspaceTreeData({
@@ -103,10 +108,12 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
         confirmDeleteFile: fileName => t('sidebar.fileActions.confirmDeleteFile', { fileName }),
         confirmDeleteSelected: count => t('sidebar.fileActions.confirmDeleteSelected', { count }),
       },
-      loadingDirs: new Set(), failedDirs: new Map(), hideDotFiles: !!root() && hideDotFiles(), selectedKeys: [], expandedKeys: [...expanded],
+      loadingDirs: new Set(), failedDirs, hideDotFiles: !!root() && hideDotFiles(), selectedKeys: [], expandedKeys: [...expanded],
     }).data;
   }
   function load(dir: string) {
+    const relative = relativeWorkspacePath(root(), dir);
+    if (relative === null || isProjectIndexSkippedPath(relative)) return;
     const id = 'explorer-' + (++seq);
     const children: WorkspaceDirectoryEntry[] = [];
     try {
@@ -116,10 +123,57 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
         if (batch.done) break;
       }
       folders.set(dir, children);
+      failedDirs.delete(dir);
     } finally { ws.cancelProjectDirectory(id); }
   }
+  // Search warms the existing directory cache, never the user's expanded-directory list.
+  async function indexUnread(project: string, epoch: number) {
+    const current = () => !disposed && epoch === generation && root() === project;
+    const queue = [project];
+    let changed = false;
+    for (const dir of queue) {
+      if (!current()) return;
+      if (!folders.has(dir)) {
+        const id = 'explorer-' + (++seq);
+        const children: WorkspaceDirectoryEntry[] = [];
+        try {
+          for (;;) {
+            const page = await ws.readProjectIndexPage(dir, id);
+            if (!current()) return;
+            children.push(...page.entries.filter(entry => !entry.isSymlink && entry.name !== '.git'));
+            if (page.done) break;
+          }
+          // An explicit expand may already have supplied a more recent listing.
+          if (!folders.has(dir)) folders.set(dir, children);
+        } catch (error) {
+          if (!current()) return;
+          if (!folders.has(dir)) {
+            failedDirs.set(dir, String(error));
+            publishAppOutput({ severity: 'error', message: 'OC-E2005 ' + dir + ': ' + String(error) });
+          }
+        } finally {
+          if (!disposed && root() === project) ws.cancelProjectDirectory(id);
+        }
+        changed = true;
+      }
+      for (const entry of folders.get(dir) ?? []) {
+        if (!entry.isDirectory) continue;
+        const path = join(dir, entry.name);
+        const relative = relativeWorkspacePath(project, path);
+        if (relative && !isProjectIndexSkippedPath(relative)) queue.push(path);
+      }
+    }
+    if (changed && current()) revision.update(n => n + 1);
+  }
+  function loadProjectTree() {
+    if (!disposed && root()) return indexing ??= indexUnread(root(), generation);
+  }
+  function dispose() { disposed = true; }
   function refresh() {
+    ++generation;
+    indexing = undefined;
     folders.clear();
+    failedDirs.clear();
     if (root()) {
       load(root());
       for (const dir of expanded) if (ws.fileKind(dir) === 'directory') load(dir);
@@ -201,7 +255,7 @@ export function explorer(ws: OcWorkspaceSession, root: () => string, hideDotFile
     if (root() === project && (result.added.length || result.failed.length)) refresh();
     return result;
   }
-  return { files: tree, refresh, expand, reset, fileAction, importFiles };
+  return { files: tree, refresh, expand, reset, fileAction, importFiles, loadProjectTree, dispose };
 }
 
 export async function importPackage(ws: OcWorkspaceSession, path: string, folder: string) {

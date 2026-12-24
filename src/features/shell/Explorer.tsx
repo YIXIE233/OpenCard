@@ -1,4 +1,4 @@
-import { computed, linkedSignal, signal, View } from 'nsh';
+import { computed, effect, linkedSignal, signal, View } from 'nsh';
 import type { JSX, ViewRef } from 'nsh';
 import { OcActionBar, OcActionInput, OcButton, OcResizeHandle, OcText, OcTree } from '../../components';
 import type { OcNode, OcNodeCollection, OcNodeDropRule, OcNodeMoveEvent } from '../../components';
@@ -9,7 +9,7 @@ import type { FrameProps } from './WorkbenchLayout';
 import type { FileAction, WorkspaceFileAction } from './ports';
 import { planProjectEntryDrop } from '../workspace/workspaceController';
 import {
-  getPathBasename, getPathDirectory,
+  getPathBasename, getPathDirectory, isProjectIndexSkippedPath,
   relativeWorkspacePath, resolveWorkspacePath, resolveEditorType, WORKSPACE_ENTRY_CONFIRM_DELETE,
   WORKSPACE_ENTRY_OPEN_EXTERNAL, WORKSPACE_ENTRY_RENAME, WORKSPACE_ENTRY_REVEAL,
 } from '../workspace';
@@ -93,6 +93,13 @@ export function Explorer(props: FrameProps) {
   };
   const hideDotFiles = computed(() => store.state().settings.hideDotFiles);
   const files = computed(() => projectFiles(ports.files?.(), ports.gitStatus?.(), !!ports.fileAction, hideDotFiles()));
+  const filtering = computed(() => !!filter()?.trim());
+  effect(() => {
+    if (!filtering() || !project() || !ports.loadProjectTree) return;
+    // A watcher refresh can invalidate search results without changing the query.
+    ports.files?.();
+    void shell.run(ports.loadProjectTree);
+  });
   const management = computed<OcNodeCollection>(() => {
     const names = ['project.json', 'locale.json', 'fonts/fonts.json', 'icons', 'blocks/blocks.json', 'packages'];
     const rootKeys = names.map(name => '.opencard/' + name);
@@ -215,7 +222,7 @@ export function Explorer(props: FrameProps) {
   };
   const expandDirectory = (key: string, open: boolean) => {
     const path = relativeWorkspacePath(store.project(), key);
-    if (!path) return;
+    if (!path || isProjectIndexSkippedPath(path)) return;
     const next = new Set(store.workspace().expandedDirectories);
     if (open) next.add(path); else next.delete(path);
     store.updateWorkspace(ws => ({ ...ws, expandedDirectories: [...next] }));

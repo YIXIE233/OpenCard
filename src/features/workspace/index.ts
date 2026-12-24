@@ -38,7 +38,7 @@ export type { ExternalOpenRoute, ExternalOpenRouteKind } from './externalOpen';
 export {
   PROJECT_INTERNAL_DIRECTORY_NAME, PROJECT_PACKAGE_DIRECTORY, compareNaturalNames,
   getPathBasename, getPathDirectory, getPathExtension, globMatches, isAbsoluteWorkspacePath,
-  isDotPath, isManagedWorkspacePath, isProjectInternalRelativePath, isSameOrDescendantIdentity,
+  isDotPath, isManagedWorkspacePath, isProjectIndexSkippedPath, isProjectInternalRelativePath, isSameOrDescendantIdentity,
   isValidEntryName, isWindowsLikePath, joinWorkspacePath, normalizeWorkspacePath, pathIdentity,
   relativeWorkspacePath, resolveDotSegments, resolveWorkspacePath, splitEntryName,
 } from './workspacePaths';

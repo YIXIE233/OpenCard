@@ -76,3 +76,25 @@ test('Explorer external drop: an empty folder receives the copy, not its parent'
   expect(app.count(row('empty/incoming.txt'))).toBe(1);
   expect(app.count(row('incoming (2).txt'))).toBe(0);
 });
+
+test('Explorer filter: find an unopened nested file, preview it and clear without persisting expansion', async () => {
+  const { app, row, expand } = await desktop();
+  expect(app.count(row('cards/sub'))).toBe(0);
+  await app.press('id:explorer-filter-open');
+  await app.type('id:explorer-filter', 'le?f.txt');
+  await app.waitFor(row('cards/sub/leaf.txt'));
+  expect(app.count(row('cards/sub/other.txt'))).toBe(0);
+  await app.press(row('cards/sub/leaf.txt'));
+  await app.waitFor('id:opened:cards/sub/leaf.txt');
+  await app.clear('id:explorer-filter');
+  await app.type('id:explorer-filter', 'cards');
+  await app.waitFor(row('cards'));
+  // The ancestor's name is not part of its descendants' search text.
+  expect(app.count(row('cards/sub'))).toBe(0);
+  await app.clear('id:explorer-filter');
+  await app.waitFor(row('b.txt'));
+  expect(app.count(row('cards/sub'))).toBe(0);
+  await expand('cards');
+  await app.waitFor(row('cards/sub'));
+  expect(app.count(row('cards/sub/leaf.txt'))).toBe(0);
+}, 60000);

@@ -59,6 +59,8 @@ export interface WorkspacePorts {
   moveEntry?(from: string, to: string): Result<void>;
   openProfile?(): void;
   files?(): OcNodeCollection;
+  /** Read unexpanded folders for filtering without changing the saved expansion. */
+  loadProjectTree?(): Result<void>;
   gitStatus?(): ReadonlyMap<string, string>;
   branch?(): string;
   session?(id: string): SessionSummary | undefined;

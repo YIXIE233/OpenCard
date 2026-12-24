@@ -127,6 +127,13 @@ export function isDotPath(path: string): boolean {
 export const PROJECT_INTERNAL_DIRECTORY_NAME = '.opencard';
 export const PROJECT_PACKAGE_DIRECTORY = 'packages';
 
+/** Project-root-relative index exclusions. Package archives and nested user folders stay searchable. */
+export function isProjectIndexSkippedPath(relative: string): boolean {
+  const path = normalizeWorkspacePath(relative).toLowerCase();
+  return ['.git', '.opencard/fonts', '.opencard/icons', '.opencard/blocks']
+    .some(dir => path === dir || path.startsWith(dir + '/'));
+}
+
 /**
  * Whether a project-relative path is application-managed (baseline
  * isProjectInternalRelativePath). The .opencard/packages/ subtree is NOT managed:
