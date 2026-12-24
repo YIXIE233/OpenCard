@@ -1,5 +1,54 @@
 import { expect, open, test } from 'nsh/test';
 
+test('pointer focus preserves a partially visible virtual row; keyboard focus reveals it', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480,
+    host: { params: { manual: true, short: true } } });
+  const row = 'id:tree-row:Item 1 >> role:treeitem';
+  const offset = () => app.layout(row)!.y - app.layout('id:tree')!.y;
+  // The native test driver pre-scrolls presses in the outer 10% of a Scroll.
+  // Keep the row's center 10 DIP inside the 88 DIP viewport, with the row still clipped.
+  await app.scroll('id:tree', 36);
+  const before = offset();
+  expect(before).toBe(-4);
+  await app.press(row);
+  expect(app.texts('result')).toEqual(['Item 1']);
+  expect(offset()).toBe(before);
+  await app.keyboard.press('down');
+  await app.keyboard.press('up');
+  expect(offset()).toBe(0);
+});
+
+test('plain management tree reveals keyboard focus without selecting until Enter', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480,
+    host: { params: { plain: true, manual: true } } });
+  await app.press('Item 1');
+  await app.keyboard.press('End');
+  const tree = app.layout('id:tree')!;
+  const last = app.layout('id:tree-row:Item 11 >> role:treeitem')!;
+  expect(last.clipped).toBe(false);
+  expect(Math.round(last.y + last.height - tree.y)).toBe(tree.height);
+  expect(app.texts('result')).toEqual(['Item 1']);
+  await app.keyboard.press('Enter');
+  expect(app.texts('result')).toEqual(['Item 11']);
+  await app.keyboard.press('down');
+  expect(app.layout('id:tree-row:Item 0')?.y).toBe(tree.y);
+});
+
+test('keyboard selection passes through toggles and range modifiers', async () => {
+  const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480, host: { params: { multiple: true } } });
+  await app.press('Item 1');
+  await app.keyboard.press('down');
+  await app.keyboard.press('ctrl+space');
+  expect(app.texts('result')).toEqual(['Item 1,Item 2']);
+  await app.keyboard.press('down');
+  await app.keyboard.press('down');
+  await app.keyboard.press('shift+enter');
+  expect(app.texts('result')).toEqual(['Item 2,Item 3,Item 4']);
+  await app.keyboard.press('Home');
+  await app.keyboard.press('mod+shift+space');
+  expect(app.texts('result')).toEqual(['Item 0,Item 1,Item 2,Item 3,Item 4']);
+});
+
 test('refreshing tree records during inline rename preserves the caret and the uncommitted draft', async () => {
   const app = await open('./TreeTestApp.tsx', { platform: 'linux', width: 500, height: 480 });
   await app.press('Item 0');

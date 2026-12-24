@@ -1,5 +1,5 @@
 import { computed, effect, linkedSignal, Scroll, signal, View } from 'nsh';
-import type { ScrollRef, ViewProps, ViewRef } from 'nsh';
+import type { ScrollRef, ViewProps } from 'nsh';
 import { Menu } from 'nsh/desktop';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import { t } from '../../foundation/i18n';
@@ -19,7 +19,7 @@ import type {
 import { OcTreeRow } from './OcTreeRow';
 import type { OcTreeDragPreviewState } from './OcTreeDragPreview';
 import { normalizeNodeTail } from './actionTypes';
-import { createTreeKeyHandler, treeActionMenuItems } from './ocTreeKeys';
+import { createTreeFocus, createTreeKeyHandler, treeActionMenuItems } from './ocTreeKeys';
 import {
   dragKeysFor, dragValueFor as dragValueOf, landingFromDragEvent,
   previewStateFor, resolveLandingFor,
@@ -79,9 +79,9 @@ export function OcTree(props: OcTreeProps) {
   const tailSlots = signal(1);
   const scrollTop = signal(0);
   const viewportH = signal(0);
-  let pendingFocus: OcNodeKey | null = null;
-  const rowRefs = new Map<OcNodeKey, ViewRef>();
+  const virtual = Boolean(props.virtualized);
   let scrollRef: ScrollRef | null = null;
+  const focus = createTreeFocus(() => scrollRef, scrollTop, virtual);
   let plainActive: OcNodeKey | null = null;
   let plainAnchor: OcNodeKey | null = null;
   let plainRenaming: OcNodeKey | null = null;
@@ -129,7 +129,6 @@ export function OcTree(props: OcTreeProps) {
   effect(() => {
     props.registerApi?.({ beginRename });
   });
-  const focusRow = (key: OcNodeKey) => { setActive(key); rowRefs.get(key)?.focus(); };
   const ensureVisible = (key: OcNodeKey) => {
     if (!props.virtualized) return;
     const index = structure().indexByKey.get(key);
@@ -141,14 +140,11 @@ export function OcTree(props: OcTreeProps) {
     else if (vh > 0 && rowTop + pitch() > top + vh) y = rowTop + pitch() - vh;
     if (y !== top) { scrollTop.set(y); scrollRef?.scrollTo({ y, animated: false }); }
   };
-  const focusEntry = (key: OcNodeKey) => {
+  const focusEntry = (key: OcNodeKey, input: 'pointer' | 'keyboard') => {
     setActive(key);
-    ensureVisible(key);
-    pendingFocus = key;
-    queueMicrotask(() => {
-      const ref = rowRefs.get(key);
-      if (ref && pendingFocus === key) { pendingFocus = null; ref.focus(); }
-    });
+    // OcTree.vue uses preventScroll for pointer focus. Selection reveal is a separate opt-in.
+    if (input === 'keyboard') ensureVisible(key);
+    focus.request(key, input);
   };
   // A hidden selection waits for its ancestors. Once revealed, row moves must not steal the user's scroll.
   let revealed = '';
@@ -165,7 +161,7 @@ export function OcTree(props: OcTreeProps) {
       if (stale) return;
       revealed = request;
       if (props.virtualized) ensureVisible(target);
-      else rowRefs.get(target)?.reveal();
+      else focus.reveal(target);
     });
     return () => { stale = true; };
   });
@@ -202,14 +198,14 @@ export function OcTree(props: OcTreeProps) {
       if ((props.activationMode ?? 'none') === 'double-click') props.onNodeActivate?.({ key });
       return;
     }
-    focusEntry(key);
+    focusEntry(key, 'pointer');
     emitSelectionIntent(key, e.modifiers.control || e.modifiers.platform, 'left', e.modifiers.shift);
     if ((props.activationMode ?? 'none') === 'single-click') props.onNodeActivate?.({ key });
   };
   const handleIconPress = (e: Parameters<typeof handleRowPress>[0], key: OcNodeKey) => {
     if (!isExpandable(key)) { handleRowPress(e, key); return; }
     if (data().items.get(key)?.disabled) return;
-    focusEntry(key);
+    focusEntry(key, 'pointer');
     toggleExpanded(key);
   };
   const onContextAction = (nodeKey: OcNodeKey, actionKey: string) =>
@@ -240,7 +236,7 @@ export function OcTree(props: OcTreeProps) {
   };
   const handleRenameKeyDown = (e: { key: string }, key: OcNodeKey) => {
     if (e.key === 'Enter') commitRename(key);
-    else if (e.key === 'Escape') { cancelRename(); focusRow(key); }
+    else if (e.key === 'Escape') { cancelRename(); focusEntry(key, 'keyboard'); }
   };
   const handleRowKeyDown = createTreeKeyHandler({
     focusable: () => structure(),
@@ -248,7 +244,7 @@ export function OcTree(props: OcTreeProps) {
     isExpandable: key => isExpandable(key),
     isExpanded: key => isExpanded(key),
     onToggle: key => toggleExpanded(key),
-    onFocusEntry: key => focusEntry(key),
+    onFocusEntry: key => focusEntry(key, 'keyboard'),
     onBeginRename: key => beginRename(key),
     onOpenMenu: key => openContextMenu(key),
     onSelectActivate: (key, e) => {
@@ -302,10 +298,10 @@ export function OcTree(props: OcTreeProps) {
       let raw: OcNodeLanding = { targetKey, position: 'inside' };
       if (targetKey !== null && e.pagePosition) {
         const owner = data();
-        const row = rowRefs.get(targetKey);
+        const row = focus.row(targetKey);
         const box = await row?.measure().catch(() => null);
         // A virtual row may be gone or reused for the same path in a reopened project.
-        if (!box || rowRefs.get(targetKey) !== row || data() !== owner) return;
+        if (!box || focus.row(targetKey) !== row || data() !== owner) return;
         raw = landingFromDragEvent(targetKey, { y: e.pagePosition.y - box.pagePosition.y, height: box.bounds.size.height });
       }
       if (!props.externalDrop || (targetKey !== null && !data().items.has(targetKey))) return;
@@ -325,10 +321,6 @@ export function OcTree(props: OcTreeProps) {
     };
   };
   const isRootDrop = () => externalLanding()?.targetKey === null || (dragLanding()?.allowed && dragLanding()?.landing.targetKey === null);
-  const setRowRef = (key: OcNodeKey) => (node: ViewRef | null) => {
-    if (node) rowRefs.set(key, node); else rowRefs.delete(key);
-    if (node && pendingFocus === key) { pendingFocus = null; node.focus(); }
-  };
   // Watcher refreshes replace entry records, not keys. Keep the focused native input mounted.
   const rowFor = (entry: () => OcTreeEntry) => {
     const key = entry().key;
@@ -344,7 +336,7 @@ export function OcTree(props: OcTreeProps) {
       ariaSelected={props.role !== 'menu' && (props.selectionMode ?? 'single') !== 'none' ? isSelected(key) : false}
       tailParts={tailParts()} actionVisibility={props.actionVisibility} buttonTabindex={tabbable() ? 0 : -1}
       dragVisual={dragVisualFor(key)} dragValue={dragValueOf(data(), selectedKeys(), entry())}
-      preview={props.dragHints === false ? undefined : dragPreviewState} setRowRef={setRowRef(key)}
+      preview={props.dragHints === false ? undefined : dragPreviewState} setRowRef={focus.bind(key)}
       fileEvents={fileEvents(key)}
       onRowPress={e => handleRowPress(e, key)} onRowAuxClick={e => handleRowAuxClick(e, key)}
       onRowKeyDown={e => handleRowKeyDown(e, key)} onRowContextMenu={e => handleRowContextMenu(e, key)}
@@ -356,7 +348,6 @@ export function OcTree(props: OcTreeProps) {
       style={props.virtualized ? { position: 'absolute', top: entry().index * pitch(), left: 0, right: 0 }
         : undefined} />;
   };
-  const virtual = Boolean(props.virtualized);
   const rows = computed(() => {
     if (!virtual) return structure().entries;
     const maxTop = Math.max(0, structure().entries.length * pitch() - viewportH());

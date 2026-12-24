@@ -1,8 +1,39 @@
 import { actionChildren } from './actionTypes';
+import type { ScrollRef, ViewRef } from 'nsh';
 import type { MenuItem } from 'nsh/desktop';
 import type { OcNodeContextEntry, OcNodeKey, OcTreeStructure } from './ocNode';
 
 export interface OcTreeKeyModifiers { control: boolean; platform: boolean; shift: boolean }
+
+// The same focus request can land on an existing row or wait for a virtual row to mount.
+export function createTreeFocus(scroll: () => ScrollRef | null, top: () => number, virtual: boolean) {
+  const rows = new Map<OcNodeKey, ViewRef>();
+  let pending: { key: OcNodeKey; input: 'pointer' | 'keyboard' } | undefined;
+  const reveal = (key: OcNodeKey) => rows.get(key)?.reveal({ vertical: 'nearest', animated: false });
+  function apply(key: OcNodeKey) {
+    const ref = rows.get(key);
+    if (!ref || pending?.key !== key) return;
+    const { input } = pending;
+    pending = undefined;
+    const y = top();
+    ref.focus();
+    // Windows focus adds its own animated margin. Preserve pointer scroll and the virtual tree's exact offset.
+    if (input === 'pointer' || virtual) scroll()?.scrollTo({ y, animated: false });
+    else reveal(key);
+  }
+  function request(key: OcNodeKey, input: 'pointer' | 'keyboard') {
+    pending = { key, input };
+    queueMicrotask(() => apply(key));
+  }
+  const bind = (key: OcNodeKey) => (node: ViewRef | null) => {
+    if (node) {
+      rows.set(key, node);
+      apply(key);
+    } else rows.delete(key);
+  };
+  return { request, reveal, bind, row: (key: OcNodeKey) => rows.get(key) };
+}
+
 export interface OcTreeKeyDeps {
   focusable: () => OcTreeStructure;
   isDisabled: (key: OcNodeKey) => boolean;

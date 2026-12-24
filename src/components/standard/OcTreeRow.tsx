@@ -1,4 +1,4 @@
-import { cleanup, keymap, signal, View } from 'nsh';
+import { cleanup, keymap, platform, signal, View } from 'nsh';
 import type { InputRef, PressEvent, ViewProps, ViewRef } from 'nsh';
 import { hairline, useOcTheme } from '../../theme/ThemeProvider';
 import type { OcViewProps } from '../base/control';
@@ -76,11 +76,21 @@ export function OcTreeRow(props: OcTreeRowProps) {
   const focusRow = () => {
     blurRow();
     props.onRowFocus?.();
-    const activate = (key: string) => () => {
-      if (!props.renaming) props.onRowKeyDown?.({ key, modifiers: { control: false, platform: false, shift: false } });
+    const activate = (key: string) => ({ keystroke }: { keystroke: string }) => {
+      const keys = keystroke.split('+');
+      const modifiers = { control: keys.includes('ctrl'), platform: keys.includes('mod'), shift: keys.includes('shift') };
+      if (!props.renaming) props.onRowKeyDown?.({ key, modifiers });
     };
+    const enter = activate('Enter');
+    const space = activate(' ');
+    // The original accepts ctrlKey as well as metaKey; on macOS mod means Command only.
+    const control = platform.os === 'macos' ? {
+      'ctrl+enter': enter, 'ctrl+space': space, 'ctrl+shift+enter': enter, 'ctrl+shift+space': space,
+    } : undefined;
     unbind = keymap.bind({
-      enter: activate('Enter'), space: activate(' '),
+      ...control,
+      enter, 'mod+enter': enter, 'shift+enter': enter, 'mod+shift+enter': enter,
+      space, 'mod+space': space, 'shift+space': space, 'mod+shift+space': space,
       left: activate('ArrowLeft'), right: activate('ArrowRight'),
       up: activate('ArrowUp'), down: activate('ArrowDown'),
       home: activate('Home'), end: activate('End'),
