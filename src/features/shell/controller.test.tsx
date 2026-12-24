@@ -226,6 +226,23 @@ test('failed save cancels project switch before discarding other editors', async
   shell.dispose();
 });
 
+test('cancelled or rejected project selection never opens the dirty-session review', async () => {
+  const shell = createShellController({ bridge: {
+    chooseFolder: () => undefined,
+    canOpenProject: () => false,
+    workspace: { session: () => ({ dirty: true, rev: '1' }) },
+  } });
+  shell.acceptProject({ path: 'D:/before' });
+  shell.store.tabs({ kind: 'open', tab: makeTab('dirty') });
+  await shell.openProject();
+  expect(shell.review()).toBe(null);
+  expect(shell.store.project()).toBe('D:/before');
+  await shell.openProject('D:/missing');
+  expect(shell.review()).toBe(null);
+  expect(shell.store.project()).toBe('D:/before');
+  shell.dispose();
+});
+
 test('failed save cancels new-project close and keeps the active project', async () => {
   let closes = 0;
   const shell = createShellController({ bridge: {
