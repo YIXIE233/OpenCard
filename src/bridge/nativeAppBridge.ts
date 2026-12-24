@@ -163,9 +163,9 @@ export function nativeAppBridge(temporary = false, reportIdle?: (status: string)
     async chooseFolder(directory) { return (await FileDialog.openFolder({ directory })) ?? undefined; },
     canOpenProject: path => ws.fileKind(path) === 'directory',
     async openProject(path) {
-      git.reset();
-      await docs.clear(true);
       await ws.activateProject(path);
+      await docs.forgetClosedProjectSessions();
+      git.reset();
       root.set(normalize(path));
       exports.selected.set('');
       git.activate();

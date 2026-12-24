@@ -40,6 +40,41 @@ test('card tree: only Save writes the export flags; Undo and Save restore the ex
   }
 });
 
+test('successful native project activation forgets retired leases without closing them twice', async () => {
+  const stream = OpenCardNative.createEventStream();
+  const ws = OpenCardNative.createWorkspace(stream);
+  try {
+    const home = normalize(JSON.parse(ws.desktop(true)).home);
+    const firstRoot = join(home, 'first');
+    const secondRoot = join(home, 'second');
+    ws.fileAction('mkdir', firstRoot, '');
+    ws.fileAction('create', join(firstRoot, 'a.md'), 'first');
+    ws.fileAction('mkdir', secondRoot, '');
+    ws.fileAction('create', join(secondRoot, 'b.md'), 'second');
+    await ws.activateProject(firstRoot);
+    let root = firstRoot;
+    const docs = sessions(ws, () => root, home, () => 100);
+    const first = tabFor(firstRoot, 'a.md');
+    const oldLease = docs.get(first);
+    let failed = false;
+    try { await ws.activateProject(join(home, 'missing')); } catch { failed = true; }
+    expect(failed).toBe(true);
+    expect(docs.get(first)).toBe(oldLease);
+    expect(oldLease.text()).toBe('first');
+    await ws.activateProject(secondRoot);
+    await docs.forgetClosedProjectSessions();
+    expect(docs.session(first.id)).toBe(undefined);
+    root = secondRoot;
+    const second = tabFor(secondRoot, 'b.md');
+    expect(docs.get(second).text()).toBe('second');
+    await docs.clear();
+  } finally {
+    stream.close();
+    ws.dispose();
+    stream.dispose();
+  }
+});
+
 test('rename: split editors retain draft, history, preview and save destination across file and folder moves', async () => {
   const stream = OpenCardNative.createEventStream();
   const ws = OpenCardNative.createWorkspace(stream);

@@ -241,10 +241,26 @@ export function sessions(ws: OcWorkspaceSession, root: () => string, home: strin
       if (diff) await diff.close();
     }
   }
+  async function forgetClosedProjectSessions() {
+    // activateProject installs the new native project atomically and drops the
+    // previous project's non-detached Rust sessions. Forget their TS leases
+    // without issuing close_document against the now-closed native sessions.
+    for (const [id, doc] of [...active]) {
+      if (doc.detached()) continue;
+      active.delete(id);
+      membershipChanged();
+      await doc.comparison()?.close();
+    }
+    for (const [id, diff] of [...diffs]) {
+      diffs.delete(id);
+      await diff.close();
+    }
+  }
   return {
     get, path, root, ws, home, diffs, release, newDocument, bindCard, renameEntry, moveEntry,
     owns: (id: string, doc: ReturnType<typeof create>) => active.get(id) === doc,
     clear: (projectOnly = false) => release([...active.keys(), ...diffs.keys()].filter(id => !projectOnly || !active.get(id)?.detached())),
+    forgetClosedProjectSessions,
     session: (id: string) => { void membership(); return active.get(id)?.status(); },
     editorCommand: (action: EditorCommand, tab: EditorTab) => get(tab).command(action),
   };
