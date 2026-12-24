@@ -108,3 +108,15 @@ test('creation uses the selected tutorial and chosen package, not the initial te
   expect(app.texts('created-from')).toEqual(['builtin:tutorial,starter']);
   expect(app.shows('new-project-dialog')).toBe(false);
 });
+
+test('failed creation keeps the form open, reports the error and releases the busy gate', async () => {
+  const app = await open('./TemplatesTestApp.tsx', { platform: 'windows', width: 1080, height: 900 });
+  await app.press('Open new project');
+  await app.clear('new-project-name');
+  await app.type('new-project-name', 'Force failure');
+  await app.press('new-project-create');
+  await app.wait(250);
+  expect(app.texts('log')[0]).toContain('creation failed');
+  expect(app.shows('new-project-dialog')).toBe(true);
+  expect(app.enabled('new-project-create')).toBe(true);
+});

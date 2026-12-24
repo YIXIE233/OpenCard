@@ -33,6 +33,7 @@ function TemplatesTestApp() {
     importTemplate: async () => userTemplate,
     packages: () => [{ key: 'starter', name: 'Starter Icons' }],
     createProject: async request => {
+      if (request.projectName === 'Force failure') throw new Error('creation failed');
       createdFrom.set([request.template.key, ...(request.resourcePackageKeys ?? [])].join(','));
       return { path: request.parentPath + '/' + request.projectName, entry: request.template.entry };
     },
