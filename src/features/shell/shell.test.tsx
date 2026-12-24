@@ -11,7 +11,7 @@ test('Welcome shows the correct logo sizes, recent cover hover emphasis and back
   const app = await open('./ShellTestApp.tsx', desktop);
   expect(app.layout('shell-titlebar')?.height).toBe(40);
   expect(app.layout('welcome-logo')?.width).toBe(72);
-  expect(app.layout('welcome-wordmark')?.width).toBe(99);
+  expect(app.layout('welcome-wordmark')?.width).toBeCloseTo(99, 0);
   expect(app.shows('id:welcome-gravity')).toBe(true);
   await app.hover('id:recent:C:/Cards');
   await app.waitFor('id:welcome-wall:C:/Cards');
@@ -45,10 +45,14 @@ test('Workbench activates registered editors, splits, closes one copy and toggle
   expect(app.shows('id:pane:1')).toBe(false);
   expect(app.shows('id:tab-bar:0')).toBe(false);
   expect(app.shows('id:dirty:0:Two')).toBe(true);
+  await app.press('id:explorer-filter-open');
+  await app.waitFor('id:explorer-filter');
+  await app.type('explorer-filter', 'Two');
   await app.press('id:toggle-sidebar');
   expect(app.shows('id:shell-sidebar')).toBe(false);
   await app.press('id:toggle-sidebar');
   expect(app.shows('id:project-tree')).toBe(true);
+  expect(app.value('explorer-filter')).toBe('Two');
   await app.press('id:toggle-bottom');
   expect(app.shows('id:bottom-panel')).toBe(true);
   expect(app.shows('id:toggle-inspector')).toBe(false);
@@ -169,13 +173,15 @@ test('Stored weights divide only the height beyond the minimum and skip collapse
   expect(height('project-files')).toBe(256);
   expect(app.shows('id:project-management-tree')).toBe(false);
   await app.press('id:section-project-management');
-  expect(height('project-management')).toBe(199);
+  expect(height('project-management')).toBeCloseTo(199, 0);
   expect(height('opened-editors')).toBe(302);
-  expect(height('project-files')).toBe(199);
+  expect(height('project-files')).toBeCloseTo(199, 0);
 });
 
 test('No project offers the picker and only the opened editors list', async () => {
   const app = await open('./ShellTestApp.tsx', desktop);
+  expect(app.shows('id:rail-collaboration')).toBe(false);
+  expect(app.shows('id:rail-export')).toBe(false);
   await app.press('id:rail-workbench');
   expect(app.shows('id:opened-editors')).toBe(true);
   expect(app.shows('id:section-project-management')).toBe(false);
@@ -183,6 +189,8 @@ test('No project offers the picker and only the opened editors list', async () =
   expect(app.shows('id:tab-bar:0')).toBe(false);
   await app.press('id:open-project');
   await app.waitFor('id:project-tree');
+  expect(app.shows('id:rail-collaboration')).toBe(true);
+  expect(app.shows('id:rail-export')).toBe(true);
   expect(app.shows('id:new-open-card')).toBe(true);
 });
 

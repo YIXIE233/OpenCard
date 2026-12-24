@@ -30,6 +30,10 @@ export function createShellController(options: ShellControllerOptions = {}) {
   const taskOpen = signal(false);
   const releaseNotesOpen = signal(false);
   const externalDropOverTree = signal(false);
+  const sidebarFilters = {
+    projectFiles: signal<string | null>(null),
+    openedEditors: signal<string | null>(null),
+  };
   const returnRoute = signal<ShellRoute>(route());
   const fullscreenPending = signal(false);
   const notifications = createNotificationStore();
@@ -344,7 +348,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     bridge, ports, store, route, dialog, review, busy, error, noticeOpen, taskOpen, releaseNotesOpen, externalDropOverTree,
     fullscreen, layout, current, materialAvailable,
     notifications, tutorials, tips, targets, anchor, highlights, sidebarVisible,
-    bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, dispose,
+    bottomVisible, expandBottom, leaveBottom, narrow, expandedOnNarrow, sidebarFilters, dispose,
     allTabs, snapshots, refreshRecent, fail, run, exclusive, editor, approve, closeTab, activateTab, keepPreview, openPreviewFile,
     acceptProject, openProject, closeProject, resetProjectWorkspace, openFile, fileAction, external, command, requestClose,
     fullscreenPending, returnRoute,

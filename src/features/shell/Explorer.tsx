@@ -77,8 +77,8 @@ export function Explorer(props: FrameProps) {
   const { shell } = props;
   const { store, ports } = shell;
   const theme = useOcTheme();
-  const filter = signal<string | null>(null);
-  const openedFilter = signal<string | null>(null);
+  const filter = shell.sidebarFilters.projectFiles;
+  const openedFilter = shell.sidebarFilters.openedEditors;
   const project = computed(() => store.project());
   const activePath = computed(() => {
     const path = shell.current()?.path;
