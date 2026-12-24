@@ -1,5 +1,27 @@
 import { expect, open, test } from 'nsh/test';
 
+const dragTrees = () => open('./TreeTestApp.tsx', {
+  platform: 'windows', width: 500, height: 480, host: { params: { drag: true } },
+});
+const source = 'id:source >> id:tree-row:Pressed >> role:treeitem';
+const target = 'id:source >> id:tree-row:Target >> role:treeitem';
+
+test('a second tree with the same keys never takes the drag, even when it shares the data', async () => {
+  const app = await dragTrees();
+  await app.drag(source, 'id:other >> id:tree-row:Target >> role:treeitem');
+  expect(app.texts('id:move-result')).toEqual(['none']);
+  await app.drag(source, target);
+  expect(app.texts('id:move-result')).toEqual(['source:First,Pressed:Target:inside']);
+});
+
+test('dragging from an interactive icon does not move the row or swallow the next row drag', async () => {
+  const app = await dragTrees();
+  await app.drag('id:source >> id:tree-row:Pressed >> id:tree-icon', target);
+  expect(app.texts('id:move-result')).toEqual(['none']);
+  await app.drag(source, target);
+  expect(app.texts('id:move-result')).toEqual(['source:First,Pressed:Target:inside']);
+});
+
 test('pointer focus preserves a partially visible virtual row; keyboard focus reveals it', async () => {
   const app = await open('./TreeTestApp.tsx', { platform: 'windows', width: 500, height: 480,
     host: { params: { manual: true, short: true } } });

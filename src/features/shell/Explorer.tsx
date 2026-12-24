@@ -290,7 +290,7 @@ export function Explorer(props: FrameProps) {
           }} />)}
       {!!project() && section('project-files', project().split('/').pop() || t('sidebar.files'), () =>
       <OcTree testID="project-tree" data={files()} fill virtualized filter={filter() ?? ''}
-        externalDrop={!!ports.importFiles && !!store.project()} dragHints={store.state().settings.dragHints}
+        externalDrop={!!ports.importFiles && !!store.project()}
         onExternalDragState={active => shell.externalDropOverTree.set(active)}
         dropRule={projectDropRule}
         onExternalDrop={externalDrop}

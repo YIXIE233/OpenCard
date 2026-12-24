@@ -45,21 +45,53 @@ def images(folder):
         print(f"{path.name} {w}x{h} luma={stats.mean[0]:.1f} std={stats.stddev[0]:.1f} pixels={key}")
 
 
-def explorer(folder, reference):
-    """Compare the initial tutorial and its subregions. Never scale, shift or mask pixels."""
+def frame_delta(reference, sample, size):
     from PIL import Image, ImageChops
 
-    sample = folder / "explorer-tutorial-light.png"
     require(reference.resolve() != sample.resolve(), "Supply an independent reference")
-    metadata = json.loads(reference.with_suffix(".json").read_text(encoding="utf-8"))
-    require((metadata["w"], metadata["h"], metadata["dpr"]) == (1440, 900, 1.5), "Reference is not the 150% tutorial")
-    require("属性\n文档\n常规" in metadata["text"], "Use the initial document, not a selected layer")
     frames = []
     for path in (reference, sample):
         with Image.open(path) as source:
-            require(source.format == "PNG" and source.size == (2160, 1350), f"Wrong physical grid: {path}")
+            require(source.format == "PNG" and source.size == size, f"Wrong physical grid: {path}")
             frames.append(source.convert("RGB"))
         print(path, "sha256", digest(path.read_bytes()))
+    red, green, blue = ImageChops.difference(*frames).split()
+    return ImageChops.lighter(red, ImageChops.lighter(green, blue))
+
+
+def tree_drag(folder):
+    """Compare the two frozen-drag frames, not the independent 208 ms hold reference."""
+    trace = json.loads((folder / "original-tree-drag.json").read_text(encoding="utf-8"))
+    require(trace["commit"] == "f5b7b65fd3e76040e5a2c6621ae9fd2442dda6b2", "Original tree revision mismatch")
+    require(trace["viewport"] == {"width": 500, "height": 480} and trace["dpr"] == 1.5, "Unexpected tree viewport")
+    require(trace["point"] == {"x": 250, "y": 103}, "Unexpected press position")
+    mismatch = False
+    samples = set()
+    for name, elapsed in (("release", 0), ("return", 110)):
+        frame, = [f for f in trace["frames"] if f["name"] == name]
+        require(frame["hold"] == 0 and frame["elapsed"] == elapsed, "Different hold or elapsed time")
+        if name == "return":
+            require(frame["raf"][-1] == 100, "Mismatched reference animation frame")
+        require(frame["closing"] and frame["card"]["text"] == "Pressed2", "Wrong drag state")
+        original = folder / f"original-tree-drag-{name}.png"
+        require(digest(original.read_bytes()) == frame["sha256"], f"Stale original frame: {original}")
+        sample = folder / f"tree-drag-{name}.png"
+        samples.add(digest(sample.read_bytes()))
+        delta = frame_delta(original, sample, (750, 720))
+        different = 750 * 720 - delta.histogram()[0]
+        print(f"{name} ({elapsed}ms): {different}/540000 RGB pixels differ; max channel delta={delta.getextrema()[1]}")
+        mismatch |= different != 0
+    require(len(samples) == 2, "No change during retraction")
+    return int(mismatch)
+
+
+def explorer(folder, reference):
+    """Compare the initial tutorial and its subregions. Never scale, shift or mask pixels."""
+    sample = folder / "explorer-tutorial-light.png"
+    metadata = json.loads(reference.with_suffix(".json").read_text(encoding="utf-8"))
+    require((metadata["w"], metadata["h"], metadata["dpr"]) == (1440, 900, 1.5), "Reference is not the 150% tutorial")
+    require("属性\n文档\n常规" in metadata["text"], "Use the initial document, not a selected layer")
+    delta = frame_delta(reference, sample, (2160, 1350))
 
     def bounds(name, label=""):
         rows = [row for row in metadata["elems"] if row[1] == name and row[2].startswith(label)]
@@ -73,8 +105,6 @@ def explorer(folder, reference):
         "management": bounds("shell-sidebar-list", "项目管理"), "files": bounds("shell-sidebar-list", "新手教程"),
         "cards": bounds("oc-dock oc-dock--left"), "structure": bounds("oc-dock oc-dock--right"),
     }
-    red, green, blue = ImageChops.difference(*frames).split()
-    delta = ImageChops.lighter(red, ImageChops.lighter(green, blue))
     for name, (x1, y1, x2, y2) in regions.items():
         require(0 <= x1 < x2 <= 2160 and 0 <= y1 < y2 <= 1350, f"Unexpected bounds: {name}")
         region = delta.crop((x1, y1, x2, y2))
@@ -123,10 +153,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sdk", type=Path, help="x64 Windows SDK directory used by stage-dxc")
     mode.add_argument("--explorer-reference", type=Path, help="Tutorial orig-initial.png with sibling DOM JSON; exit 1 on any drift")
+    mode.add_argument("--tree-drag", action="store_true", help="Compare native and original denied drop at release and +110ms")
     args = parser.parse_args()
     if args.sdk:
         release(args.folder, args.sdk)
     elif args.explorer_reference:
         raise SystemExit(explorer(args.folder, args.explorer_reference))
+    elif args.tree_drag:
+        raise SystemExit(tree_drag(args.folder))
     else:
         images(args.folder)

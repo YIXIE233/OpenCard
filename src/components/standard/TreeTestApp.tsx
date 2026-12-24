@@ -1,9 +1,64 @@
-import { host, mount, signal, View } from 'nsh';
+import { cleanup, host, keymap, mount, signal, View } from 'nsh';
 import { OcTree } from './OcTree';
+import { useTreeDragHints } from './ocTreeDrag';
 import { OcButton } from '../base/OcButton';
 import { OcText } from '../base/OcText';
+import { useOcTheme } from '../../theme/ThemeProvider';
+
+function DragTrees() {
+  const theme = useOcTheme();
+  const keys = ['First', 'Pressed', 'Target', 'Blocked'];
+  const scroll = !!host.params.scroll;
+  if (scroll) keys.push(...Array.from({ length: 60 }, (_, i) => 'Row ' + (4 + i)));
+  const data = {
+    rootKeys: keys, children: new Map(),
+    items: new Map(keys.map(label => [label, { label, draggable: true }])),
+  };
+  const moved = signal('none');
+  const selected = signal('none');
+  const plans = signal(0);
+  const hints = signal(!host.params.noHints);
+  const filter = signal('');
+  cleanup(keymap.bind('h', () => hints.set(!hints())));
+  cleanup(keymap.bind('x', () => filter.set('Target')));
+  // Observe the frame clock without driving the preview. A 110 ms capture need not paint a frame at exactly 110 ms.
+  function traceRelease() {
+    const start = performance.now();
+    const elapsed: number[] = [];
+    function sample(now: number) {
+      if (now - start > 110) { console.log('Tree rAF through +110 ms', JSON.stringify(elapsed)); return; }
+      elapsed.push(now - start);
+      frame = requestAnimationFrame(sample);
+    }
+    frame = requestAnimationFrame(sample);
+  }
+  let frame: number | undefined;
+  cleanup(() => cancelAnimationFrame(frame));
+  const tree = (id: string) => <OcTree testID={id} data={data} selectionMode="multiple"
+    virtualized={scroll} style={scroll ? { height: 160 } : undefined}
+    selectedKeys={['First', 'Pressed']} filter={filter()}
+    onSelectionChange={event => selected.set(event.triggerKey)}
+    dropRule={({ targetKey }) => {
+      if (host.params.redirect) {
+        plans.set(plans() + 1);
+        return { label: 'Into folder', landing: { targetKey: 'First', position: 'inside' } };
+      }
+      return targetKey === 'Blocked' ? { denied: 'Refused' } : { label: scroll ? 'Move onto ' + targetKey : 'Move here' };
+    }}
+    onMove={event => moved.set([id, event.keys.join(','), event.targetKey, event.position].join(':'))} />;
+  return <View onTouchEndCapture={host.params.trace ? traceRelease : undefined}
+    style={{ flex: 1, padding: 40, backgroundColor: theme.color('bg-base') }}>
+    <OcText testID="move-result">{moved()}</OcText>
+    {!!host.params.redirect && <OcText testID="plan-calls">{String(plans())}</OcText>}
+    {!!host.params.click && <OcText testID="last-selection">{selected()}</OcText>}
+    <useTreeDragHints.Provider value={hints}>
+      {tree('source')}{!scroll && tree('other')}
+    </useTreeDragHints.Provider>
+  </View>;
+}
 
 function TreeTestApp() {
+  if (host.params.drag) return <DragTrees />;
   const plain = !!host.params.plain;
   const keys = Array.from({ length: plain ? 12 : 200 }, (_, index) => 'Item ' + index);
   const snapshot = (updated = false) => ({

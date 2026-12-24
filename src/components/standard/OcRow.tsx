@@ -8,6 +8,7 @@ export interface OcRowProps extends OcViewProps {
   active?: boolean; selected?: boolean; disabled?: boolean;
   role?: ViewProps['role']; accessibilityState?: ViewProps['accessibilityState'];
   onPress?: ViewProps['onPress']; onPressDown?: ViewProps['onPressDown']; onPressUp?: ViewProps['onPressUp'];
+  onTouchStart?: ViewProps['onTouchStart'];
   onMouseEnter?: ViewProps['onMouseEnter']; onMouseLeave?: ViewProps['onMouseLeave'];
   onMouseMove?: ViewProps['onMouseMove']; onKeyDown?: ViewProps['onKeyDown'];
   onFocus?: ViewProps['onFocus']; onBlur?: ViewProps['onBlur']; onLayout?: ViewProps['onLayout'];
@@ -24,7 +25,7 @@ export function OcRow(props: OcRowProps) {
     role={props.role ?? (props.as === 'button' ? 'button' : 'row')}
     accessibilityState={props.accessibilityState ?? { selected: props.selected, disabled: props.disabled }}
     disabled={props.disabled} focusable={props.focusable} tooltip={props.tooltip} captureKeys={props.captureKeys}
-    onPress={props.onPress} onPressDown={props.onPressDown} onPressUp={props.onPressUp}
+    onPress={props.onPress} onPressDown={props.onPressDown} onPressUp={props.onPressUp} onTouchStart={props.onTouchStart}
     onMouseMove={props.onMouseMove} onKeyDown={props.onKeyDown} onLayout={props.onLayout}
     onMouseEnter={e => { hovered.set(true); props.onMouseEnter?.(e); }}
     onMouseLeave={e => { hovered.set(false); props.onMouseLeave?.(e); }}

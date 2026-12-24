@@ -1,5 +1,33 @@
 import { expect, open, test } from 'nsh/test';
 
+test('Tree motion: capture the release and return of a denied multi-drag', async () => {
+  const app = await open('./src/components/standard/TreeTestApp.tsx', {
+    width: 500, height: 480, clock: {}, host: { params: { drag: true, trace: true } },
+  });
+  const source = 'id:source >> id:tree-row:Pressed >> role:treeitem';
+  const pressed = app.layout(source)!;
+  expect(Math.round(pressed.x + pressed.width / 2)).toBe(250);
+  expect(Math.round(pressed.y + pressed.height / 2)).toBe(103);
+  // Windows has no dragAndHold. Freeze the native clock around release, not a constructed preview.
+  app.clock!.pause();
+  await app.drag(source, { x: 130, y: 64 });
+  expect(app.texts('id:move-result')).toEqual(['none']);
+  const released = app.layout('id:tree-drag-card')!;
+  expect(released.width).toBeGreaterThan(48);
+  expect(Math.round(released.x)).toBe(392);
+  expect(Math.round(released.y)).toBe(179);
+  await app.screenshot('artifacts/qa/tree-drag-release.png');
+  await app.clock!.runFor(110);
+  const returning = app.layout('id:tree-drag-card')!;
+  console.log('Tree release / +110 ms (DIP)', JSON.stringify([released, returning].map(b => [b.x, b.y, b.width, b.height])));
+  expect(returning.x).toBeLessThan(released.x - 65);
+  expect(returning.x).toBeGreaterThan(released.x - 130);
+  await app.screenshot('artifacts/qa/tree-drag-return.png');
+  await app.clock!.runFor(150);
+  expect(app.shows('id:tree-drag-curve')).toBe(false);
+  expect(app.texts('id:move-result')).toEqual(['none']);
+});
+
 async function tutorial(staticSample = false, attachIcons = true) {
   const app = await open('./App.tsx', { width: 1440, height: 900,
     host: { params: { temporaryWorkspace: true, reduceMotion: staticSample } } });

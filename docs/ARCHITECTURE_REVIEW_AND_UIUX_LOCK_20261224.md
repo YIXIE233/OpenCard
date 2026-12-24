@@ -118,6 +118,48 @@
 - Windows 开发宿主测试驱动会在按下前主动滚动视口最外侧 10%，原先的点击位置不能用于证明产品行为。改用 88 DIP 视口、行顶 -4、按下点 +10，确认按下不移动、键盘走下再走上时行顶回到 0。普通树检查实际裁切和像素边界，而不是只查节点存在。
 - 定向 headless **15/15**、Windows 树控件 **7/7**、Windows `Tree creation:` **1/1**，类型与架构检查通过。未在 macOS 验证 Command/Control，也未用实际系统 IME 和无障碍输入验收。
 
+### 3.7 树内拖动、多选与收线（行为分项通过，成对像素未通过）
+
+**原版依据。** `OcTreeRow.vue:21–47` 区分行与交互区；`useTreeDrag.ts:73–215` 规定阈值、贴边滚动、按下坐标与落点规则；
+`OcTreeDragPreview.vue` 定义虚线、箭头、卡片与说明的呈现；`OpenCardShell.vue:199` 是全局开关；
+`OcTree.commands.spec.ts:354–494` 覆盖取消、异树同键、回收和规则重定向。
+
+**复现和修复。** 两树甚至共用一份投影时，旧版会把移动交给另一棵树。第一轮只隔离键，拖到树外仍丢卡片，
+在 160 DIP 视口的 y=140 停留 1400 ms 仍指向 Row 4。NSH 内置 DnD 的贴边区为 16 DIP，
+原版按行高（此处 28 DIP，节点间距另计）线性加速。改用 NSH 原生指针事件、Scroll 和 Overlay，
+树只管理自己的手势和规则结果，合法松手才发送 move；不再并用内置拖放滚动。外部文件仍走原生文件事件。
+
+- 从多选的第二行 Pressed 按下，4 DIP 开始拖，半行前只显卡片。跨树、Escape、筛掉源行、拒绝落点均不移动；
+  交互图标不能启动拖放；下一次点击不受 50 ms 猜测窗口影响。规则仅在落点变化时求值，支持重定向。
+- 虚拟化超出预渲染范围仍保留按下行，滚动后重新定位，曲线起点限制在视口。全局提示开关不影响卡片和拒绝逻辑。
+  收线使用原版二次曲线与三次缓出，成功保持箭头，拒绝时卡片退回；减弱动效直接结束。
+- 串行回归 `j-scm0js`：Rust **392/392**，普通 headless **393/393**，Windows 开发宿主五文件 **29/29**，
+  Tree motion / Tree creation / Explorer geometry 各 **1/1**。补齐原版箭头描边和夹具底色后，
+  `j-6dejk1` 定向 headless **21/21**、Windows 树 **9/9**、Windows 动效 **1/1**；增加时钟观测后动效再次通过。
+  `nsh check` 和 `check-arch` 通过。既有字体、View 字符串、FeedbackDialog 和 NSH diff signal 警告未在此项处理。
+
+**成对实测。** 只读原版 `f5b7b65f` 的 Vue 组件、App 全局 reset、原主题与 NSH TreeTestApp 同一数据，
+Windows 500×480 DIP、150%，从 (250,103) 拖到 (380,167) 的 Blocked 行。原版由 Edge 驱动，不是 Tauri 整机；
+NSH 为 Windows 开发宿主。原版工具依赖原仓现有 Vite/Vue 和可由 Node 解析的 playwright-core（可设 NODE_PATH），
+仅在内存构建，不给 NSH 应用添加前端依赖。
+
+```sh
+node tools/tree_drag_reference.mjs ../main/opencard-app
+nsh test --offline --target windows --headless --filter 'Tree motion:' App.e2e.test.tsx
+python tools/windows_qa.py artifacts/qa --tree-drag
+```
+
+Windows 测试代理不支持 dragAndHold。成对捕获都在冻结时钟下完成拖动和松手，再推进 110 ms；
+额外保留原版等待 208 ms 的 held 序列，不混入冻结对照。首次测得 +110 ms 前最后一帧分别为 96 / 100 ms，
+现让 Playwright 在下一帧前 4 ms 开始，实测两端最后一帧均为 +100 ms，未改产品速度、时间函数或图像。
+原版卡片左上从 (392,179) 到 (291.80,125.39)，NSH 从 (392,179.33) 到 (292,126)。
+全帧 750×720，松手 **13870/540000**、+110 ms **12971/540000** 个 RGB 像素不同，
+严格比较返回 1，未平移、裁切或遮罩。相同 PNG 对照返回 0，换入错误 held 帧会因 SHA 不一致被拒绝。
+§3.5 的教程截图哈希与差异数复测不变。
+
+**未闭合。** 文字栅格、行边缘、阴影及曲线仍需分区比对；冻结轨迹不证明真实按住时的提示淡入与虚线相位。
+窗口失焦、遮挡/布局变化时的命中、系统文件管理器实际拖入、触屏及 macOS/Linux 尚未按此轨迹实测。
+
 ## 4. UI/UX 契约：从“页面”改成“旅程”验收
 
 每一项必须有四个字段：**起点、动作轨迹、可见/可操作结果、回归证据**。只做静态截图不算完成；只做 headless 不算视觉完成。

@@ -9,8 +9,7 @@ import type { OcNodeTailPart } from './actionTypes';
 
 // NSH has no CSS custom-property reveal like Vue's --oc-node-tail-action-display:
 // hover/focus-within state is tracked here on the root; the tree host can also
-// pass actionVisibility="always". There is no data-tree-interactive equivalent,
-// so hosts must keep row drag from starting on the action wrapper themselves.
+// pass actionVisibility="always". Actions own their gestures, not the row.
 export interface OcNodeTailProps extends OcViewProps {
   tail: OcNodeTailPart | readonly OcNodeTailPart[];
   actionVisibility?: 'on-interaction' | 'always';
@@ -37,6 +36,7 @@ export function OcNodeTail(props: OcNodeTailProps) {
     );
     return (
       <View
+        onTouchStart={e => e.stopPropagation()}
         style={{ display: actionShown(part.alwaysVisible) ? 'flex' : 'none', flexShrink: 0, flexDirection: 'row', alignItems: 'center' }}>
         <OcActionButton action={part} size="sm" variant="ghost" buttonTabindex={props.buttonTabindex}
           onSelect={p => props.onAction?.({ key: p.key })} />

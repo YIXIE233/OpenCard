@@ -12,8 +12,6 @@ import { formatChildCount, isNodeTailAction, normalizeNodeTail } from './ocNode'
 import type { OcNodeActionVisibility, OcNodeTailPart, OcTreeEntry } from './ocNode';
 import { OcNodeTail } from './OcNodeTail';
 import { OcRow } from './OcRow';
-import { OcTreeDragPreview } from './OcTreeDragPreview';
-import type { OcTreeDragPreviewState } from './OcTreeDragPreview';
 import type { OcTreeKeyModifiers } from './ocTreeKeys';
 
 export interface OcTreeRowDragVisual {
@@ -36,9 +34,7 @@ export interface OcTreeRowProps extends OcViewProps {
   actionVisibility?: OcNodeActionVisibility;
   buttonTabindex?: number;
   dragVisual?: OcTreeRowDragVisual | null;
-  dragValue?: unknown;
-  preview?: () => OcTreeDragPreviewState | null;
-  deniedText?: string;
+  onDragPress?: ViewProps['onTouchStart'];
   setRowRef?: (node: ViewRef | null) => void;
   onRowPress?: (e: PressEvent) => void;
   onRowAuxClick?: ViewProps['onAuxClick'];
@@ -50,10 +46,6 @@ export interface OcTreeRowProps extends OcViewProps {
   onRenameChange?: (value: string) => void;
   onRenameKeyDown?: (e: { key: string }) => void;
   onRenameBlur?: () => void;
-  canDropValue?: (value: unknown) => boolean;
-  onDragOverRow?: ViewProps['onDragOver'];
-  onDropRow?: ViewProps['onDrop'];
-  onDragLeaveRow?: ViewProps['onDragLeave'];
   fileEvents?: Pick<ViewProps, 'onFileDragEnter' | 'onFileDragLeave' | 'onFileDrop'>;
 }
 
@@ -131,7 +123,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
     position: 'relative', zIndex: 2, width: theme.number('icon-size-md'), height: theme.number('icon-size-md'),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     cursor: props.expandable ? 'pointer' : 'auto',
-  }} onPress={props.onIconPress}
+  }} onPress={props.onIconPress} onTouchStart={e => e.stopPropagation()}
     onMouseEnter={() => iconHovered.set(true)} onMouseLeave={() => iconHovered.set(false)}>
     {item().badge ? <View style={{ width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center',
       backgroundColor: theme.color(`icon-${item().badge!.tone}`, 0.14) }}>
@@ -168,10 +160,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
       position: 'relative', flexShrink: 0, paddingBottom: theme.number('space-2xs'),
       opacity: drag()?.source ? 0.45 : 1,
     }, props.style]}
-    dragValue={props.dragValue}
-    dragPreview={props.preview ? <OcTreeDragPreview mode="chip" preview={props.preview()} deniedText={props.deniedText} /> : undefined}
-    {...props.fileEvents} canDrop={props.canDropValue} onDragOver={props.onDragOverRow} onDrop={props.onDropRow}
-    onDragLeave={props.onDragLeaveRow} onContextMenu={props.onRowContextMenu} onAuxClick={props.onRowAuxClick}
+    {...props.fileEvents} onContextMenu={props.onRowContextMenu} onAuxClick={props.onRowAuxClick}
     onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
     onFocusIn={() => focused.set(true)} onFocusOut={() => focused.set(false)}>
     {entry().guideRows > 0 ? <View style={{ pointerEvents: 'none',
@@ -196,6 +185,7 @@ export function OcTreeRow(props: OcTreeRowProps) {
         disabled: item().disabled || undefined, busy: item().loading || undefined,
         expanded: props.expandable ? props.expanded : undefined,
       }}
+      onTouchStart={!props.renaming && item().draggable ? props.onDragPress : undefined}
       onPress={props.onRowPress} onKeyDown={props.renaming ? undefined : props.onRowKeyDown}
       captureKeys={props.renaming ? undefined : ['up', 'down', 'home', 'end', 'left', 'right', 'f2', 'shift+f10', 'enter', 'space']}
       onFocus={focusRow} onBlur={blurRow}

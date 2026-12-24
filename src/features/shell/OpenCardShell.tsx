@@ -2,7 +2,7 @@ import { cleanup, colorScheme, computed, effect, keymap, locale, platform, reduc
 import { View, windowSize } from 'nsh';
 import { currentWindow, Window } from 'nsh/desktop';
 import type { WindowPlacement } from 'nsh/desktop';
-import { OcButton, OcOverlayGroupHost, OcText, OcTooltipHost } from '../../components';
+import { OcButton, OcOverlayGroupHost, OcText, OcTooltipHost, useTreeDragHints } from '../../components';
 import { setLocale, t } from '../../foundation';
 import { resolveMotionDuration } from '../../foundation/theme';
 import { ThemeProvider, useOcTheme } from '../../theme';
@@ -295,7 +295,9 @@ export function OpenCardShell(props: OpenCardShellProps = {}) {
     typography={{ baseFontSize: settings().baseFontSize, fontFamily: palette().fontFamily }}
     speed={settings().speed} reduceMotion={props.reduceMotion} glassIntensity={settings().glassIntensity}
     phaseImageSpeed={settings().phaseImageSpeed} backdrop={material()}>
-    <ShellFrame shell={shell} />
+    <useTreeDragHints.Provider value={() => settings().dragHints}>
+      <ShellFrame shell={shell} />
+    </useTreeDragHints.Provider>
   </ThemeProvider>;
 }
 
