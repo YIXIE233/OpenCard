@@ -79,6 +79,22 @@ impl CardIndex<'_> {
                 ),
                 field(card_id, "", "name"),
             )),
+            GridCommand::ToggleVisibility { block_id } => {
+                let node = block(block_id)?;
+                let hidden = text(s, node, "visible") == Some("false");
+                let patch = set(s, node, "visible", Some(json!(if hidden { "true" } else { "false" })));
+                Ok((patch.map_err(err)?, field(BLUEPRINT_CARD_ID, block_id, "visible")))
+            }
+            GridCommand::TogglePackage { block_id } => {
+                let node = block(block_id)?;
+                if !matches!(text(s, node, "type"), Some("simple-container-block" | "flow-container-block")) {
+                    return Err(err("not a container"));
+                }
+                let packed = child(s, node, "packaged").and_then(|n| value(s, n));
+                let remove = matches!(packed.as_ref(), Some(v) if v == "true" || v == true);
+                let patch = set(s, node, "packaged", (!remove).then(|| json!("true")));
+                Ok((patch.map_err(err)?, field(BLUEPRINT_CARD_ID, block_id, "packaged")))
+            }
             GridCommand::RenameBlock { block_id, name } => Ok((
                 Some(
                     s.set_member(block(block_id)?, "name", json!(name).to_string().as_bytes())
@@ -90,15 +106,23 @@ impl CardIndex<'_> {
                 card_id,
                 parent_ids,
             } => {
+                let node = card(card_id)?;
+                if parent_ids.is_empty() {
+                    let patch = child(s, node, "extends")
+                        .map(|_| s.delete_member(node, "extends").map_err(err))
+                        .transpose()?;
+                    return Ok((patch, field(card_id, "", "extends")));
+                }
+                let mut unique = std::collections::HashSet::new();
                 for p in parent_ids {
                     card(p)?;
-                    if self.layers(p).contains(card_id) {
+                    if !unique.insert(p) || self.layers(p).contains(card_id) {
                         return Err(err("inheritance cycle"));
                     }
                 }
                 let patch = s
                     .set_member(
-                        card(card_id)?,
+                        node,
                         "extends",
                         json!(parent_ids).to_string().as_bytes(),
                     )

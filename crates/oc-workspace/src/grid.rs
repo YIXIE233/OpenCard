@@ -3,6 +3,8 @@ mod commands;
 pub use combinations::{CombinationCard, MAX_COMBINATIONS};
 mod data;
 mod dictionary;
+mod instances;
+pub use instances::InstanceEdit;
 pub use card_workbook::BLUEPRINT_CARD_ID;
 pub use data::CardIndex;
 use oc_domain::OcError;
@@ -120,6 +122,8 @@ pub enum GridCommand {
         block_id: String,
         name: String,
     },
+    ToggleVisibility { block_id: String },
+    TogglePackage { block_id: String },
     RenameInstance {
         card_id: String,
         name: String,

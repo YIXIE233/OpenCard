@@ -1,9 +1,10 @@
 use crate::OcWorkspaceSession;
 use oc_domain::{Ack, EditOp, FieldAddr, Intent, project_json::parse_export_profile_json};
-use oc_workspace::{ExportOptions, ExportPlanner, Session};
+use oc_workspace::{ExportOptions, ExportPlanner, GridCommand, Session};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 mod layout;
+mod instances;
 
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
@@ -24,8 +25,12 @@ fn visit(node: &Value, parent: &str, layers: &mut Vec<Value>, fields: &mut Value
         }
         let mut layer = json!({
             "id":id, "label":block["name"].as_str().unwrap_or(id), "type":block["type"],
-            "hidden":block["hidden"] == true, "locked":block["locked"] == true, "packaged":block["packaged"] == true
+            "hidden":block["visible"] == "false", "locked":block["locked"] == true,
+            "packaged":block["packaged"] == "true" || block["packaged"] == true
         });
+        if block["type"] == "custom-block" {
+            layer["source"] = block["source"].clone();
+        }
         if let Some(extra) = block.get("additionalFieldDefinition").filter(|v| v.is_object()) {
             layer["additionalFieldDefinition"] = extra.clone();
         }
@@ -114,7 +119,8 @@ pub fn summary(session: &Session, face: &str) -> Result<String, String> {
         json!({
             "id":v["id"], "name":v["name"].as_str().unwrap_or(text(&v["id"])),
             "amount":if v["amount"].is_null() { 1.0 } else { number(&v["amount"]) },
-            "excludeFromExport":v["excludeFromExport"] == true, "extends":v["extends"].as_array().cloned().unwrap_or_default()
+            "excludeFromExport":v["excludeFromExport"] == "true" || v["excludeFromExport"] == true,
+            "extends":v["extends"].as_array().cloned().unwrap_or_default()
         })
     }).collect();
     Ok(json!({
@@ -189,9 +195,7 @@ fn update_children(container: &mut Value, action: &Value, seq: u64, frame: layou
         let item = &mut items[i];
         let block = &mut item["block"];
         match text(&action["action"]) {
-            "visibility" => block["hidden"] = json!(block["hidden"] != true),
             "lock" => block["locked"] = json!(block["locked"] != true),
-            "package" => block["packaged"] = json!(block["packaged"] != true),
             "delete" => {
                 items.remove(i);
             }
@@ -276,37 +280,27 @@ pub fn edit(session: &mut Session, revision: &str, request: &str, clipboard: &mu
 }
 
 fn edit_card(session: &mut Session, action: &Value, clipboard: &mut Vec<Value>) -> Result<(), String> {
+    let kind = text(&action["type"]);
+    if matches!(kind, "instance" | "addInstance" | "moveInstances" | "amount" | "excludeFromExport" | "inherit") {
+        return instances::apply(session, action);
+    }
+    let op = text(&action["action"]);
+    if kind == "layer" && matches!(op, "visibility" | "package") {
+        let ids: Vec<String> = serde_json::from_value(action["ids"].clone()).map_err(|e| e.to_string())?;
+        let commands: Vec<_> = ids.into_iter().map(|block_id| match op {
+            "visibility" => GridCommand::ToggleVisibility { block_id },
+            _ => GridCommand::TogglePackage { block_id },
+        }).collect();
+        return session.grid_batch(session.revision(), &commands).map(|_| ()).map_err(|e| e.to_string());
+    }
     let mut doc: Value = serde_json::from_slice(session.source().as_bytes()).map_err(|e| e.to_string())?;
     let seq = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_micros() as u64;
-    let kind = text(&action["type"]);
-    if matches!(kind, "instance" | "amount" | "excludeFromExport") {
-        let list = doc["instances"].as_array_mut().ok_or("Missing instances")?;
-        let i = list
-            .iter()
-            .position(|v| v["id"] == action["id"])
-            .ok_or("Unknown instance")?;
-        if kind == "instance" {
-            if action["action"] == "duplicate" {
-                let mut copy = list[i].clone();
-                copy["id"] = json!(format!("card-{seq}"));
-                list.insert(i + 1, copy);
-            } else {
-                list.remove(i);
-            }
-        } else if kind == "amount" {
-            list[i]["amount"] = json!(action["amount"].to_string());
-        } else {
-            list[i]["excludeFromExport"] = action["exclude"].clone();
-        }
-        return change(session, vec!["instances".into()], &doc["instances"]);
-    }
     let face = text(&action["face"]);
     let frame = layout::Frame::document(&doc);
     let container = &mut doc["faces"][face];
-    let op = text(&action["action"]);
     if kind == "exportBlock" {
         let mut layers = Vec::new();
         take_layers(container, &[action["id"].clone()], &mut layers);
