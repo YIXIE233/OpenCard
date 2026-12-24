@@ -119,7 +119,7 @@ export function OcActionBar(props: OcActionBarProps) {
     if (item.type === 'divider') return <View style={horizontal()
       ? { width: hairline(), height: theme.number('size-sm'), backgroundColor: theme.color('border-muted') }
       : { width: theme.number('size-sm'), height: hairline(), backgroundColor: theme.color('border-muted') }} />;
-    if (item.type === 'input') return <OcActionInput item={item} size={props.size ?? 'sm'}
+    if (item.type === 'input') return <OcActionInput testID={item.testID} item={item} size={props.size ?? 'sm'}
       onChange={v => props.onChange?.({ key: item.key, value: v })} onBlur={() => props.onBlur?.({ key: item.key })} />;
     const act = item;
     const more = act.key === '__oc-action-bar-more__';

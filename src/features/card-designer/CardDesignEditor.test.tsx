@@ -32,6 +32,30 @@ test('designer layout, face switching, stage controls and table drawer', async (
   expect(app.shows('cde-drawer')).toBe(false);
 });
 
+test('viewport toolbar follows the original actions, commits once on Enter and cancels on Escape', async () => {
+  const app = await start();
+  const label = (action: string) => app.accessibility('id:cde-' + action)?.label;
+  const zoom = 'id:cde-zoom';
+  expect(['zoom-out', 'zoom', 'fit', 'zoom-in', 'snap', 'flip'].map(label)).toEqual([
+    '缩小 Ctrl + -', '缩放比例', '适应窗口 Ctrl + 0', '放大 Ctrl + +', '关闭自动吸附 S', '切换到背面 B',
+  ]);
+  await app.clear(zoom);
+  await app.type(zoom, '2');
+  expect(app.value(zoom)).toBe('2');
+  expect(app.texts('stage-current')).toEqual(['front:1:checker']);
+  await app.keyboard.press('escape');
+  expect(app.value(zoom)).toBe('100%');
+  await app.clear(zoom);
+  await app.type(zoom, '150%');
+  await app.keyboard.press('Enter');
+  expect(app.value(zoom)).toBe('150%');
+  expect(app.texts('stage-current')).toEqual(['front:1.5:checker']);
+  await app.press('cde-snap');
+  expect(label('snap')).toBe('开启自动吸附 S');
+  await app.press('cde-flip');
+  expect(label('flip')).toBe('切换到正面 B');
+});
+
 test('preview cycles checker, white and black, names the next mode and survives a table round trip', async () => {
   const app = await start();
   const mode = () => app.texts('stage-preview');

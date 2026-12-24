@@ -67,9 +67,10 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   let gridApi: GridApi | null = null;
   let pendingReveal: ((api: GridApi) => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const flash = (message: string) => {
+  const statusIcon = signal('');
+  const flash = (message: string, icon = '') => {
     if (timer !== undefined) clearTimeout(timer);
-    batch(() => { status.set(message); statusSeq.update(n => n + 1); });
+    batch(() => { status.set(message); statusIcon.set(icon); statusSeq.update(n => n + 1); });
     timer = setTimeout(() => status.set(''), 1200);
   };
   const send = (intent: DesignerIntent) => {
@@ -94,11 +95,17 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
   let controls: StageControls | null = null;
   const zoomBy = (factor: number) => controls ? controls.zoomBy(factor) : zoom(options().zoom * factor);
   const fit = () => change({ fitRequest: options().fitRequest + 1 });
+  const snap = () => {
+    const snapping = !options().snapping;
+    change({ snapping });
+    flash(t('cardDesigner.viewportStatus.' + (snapping ? 'snappingEnabled' : 'snappingDisabled')), snapping ? 'mdiMagnetOn' : 'mdiMagnet');
+  };
   const flip = (face: CardFace = state().face === 'front' ? 'back' : 'front') => {
     if (state().face === face) return;
     gridApi?.finishEdit();
     send({ type: 'flip', face, durationMs: theme.duration(150) });
-    flash(t('cardDesigner.viewportStatus.' + (face === 'front' ? 'switchedToFront' : 'switchedToBack')));
+    flash(t('cardDesigner.viewportStatus.' + (face === 'front' ? 'switchedToFront' : 'switchedToBack')),
+      face === 'front' ? 'mdiFlipToFront' : 'mdiFlipToBack');
   };
   const toggleDiff = () => {
     mode.set(mode() === 'split' ? 'side-by-side' : 'split');
@@ -160,7 +167,7 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
     },
     shortcut: shortcuts({
       read: state, table, blocked: () => !!dialog(), send, fit, flip, toggleDiff, divider: setDivider,
-      zoomBy, snap: () => change({ snapping: !options().snapping }),
+      zoomBy, snap,
       rename: (kind, id) => trees[kind]?.beginRename(id),
     }),
   };
@@ -295,9 +302,9 @@ export function CardDesignEditor(props: CardDesignEditorProps) {
             : <useStageHost.Provider value={host}><Stage {...viewport()} revision={state().rev} side="current" /></useStageHost.Provider>}
           {!state().comparison && <CardInfo state={state()} camera={camera()} frozen={frozen()} resize={resize}
             visible={!state().selected.length && camera().zoom <= maxInfoZoom()} />}
-          <CdeToolbar options={options()} change={change} scale={current()?.zoom ?? options().zoom}
-            zoomBy={zoomBy} fit={fit} flip={() => flip()}
-            insets={insets()} status={status()} statusSeq={statusSeq()} />
+          <CdeToolbar snapping={options().snapping} face={state().face} scale={current()?.zoom ?? options().zoom}
+            zoomBy={zoomBy} fit={fit} snap={snap} flip={() => flip()}
+            insets={insets()} status={status()} statusIcon={statusIcon()} statusSeq={statusSeq()} />
           <OcContextMenu menu={menu} />
         </View>
         <OcDock {...left} extent={left.extent} stageWidth={left.stageWidth} topSize={left.topSize}

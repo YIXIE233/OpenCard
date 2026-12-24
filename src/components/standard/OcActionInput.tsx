@@ -15,6 +15,7 @@ export function OcActionInput(props: OcActionInputProps) {
   const draft = signal<string | null>(null);
   const composing = signal(false);
   let inputRef: InputRef | null = null;
+  let cancelOnBlur = false;
   const size = () => props.size ?? 'sm';
   const value = () => draft() ?? props.item.value;
   const commit = () => {
@@ -30,6 +31,7 @@ export function OcActionInput(props: OcActionInputProps) {
       width: widthPx(), height: controlHeight(theme, size()), minHeight: 0,
       textAlign: props.item.live ? undefined : 'center',
     }, props.style]}
+    captureKeys={['escape']}
     onFocus={() => { if (!props.item.live) { const len = value().length; inputRef?.setSelection(0, len); } }}
     onChange={v => {
       draft.set(v);
@@ -38,9 +40,12 @@ export function OcActionInput(props: OcActionInputProps) {
     onCompositionChange={e => composing.set(e.composing)}
     onKeyDown={e => {
       if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
-      if (e.key === 'Escape') draft.set(props.item.live ? '' : null);
-      if (props.item.live) commit();
-      if (e.key === 'Escape' || !props.item.live) inputRef?.blur();
+      if (e.key === 'Escape') { cancelOnBlur = true; draft.set(null); inputRef?.blur(); }
     }}
-    onBlur={() => { commit(); props.onBlur?.(); }} />;
+    onSubmit={() => { commit(); inputRef?.blur(); }}
+    onBlur={() => {
+      if (cancelOnBlur || props.item.commitOnBlur === false) { cancelOnBlur = false; draft.set(null); }
+      else commit();
+      props.onBlur?.();
+    }} />;
 }

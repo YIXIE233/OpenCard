@@ -14,8 +14,9 @@ export interface OcActionDefinition {
 export interface OcActionDivider { type: 'divider'; key: string }
 export type OcActionMenuEntry = OcActionDefinition | OcActionDivider;
 export interface OcActionInputItem {
+  testID?: string;
   type: 'input'; key: string; value: string; title: string; placeholder?: string;
-  width: number; live?: boolean; autofocus?: boolean;
+  width: number; live?: boolean; autofocus?: boolean; commitOnBlur?: boolean;
 }
 export type OcActionBarItem = OcActionMenuEntry | OcActionInputItem | string;
 export interface OcActionChangePayload { key: string; value: string }
