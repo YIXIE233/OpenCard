@@ -189,6 +189,7 @@ export function createShellController(options: ShellControllerOptions = {}) {
     }
     if (bridge.canOpenProject && !await bridge.canOpenProject(selected)) return false;
     if (!await approve(allTabs().filter(tab => !detachedCard(tab)))) return false;
+    if (bridge.prepareProject && !await bridge.prepareProject(selected)) return false;
     if (store.project()) {
       await bridge.closeProject?.();
       ++projectEpoch;

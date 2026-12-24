@@ -100,6 +100,8 @@ export interface ShellBridge {
   chooseFolder?(previousPath?: string): Result<string | undefined>;
   /** Read-only validation. A missing project must not cause an editor discard. */
   canOpenProject?(path: string): Result<boolean>;
+  /** Prepare project metadata and any required adaptation after dirty review, before closing the active project. */
+  prepareProject?(path: string): Result<boolean>;
   openProject?(path: string): Result<ProjectSummary | undefined>;
   closeProject?(): Result<void>;
   recentSnapshot?(path: string): Result<{ available: boolean; cover?: string; name?: string }>;
